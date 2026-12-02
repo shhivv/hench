@@ -15,12 +15,17 @@ public struct DataUndo: Sendable {
         public init(done: Bool, _ detail: String) { self.done = done; self.detail = detail }
     }
 
-    public init() {}
+    /// The clipboard `.restoreClipboard` undoes act on.
+    public let clipboard: Clipboard
+
+    public init(clipboard: Clipboard = Clipboard()) {
+        self.clipboard = clipboard
+    }
 
     /// Whether this executor runs the undo.
     public static func handles(_ undo: LedgerEntry.Undo) -> Bool {
         switch undo {
-        case .deleteFile, .restoreFile, .moveFile, .restoreDefault:
+        case .deleteFile, .restoreFile, .moveFile, .restoreDefault, .restoreClipboard:
             return true
         case .custom(let kind, _):
             return kind == FileOps.removeEmptyDirectoryUndo
@@ -43,6 +48,9 @@ public struct DataUndo: Sendable {
         case .restoreDefault(let domain, let key, let oldValue):
             try Defaults().restore(domain: domain, key: key, oldValue: oldValue)
             return Outcome(done: true, oldValue == nil ? "removed \(domain) \(key)" : "restored \(domain) \(key)")
+        case .restoreClipboard(let archive):
+            try clipboard.restore(archiveAt: archive)
+            return Outcome(done: true, "restored the clipboard")
         case .custom(let kind, let arguments) where kind == FileOps.removeEmptyDirectoryUndo:
             guard let path = arguments["path"]?.stringValue else { throw HostError.invalidArguments("\(kind) needs a path") }
             return try removeEmptyDirectory(path)
