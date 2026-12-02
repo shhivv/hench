@@ -6,7 +6,7 @@ drivers spoken to over MCP stdio exactly as arc's harness speaks to arc. arc-cua
     swift build --product aero-sdk
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --reps 3
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py primitives --quick
-    ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculator
+    ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculate
 
 Primitives always compare the two; --host-only applies to workflows.
 
@@ -53,8 +53,58 @@ def host_command():
         mcp_client.MCPClient.__init__ = original
 
 
+def calculator_display(pid: int) -> str:
+    """Calculator's result, as arc's check reads it, on either layout: macOS 27 puts the "Edit field" label
+    on the static text itself rather than on the scroll area around it, where arc's check looks."""
+    import ApplicationServices as AS  # type: ignore
+
+    def ax(element, name):
+        error, value = AS.AXUIElementCopyAttributeValue(element, name, None)
+        return value if error == 0 else None
+
+    stack = [AS.AXUIElementCreateApplication(pid)]
+    while stack:
+        element = stack.pop()
+        if ax(element, "AXDescription") == "Edit field":
+            for candidate in [element, *(ax(element, "AXChildren") or ())]:
+                if ax(candidate, "AXValue") is not None:
+                    return str(ax(candidate, "AXValue")).strip("\u200e")
+        stack.extend(ax(element, "AXChildren") or ())
+    return ""
+
+
+def cleared_calculator(setup):
+    """arc's Calculator setup, then All Clear pressed by the harness (untimed): Calculator keeps its display
+    across launches, so a run that did nothing would otherwise pass on the last run's 168."""
+    import ApplicationServices as AS  # type: ignore
+
+    def ax(element, name):
+        error, value = AS.AXUIElementCopyAttributeValue(element, name, None)
+        return value if error == 0 else None
+
+    def run() -> dict:
+        ctx = setup()
+        stack = [AS.AXUIElementCreateApplication(ctx["pid"])]
+        while stack:
+            element = stack.pop()
+            if ax(element, "AXRole") == "AXButton" and ax(element, "AXDescription") in ("All Clear", "Clear"):
+                AS.AXUIElementPerformAction(element, "AXPress")
+                break
+            stack.extend(ax(element, "AXChildren") or ())
+        if calculator_display(ctx["pid"]) not in ("0", ""):
+            raise RuntimeError(f"Calculator still shows {calculator_display(ctx['pid'])} after All Clear")
+        return ctx
+
+    return run
+
+
 def workflows(argv: list[str], host_only: bool) -> None:
     import workflows as suite
+
+    suite.calculator_display = calculator_display
+    for workflow in suite.WORKFLOWS:
+        if workflow.name == "calculate":
+            workflow.setup = cleared_calculator(workflow.setup)
 
     class HostAgent(suite.ArcMCPAgent):
         def __init__(self, *, agent_mode: bool = False) -> None:
