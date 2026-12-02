@@ -83,7 +83,7 @@ final class LiveScriptingTests: XCTestCase {
 
     func testFinderErrorsCarryTheOSAError() async throws {
         let pid = try finderPID()
-        let missing = "thirdhand-no-such-disk-\(UUID().uuidString)"
+        let missing = "aero-no-such-disk-\(UUID().uuidString)"
         do {
             _ = try await runner.run("tell application id \"com.apple.finder\" to get name of disk \(AppleScriptLiteral.string(missing))", target: .pid(pid))
             XCTFail("expected an error")
@@ -126,7 +126,7 @@ final class LiveScriptingTests: XCTestCase {
     func exerciseTextEdit(pid: pid_t, dictionary: ScriptingDictionary) async throws {
         let tools = ScriptingTools.tools(for: dictionary, prefix: "TextEdit")
         func tool(_ name: String) throws -> ScriptingTool { try XCTUnwrap(tools.first { $0.name == name }) }
-        let marker = "Third Hand live test \(UUID().uuidString) \"quoted\" & (do shell script \"x\")"
+        let marker = "Aero live test \(UUID().uuidString) \"quoted\" & (do shell script \"x\")"
 
         let made = try await runner.call(try tool("textedit_make"), arguments: ["new": "document", "with_properties": ["text": .string(marker)]],
                                          dictionary: dictionary, target: .pid(pid))

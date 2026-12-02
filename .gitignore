@@ -1,5 +1,7 @@
 .build/
 .DS_Store
+Aero.app/
+# The app's name before it became Aero; the build script moves an old copy aside.
 Third Hand.app/
 *.swp
 .swiftpm/

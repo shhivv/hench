@@ -1,7 +1,8 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Third Hand's action host: a macOS layer that planners hand tasks to.
+// Aero: a personal assistant for the Mac (the Aero app), built on Aero SDK, the layer
+// any planner or app hands Mac tasks to.
 // Each step goes down a channel ladder (data APIs and shell, app scripting,
 // accessibility, per-process input, foreground input, vision), is checked, and
 // is recorded in a ledger so the run can be cleaned up and undone.
@@ -15,13 +16,15 @@ import PackageDescription
 //   MacData       tier 0: app lifecycle, files, shell in a pty, defaults, clipboard, calendars, contacts
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
-//   HostServer    the host's MCP tools
+//   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use
+//   Aero          the Aero app: the personal assistant, and the signed process that hosts Aero SDK
+//   aero-sdk      command line: bridge to the running Aero, or serve in-process for development
 let package = Package(
-    name: "ThirdHand",
+    name: "Aero",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "thirdhand-host", targets: ["thirdhand-host"]),
-        .library(name: "HostServer", targets: ["HostServer"]),
+        .executable(name: "aero-sdk", targets: ["aero-sdk"]),
+        .library(name: "AeroSDK", targets: ["AeroSDK"]),
     ],
     targets: [
         .target(name: "HostKit", path: "Sources/HostKit"),
@@ -37,11 +40,11 @@ let package = Package(
             path: "Sources/HostEngine"
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
-        .target(name: "HostServer", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/HostServer"),
-        .executableTarget(name: "thirdhand-host", dependencies: ["HostServer"], path: "Sources/thirdhand-host"),
-        .executableTarget(name: "ThirdHand", dependencies: ["HostServer", "HostEngine", "MCP"], path: "Sources/ThirdHand"),
+        .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
+        .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
+        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "HostEngine", "MCP"], path: "Sources/Aero"),
 
-        .testTarget(name: "ThirdHandTests", dependencies: ["ThirdHand"]),
+        .testTarget(name: "AeroTests", dependencies: ["Aero"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
         .testTarget(name: "MacSystemTests", dependencies: ["MacSystem"]),
         .testTarget(name: "MacAXTests", dependencies: ["MacAX"]),
@@ -51,6 +54,6 @@ let package = Package(
         .testTarget(name: "MacDataTests", dependencies: ["MacData"]),
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
-        .testTarget(name: "HostServerTests", dependencies: ["HostServer"]),
+        .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK"]),
     ]
 )

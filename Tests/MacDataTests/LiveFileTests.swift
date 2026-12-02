@@ -3,17 +3,17 @@ import HostKit
 import XCTest
 @testable import MacData
 
-/// File operations that reach outside a temporary folder (the Trash, the Spotlight index). Opt in with THIRDHAND_LIVE=1.
+/// File operations that reach outside a temporary folder (the Trash, the Spotlight index). Opt in with AERO_LIVE=1.
 final class LiveFileTests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipUnless(liveTestsEnabled, "Set THIRDHAND_LIVE=1 to run live tests")
+        try XCTSkipUnless(liveTestsEnabled, "Set AERO_LIVE=1 to run live tests")
     }
 
     func testTrashAndPutBack() async throws {
         let directory = try makeTemporaryDirectory(self)
         let ledger = RecordingLedger()
         let files = FileOps(backups: BackupStore(root: directory.appendingPathComponent("backups")), ledger: ledger)
-        let original = PathResolver.canonical(directory.path) + "/thirdhand-trash-test-\(UUID().uuidString).txt"
+        let original = PathResolver.canonical(directory.path) + "/aero-trash-test-\(UUID().uuidString).txt"
         try files.write(original, text: "trash me")
 
         let change = try files.trash(original)

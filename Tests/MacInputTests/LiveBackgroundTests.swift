@@ -5,16 +5,16 @@ import MacSystem
 import XCTest
 @testable import MacInput
 
-/// Background input against real apps the tests start themselves. Run with THIRDHAND_LIVE=1.
+/// Background input against real apps the tests start themselves. Run with AERO_LIVE=1.
 final class LiveBackgroundTests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["THIRDHAND_LIVE"] == "1", "Set THIRDHAND_LIVE=1 to drive real apps")
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AERO_LIVE"] == "1", "Set AERO_LIVE=1 to drive real apps")
         try XCTSkipUnless(AXIsProcessTrusted(), "Live tests need Accessibility")
         try XCTSkipIf(ProtectedProcesses.screenLocked, "The screen is locked: accessibility hides window contents, so nothing can be checked")
     }
 
     func testTypesIntoTextEditInTheBackground() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-macinput-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aero-macinput-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let document = folder.appendingPathComponent("notes.txt")

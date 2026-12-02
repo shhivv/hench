@@ -8,7 +8,7 @@ import XCTest
 /// A TextEdit instance of the test's own, on a temporary document, found by pid and document. Other tests on
 /// this Mac run their own TextEdit instances at the same time; this never touches theirs or the user's.
 final class LiveTextEdit {
-    static let text = "Third Hand parking probe 4821"
+    static let text = "Aero parking probe 4821"
 
     let pid: Int32
     let windowID: UInt32
@@ -30,13 +30,13 @@ final class LiveTextEdit {
 
     static func launch() throws -> LiveTextEdit {
         let token = "display-probe-" + UUID().uuidString.prefix(8).lowercased()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-\(token)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-\(token)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("\(token).txt")
         try "placeholder\n".write(to: file, atomically: true, encoding: .utf8)
         // The token in argv picks this instance out of everyone's TextEdits, even before its document opens.
         try run("/usr/bin/open", ["-n", "-g", "-F", "-a", "TextEdit", file.path, "--args", "-ApplePersistenceIgnoreState", "YES",
-                                  "-NSShowAppCentricOpenPanelInsteadOfUntitledFile", "NO", "-ThirdHandTestInstance", token])
+                                  "-NSShowAppCentricOpenPanelInsteadOfUntitledFile", "NO", "-AeroTestInstance", token])
 
         var pid: Int32?
         var window: AXElement?
@@ -108,7 +108,7 @@ final class LiveTextEdit {
 
     /// The TextEdit started with this token in its arguments.
     private static func instance(token: String) -> Int32? {
-        let output = (try? run("/usr/bin/pgrep", ["-f", "--", "ThirdHandTestInstance \(token)"], allowFailure: true)) ?? ""
+        let output = (try? run("/usr/bin/pgrep", ["-f", "--", "AeroTestInstance \(token)"], allowFailure: true)) ?? ""
         return output.split(separator: "\n").compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }.first
     }
 

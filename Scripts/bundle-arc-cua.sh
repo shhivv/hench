@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the arc-cua runtime Third Hand ships: a relocatable CPython with arc-cua installed at the pinned
+# Builds the arc-cua runtime Aero ships: a relocatable CPython with arc-cua installed at the pinned
 # version, trimmed, precompiled and signed. Prints the directory to copy into Contents/Resources/arc-cua.
 # Usage: bash Scripts/bundle-arc-cua.sh <signing identity>
 set -euo pipefail
@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 IDENTITY="${1:?Usage: $0 <signing identity>}"
 PYTHON_VERSION="3.13"
 # One source of truth for the pinned version: ArcDriver.defaultPackage.
-PACKAGE="$(sed -n 's/.*static let defaultPackage = "\(.*\)".*/\1/p' Sources/ThirdHand/ArcDriver.swift)"
+PACKAGE="$(sed -n 's/.*static let defaultPackage = "\(.*\)".*/\1/p' Sources/Aero/ArcDriver.swift)"
 [[ -n "$PACKAGE" ]] || { echo "Couldn't read ArcDriver.defaultPackage." >&2; exit 1; }
 command -v uv >/dev/null || { echo "uv is needed to build the arc-cua runtime: https://docs.astral.sh/uv/" >&2; exit 1; }
 
@@ -23,7 +23,7 @@ uv python install "$PYTHON_VERSION" >&2
 SOURCE_PYTHON="$(uv python find --managed-python "$PYTHON_VERSION")"
 ditto "$(dirname "$(dirname "$SOURCE_PYTHON")")" "$STAGE/python"
 PYTHON="$STAGE/python/bin/python3"
-# This copy is Third Hand's own; the marker only guards the shared uv install.
+# This copy is Aero's own; the marker only guards the shared uv install.
 find "$STAGE/python/lib" -maxdepth 2 -name EXTERNALLY-MANAGED -delete
 uv pip install --python "$PYTHON" --no-cache "$PACKAGE" >&2
 

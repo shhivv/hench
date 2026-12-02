@@ -14,7 +14,7 @@ final class LiveShortcutsTests: XCTestCase {
         Report.note("Shortcuts.list(): \(list.count) shortcuts, \(list.filter { $0.identifier != nil }.count) with identifiers, \(folders.count) folders, \(list.filter { $0.folder != nil }.count) in folders; \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         XCTAssertTrue(list.allSatisfy { $0.identifier != nil })
 
-        let missing = "thirdhand-no-such-shortcut-\(UUID().uuidString)"
+        let missing = "aero-no-such-shortcut-\(UUID().uuidString)"
         do {
             _ = try await shortcuts.run(name: missing, outputType: "public.plain-text", timeout: 30)
             XCTFail("expected not_found")

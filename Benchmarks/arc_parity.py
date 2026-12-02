@@ -1,17 +1,17 @@
-"""Run arc-cua's driver benchmarks against Third Hand's action host, side by side with arc-cua.
+"""Run arc-cua's driver benchmarks against Aero SDK, side by side with arc-cua.
 
 This is the parity gate for the Swift port: the same harness, tasks and independent checks, with both
 drivers spoken to over MCP stdio exactly as arc's harness speaks to arc. arc-cua's repository is only read.
 
-    swift build --product thirdhand-host
+    swift build --product aero-sdk
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --reps 3
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py primitives --quick
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculator
 
 Primitives always compare the two; --host-only applies to workflows.
 
-ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); THIRDHAND_HOST at the host
-binary (default .build/debug/thirdhand-host). Results go to output/benchmarks/ in this repository.
+ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); AERO_SDK_BIN at the host
+binary (default .build/debug/aero-sdk). Results go to output/benchmarks/ in this repository.
 Leave the Mac alone while a suite runs and keep the display awake (caffeinate -d).
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ARC = Path(os.environ.get("ARC_CUA", Path.home() / "Desktop/code/arc-cua")).expanduser()
-HOST = Path(os.environ.get("THIRDHAND_HOST", REPO / ".build/debug/thirdhand-host")).expanduser()
+HOST = Path(os.environ.get("AERO_SDK_BIN", REPO / ".build/debug/aero-sdk")).expanduser()
 OUT = REPO / "output" / "benchmarks"
 
 sys.path.insert(0, str(ARC / "benchmarks"))
@@ -60,7 +60,7 @@ def workflows(argv: list[str], host_only: bool) -> None:
         def __init__(self, *, agent_mode: bool = False) -> None:
             with host_command():
                 super().__init__(agent_mode=agent_mode)
-            self.name = "Third Hand host (MCP)" + (", agent mode" if agent_mode else "")
+            self.name = "Aero SDK (MCP)" + (", agent mode" if agent_mode else "")
 
     agent_mode = "--agent-mode" in argv
     agents = [HostAgent()] + ([HostAgent(agent_mode=True)] if agent_mode else [])
@@ -76,7 +76,7 @@ def primitives(argv: list[str]) -> None:
     arc_mcp = suite.ArcMCPDriver
 
     class HostDriver(arc_mcp):
-        name = "Third Hand host (MCP)"
+        name = "Aero SDK (MCP)"
 
         def __init__(self) -> None:
             with host_command():
@@ -90,7 +90,7 @@ def primitives(argv: list[str]) -> None:
 
 def main() -> int:
     if not HOST.exists():
-        print(f"No host binary at {HOST}; run `swift build --product thirdhand-host`", file=sys.stderr)
+        print(f"No host binary at {HOST}; run `swift build --product aero-sdk`", file=sys.stderr)
         return 1
     argv = sys.argv[1:]
     if not argv or argv[0] not in ("workflows", "primitives"):

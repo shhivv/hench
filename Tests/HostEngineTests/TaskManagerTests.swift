@@ -302,7 +302,7 @@ final class TaskManagerTests: XCTestCase {
             _ = try await manager.respond(id, .approval(approve: true, actionHash: approval.actionHash, signature: nil), from: planner)
             XCTFail("the planner approved its own action")
         } catch { XCTAssertEqual(code(error), .permissionDenied) }
-        let person = Caller(.local, name: "third-hand-ui")
+        let person = Caller(.local, name: "aero-ui")
         do {
             _ = try await manager.respond(id, .approval(approve: true, actionHash: String(repeating: "0", count: 64), signature: nil), from: person)
             XCTFail("approved a different action")

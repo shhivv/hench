@@ -89,7 +89,7 @@ final class CapabilitiesTests: XCTestCase {
 /// A throwaway app bundle in a temporary folder, with each kind of capability.
 enum FakeApp {
     static func make(minimal: Bool = false) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-fake-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aero-fake-\(UUID().uuidString)")
         let app = root.appendingPathComponent("Fake.app")
         let resources = app.appendingPathComponent("Contents/Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)

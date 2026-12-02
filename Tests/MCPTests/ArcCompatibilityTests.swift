@@ -83,7 +83,7 @@ final class ArcCompatibilityTests: XCTestCase {
     }
 
     private func makeServer() -> MCPServer {
-        let server = MCPServer(configuration: .init(name: "third-hand-host", version: "1"))
+        let server = MCPServer(configuration: .init(name: "aero-sdk", version: "1"))
         Fixture.registerTools(server.registry, gate: Gate(), recorder: Recorder())
         return server
     }

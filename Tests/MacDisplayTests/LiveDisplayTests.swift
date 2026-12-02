@@ -6,7 +6,7 @@ import MacSystem
 import XCTest
 @testable import MacDisplay
 
-/// Live tests against a TextEdit instance of their own (THIRDHAND_LIVE=1). They run in name order on one
+/// Live tests against a TextEdit instance of their own (AERO_LIVE=1). They run in name order on one
 /// instance, which the class tear-down quits.
 final class LiveDisplayTests: XCTestCase {
     nonisolated(unsafe) static var app: LiveTextEdit?
@@ -14,7 +14,7 @@ final class LiveDisplayTests: XCTestCase {
     nonisolated(unsafe) static var timings: [(String, Double)] = []
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["THIRDHAND_LIVE"] == "1", "Live tests need THIRDHAND_LIVE=1")
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AERO_LIVE"] == "1", "Live tests need AERO_LIVE=1")
         try XCTSkipUnless(AXIsProcessTrusted() && CGPreflightScreenCaptureAccess(), "Needs Accessibility and Screen Recording")
         if Self.app == nil, let reason = LiveTextEdit.sessionUnusable { throw XCTSkip(reason) }
         if let failure = Self.launchFailure { throw failure }

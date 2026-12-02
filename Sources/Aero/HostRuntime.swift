@@ -1,0 +1,52 @@
+import Foundation
+import HostEngine
+import AeroSDK
+import MCP
+
+/// How the app was started.
+enum HostLaunch {
+    /// Started by the MCP bridge with `--host`: serve the host without showing windows until the user opens the app.
+    nonisolated(unsafe) static var headless = false
+}
+
+/// The action host inside the signed app, where macOS grants it the app's permissions. Planners reach it through
+/// `Aero mcp`, which relays to its socket; only code signed by the app's own team may connect.
+@MainActor
+final class HostRuntime {
+    static let shared = HostRuntime()
+
+    private(set) var server: AeroServer?
+    private(set) var host: ActionHost?
+    private var prompter: ApprovalPrompter?
+    /// Why the host is not serving, when it failed to start.
+    private(set) var failure: String?
+
+    func start() {
+        guard server == nil, host == nil else { return }
+        HostSetup.prepareMainThread()
+        let host = ActionHost()
+        HostSetup.install(on: host)
+        self.host = host
+        Task {
+            await host.start()
+            let prompter = ApprovalPrompter(host: host)
+            prompter.start()
+            self.prompter = prompter
+            let server = AeroServer(host: host)
+            do {
+                try server.listen(path: UnixSocketServer.defaultPath, policy: .sameTeam())
+                self.server = server
+                Log.info("action host listening on \(UnixSocketServer.defaultPath)")
+            } catch {
+                self.failure = "\(error)"
+                Log.info("action host could not listen on \(UnixSocketServer.defaultPath): \(error)")
+            }
+        }
+    }
+
+    func stop() async {
+        prompter?.stop()
+        await server?.shutdown()
+        server = nil
+    }
+}

@@ -67,7 +67,7 @@ final class PolicyEngineTests: XCTestCase {
             let request = PolicyRequest(op: "act", opClass: .act, target: PolicyTarget(bundleID: bundleID))
             XCTAssertEqual(code(engine.evaluate(request)), .protectedTarget, bundleID)
         }
-        for name in ["loginwindow", "coreautha", "UserNotificationCenter", "thirdhand-host"] {
+        for name in ["loginwindow", "coreautha", "UserNotificationCenter", "aero-sdk"] {
             let request = PolicyRequest(op: "act", opClass: .act, target: PolicyTarget(name: name))
             XCTAssertEqual(code(engine.evaluate(request)), .protectedTarget, name)
         }

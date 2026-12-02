@@ -88,7 +88,7 @@ public final class Shortcuts: Sendable {
         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { throw HostError.invalidArguments("name is empty") }
         guard timeout > 0, timeout <= AppleEventRunner.maxTimeout else { throw HostError.invalidArguments("timeout must be between 0 and \(Int(AppleEventRunner.maxTimeout)) seconds") }
         if let outputType, UTType(outputType) == nil { throw HostError.invalidArguments("\(outputType) is not a known type identifier") }
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-shortcut-\(UUID().uuidString)")
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("aero-shortcut-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         var keepWork = false
         defer { if !keepWork { try? FileManager.default.removeItem(at: work) } }

@@ -19,7 +19,7 @@ public struct CallerSwitch: Codable, Hashable, Sendable {
 }
 
 /// The host's effective settings: compiled defaults, overlaid by preferences, the user's settings file and
-/// managed preferences (see `HostConfigStore` and docs/host-config.md).
+/// managed preferences (see `HostConfigStore` and docs/aero-sdk-config.md).
 public struct HostConfig: Equatable, Sendable {
     /// The preferences domain administrators configure through MDM.
     public static let domain = "com.thirdhand.app"

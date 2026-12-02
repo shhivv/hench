@@ -14,7 +14,7 @@ final class RecordingLedger: LedgerRecorder, @unchecked Sendable {
 
 /// A fresh temporary directory, removed when the test ends.
 func makeTemporaryDirectory(_ test: XCTestCase) throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-macdata-\(UUID().uuidString)")
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("aero-macdata-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     test.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
     return url
@@ -43,4 +43,4 @@ func processIsGone(_ pid: pid_t, within seconds: Double = 2) -> Bool {
     return !ProcessGroup.isLive(pid)
 }
 
-var liveTestsEnabled: Bool { ProcessInfo.processInfo.environment["THIRDHAND_LIVE"] == "1" }
+var liveTestsEnabled: Bool { ProcessInfo.processInfo.environment["AERO_LIVE"] == "1" }

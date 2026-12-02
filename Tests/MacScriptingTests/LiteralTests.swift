@@ -37,7 +37,7 @@ final class LiteralTests: XCTestCase {
     }
 
     func testInjectionAttemptStaysText() throws {
-        let marker = "/tmp/thirdhand-literal-\(UUID().uuidString)"
+        let marker = "/tmp/aero-literal-\(UUID().uuidString)"
         let attack = "\" & (do shell script \"touch \(marker)\") & \""
         let result = try OSAEvaluator.evaluate("return \(AppleScriptLiteral.string(attack))")
         XCTAssertEqual(result.stringValue, attack)

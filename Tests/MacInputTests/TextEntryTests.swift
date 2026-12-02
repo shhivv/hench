@@ -56,7 +56,7 @@ final class TextEntryTests: XCTestCase {
     func testPasteComesBeforeTheForeground() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.thirdhand.test.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-macinput-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-macinput-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let paste = Paste(input: TypingChannel("menu"), ledger: nil, pasteboard: pasteboard, options: .init(blindDelayMs: 0),
                           archiveDirectory: directory, watch: { _ in nil })

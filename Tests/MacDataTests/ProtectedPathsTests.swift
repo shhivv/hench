@@ -21,7 +21,7 @@ final class ProtectedPathsTests: XCTestCase {
         XCTAssertHostError(.policyDenied) { try rules.check("/usr/bin/new-tool", .write) }
         XCTAssertHostError(.policyDenied) { try rules.check("/etc/hosts", .write) }
         XCTAssertNoThrow(try rules.check("/usr/local/bin/new-tool", .write))
-        XCTAssertHostError(.policyDenied) { try rules.check("~/Library/Application Support/Third Hand/backups/x", .write) }
+        XCTAssertHostError(.policyDenied) { try rules.check("~/Library/Application Support/Aero/backups/x", .write) }
     }
 
     func testCaseFirmlinksAndDotDotDoNotSlipPast() {

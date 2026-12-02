@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import HostKit
 
-/// Apps the data tier never launches, quits, hides, shows or hands a URL to: Third Hand itself, terminals
+/// Apps the data tier never launches, quits, hides, shows or hands a URL to: Aero itself, terminals
 /// (the host never drives them), and the parts of macOS that run the session or its security prompts.
 public enum ProtectedApps {
     public static let bundleIDs: Set<String> = [

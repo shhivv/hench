@@ -22,7 +22,7 @@ public struct KeychainSecrets: SecretStore {
     /// The generic password for `service` and `account`, without ever prompting.
     public func password(service: String, account: String) throws -> String {
         if refusedServicePrefixes.contains(where: { service.lowercased().hasPrefix($0.lowercased()) }) {
-            throw HostError(.policyDenied, "Third Hand's own Keychain items cannot be used as task inputs")
+            throw HostError(.policyDenied, "Aero's own Keychain items cannot be used as task inputs")
         }
         // A prompt would appear while a task runs unattended, so fail instead.
         let context = LAContext()

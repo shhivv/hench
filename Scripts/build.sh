@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-NAME="Third Hand"
+NAME="Aero"
 BUILD="$ROOT/.build/release"
 IDENTITY_FILE="$ROOT/.thirdhand-signing-identity"
 INSTALL=false
@@ -26,7 +26,7 @@ else
     printf '%s\n' "$IDENTITY" > "$IDENTITY_FILE"
 fi
 if ! security find-identity -v -p codesigning | grep -Fq "$IDENTITY"; then
-    echo "Pinned signing identity is unavailable. Restore that certificate before updating Third Hand." >&2
+    echo "Pinned signing identity is unavailable. Restore that certificate before updating Aero." >&2
     exit 1
 fi
 
@@ -34,7 +34,7 @@ echo "Building…"
 swift build -c release
 APP="$BUILD/$NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BUILD/ThirdHand" "$APP/Contents/MacOS/ThirdHand"
+cp "$BUILD/Aero" "$APP/Contents/MacOS/Aero"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # arc-cua drives apps in the background; ship its runtime so users don't need Python or uv.
@@ -43,13 +43,18 @@ rm -rf "$APP/Contents/Resources/arc-cua"
 ditto "$ARC_RUNTIME" "$APP/Contents/Resources/arc-cua"
 rm -f "$APP/Contents/Resources/arc-cua/.complete"
 echo "Signing with the pinned Apple identity…"
-codesign --force --options runtime --timestamp --entitlements Resources/ThirdHand.entitlements --sign "$IDENTITY" "$APP"
+codesign --force --options runtime --timestamp --entitlements Resources/Aero.entitlements --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
 # Certificate-signed updates must continue to satisfy the installed identity.
 INSTALLED="$ROOT/$NAME.app"
-if [[ -d "$INSTALLED" ]]; then
-    OLD_REQUIREMENT="$(codesign -d -r- "$INSTALLED" 2>&1 | sed -n 's/^designated => //p')"
+# The app was called Third Hand before it became Aero: the same bundle ID and signature, so a copy under the old
+# name is the one this build must continue, and is moved aside once Aero is installed.
+LEGACY="$ROOT/Third Hand.app"
+CURRENT="$INSTALLED"
+if [[ ! -d "$CURRENT" && -d "$LEGACY" ]]; then CURRENT="$LEGACY"; fi
+if [[ -d "$CURRENT" ]]; then
+    OLD_REQUIREMENT="$(codesign -d -r- "$CURRENT" 2>&1 | sed -n 's/^designated => //p')"
     if [[ "$OLD_REQUIREMENT" != cdhash* && -n "$OLD_REQUIREMENT" ]]; then
         codesign --verify --strict -R "=$OLD_REQUIREMENT" "$APP"
     fi
@@ -60,20 +65,22 @@ if $INSTALL; then
     ditto "$APP" "$STAGE/$NAME.app"
     # Finish copying and validation before stopping the running app.
     codesign --verify --strict "$STAGE/$NAME.app"
+    pkill -x Aero || true
     pkill -x ThirdHand || true
     for ((attempt=0; attempt<50; attempt++)); do
-        if ! pgrep -x ThirdHand >/dev/null; then break; fi
+        if ! pgrep -x Aero >/dev/null && ! pgrep -x ThirdHand >/dev/null; then break; fi
         sleep 0.1
     done
-    if pgrep -x ThirdHand >/dev/null; then
-        echo "Third Hand did not quit; installation stopped without replacing it." >&2
+    if pgrep -x Aero >/dev/null || pgrep -x ThirdHand >/dev/null; then
+        echo "Aero did not quit; installation stopped without replacing it." >&2
         exit 1
     fi
-    if [[ -d "$INSTALLED" ]]; then mv "$INSTALLED" "$STAGE/Previous Third Hand.app"; fi
+    if [[ -d "$INSTALLED" ]]; then mv "$INSTALLED" "$STAGE/Previous Aero.app"; fi
     if ! mv "$STAGE/$NAME.app" "$INSTALLED"; then
-        if [[ -d "$STAGE/Previous Third Hand.app" ]]; then mv "$STAGE/Previous Third Hand.app" "$INSTALLED"; fi
+        if [[ -d "$STAGE/Previous Aero.app" ]]; then mv "$STAGE/Previous Aero.app" "$INSTALLED"; fi
         exit 1
     fi
+    if [[ -d "$LEGACY" ]]; then mv "$LEGACY" "$STAGE/Previous Third Hand.app"; fi
     echo "Updated: $INSTALLED"
     echo "Previous copy retained in: $STAGE"
 else

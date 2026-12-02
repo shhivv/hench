@@ -37,7 +37,7 @@ final class NotificationHub: SettleSignal, @unchecked Sendable {
 
     init(pid: pid_t) {
         self.pid = pid
-        self.thread = RunLoopThread(name: "thirdhand.ax.events.\(pid)")
+        self.thread = RunLoopThread(name: "aero.ax.events.\(pid)")
         self.reactionNames = Set(Self.reactions + Self.webReactions)
     }
 

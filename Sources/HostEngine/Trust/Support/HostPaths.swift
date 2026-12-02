@@ -1,12 +1,35 @@
+import AppKit
 import Foundation
 
 /// Where the host keeps its state. Every store also takes an explicit root, so tests never touch these.
 public enum HostPaths {
-    /// ~/Library/Application Support/Third Hand, shared with the app.
+    /// ~/Library/Application Support/Aero, shared with the app.
     public static var supportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("Third Hand", isDirectory: true)
+        return base.appendingPathComponent("Aero", isDirectory: true)
+    }
+
+    /// Move the state the app kept under its old name (`Third Hand`) to `Aero`, once, so ledgers, backups, the audit
+    /// chain, settings and chat threads carry over. Call it first thing in every process, before anything opens a
+    /// file there. Does nothing when `Aero` already exists, or while a copy still running under the old name uses it
+    /// (the next launch moves it); a failed move leaves the old directory where it was.
+    @discardableResult
+    public static func adoptLegacyDirectory(in support: URL = supportDirectory, fileManager: FileManager = .default,
+                                            oldCopyRunning: () -> Bool = legacyAppRunning) -> Bool {
+        let legacy = support.deletingLastPathComponent().appendingPathComponent("Third Hand", isDirectory: true)
+        guard fileManager.fileExists(atPath: legacy.path), !fileManager.fileExists(atPath: support.path), !oldCopyRunning() else { return false }
+        do { try fileManager.moveItem(at: legacy, to: support) } catch { return false }
+        // The old socket directory is dead: the host now listens under SDK/.
+        try? fileManager.removeItem(at: support.appendingPathComponent("Host", isDirectory: true))
+        return true
+    }
+
+    /// Whether a copy of the app built before the rename is running.
+    public static func legacyAppRunning() -> Bool {
+        NSWorkspace.shared.runningApplications.contains {
+            $0.executableURL?.lastPathComponent == "ThirdHand" || $0.localizedName == "Third Hand"
+        }
     }
 
     public static var ledgers: URL { supportDirectory.appendingPathComponent("ledgers", isDirectory: true) }

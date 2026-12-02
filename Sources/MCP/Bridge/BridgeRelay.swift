@@ -146,7 +146,7 @@ actor BridgeRelay {
         }
         // A new host connection is a new session: replay the planner's handshake so a legacy client goes on as if
         // nothing happened. The replayed reply is swallowed.
-        if replay, everConnected, let initializeLine, let rewritten = Self.withID(initializeLine, RequestID("thirdhand-bridge-reinit-\(attached)")) {
+        if replay, everConnected, let initializeLine, let rewritten = Self.withID(initializeLine, RequestID("aero-bridge-reinit-\(attached)")) {
             replays.insert(rewritten.id)
             try? await transport.send(rewritten.line)
             if sawInitialized {

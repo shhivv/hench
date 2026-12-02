@@ -4,10 +4,10 @@ import HostKit
 import XCTest
 @testable import MacData
 
-/// The user's real clipboard, changed and put back exactly. Opt in with THIRDHAND_LIVE=1.
+/// The user's real clipboard, changed and put back exactly. Opt in with AERO_LIVE=1.
 final class LiveClipboardTests: XCTestCase {
     func testGeneralClipboardRoundTripIsExactForEveryType() async throws {
-        try XCTSkipUnless(liveTestsEnabled, "Set THIRDHAND_LIVE=1 to run live tests")
+        try XCTSkipUnless(liveTestsEnabled, "Set AERO_LIVE=1 to run live tests")
         let directory = try makeTemporaryDirectory(self)
         let clipboard = Clipboard(pasteboard: .general, archiveDirectory: directory)
         try XCTSkipUnless(clipboard.readAccess == .allowed, "Reading the clipboard would ask the user (access: \(clipboard.readAccess.rawValue))")
@@ -20,7 +20,7 @@ final class LiveClipboardTests: XCTestCase {
         print("[live] clipboard held \(original.items.count) items, \(original.byteCount) bytes, types \(original.items.map { $0.representations.map(\.type) })")
 
         let ledger = RecordingLedger()
-        let text = "Third Hand live clipboard test \(UUID().uuidString)"
+        let text = "Aero live clipboard test \(UUID().uuidString)"
         try clipboard.writeText(text, ledger: ledger)
         XCTAssertEqual(try clipboard.readText(), text)
 

@@ -5,10 +5,10 @@ import MacSystem
 import XCTest
 @testable import MacData
 
-/// Launches the test's own Calculator instance. Opt in with THIRDHAND_LIVE=1.
+/// Launches the test's own Calculator instance. Opt in with AERO_LIVE=1.
 final class LiveAppTests: XCTestCase {
     func testLaunchHiddenWithoutTakingFocusThenShowHideAndQuit() async throws {
-        try XCTSkipUnless(liveTestsEnabled, "Set THIRDHAND_LIVE=1 to run live tests")
+        try XCTSkipUnless(liveTestsEnabled, "Set AERO_LIVE=1 to run live tests")
         let apps = AppLifecycle()
         let frontBefore = WindowServer.frontWindow()?.pid
         let ledger = RecordingLedger()

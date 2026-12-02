@@ -3,7 +3,7 @@ import Foundation
 import HostKit
 
 /// Copies of files the host is about to change, so a run can be undone. One store per task; the default
-/// root is `~/Library/Application Support/Third Hand/backups/<task>/`. Copies are APFS clones where possible,
+/// root is `~/Library/Application Support/Aero/backups/<task>/`. Copies are APFS clones where possible,
 /// so backing up a large file is cheap.
 public struct BackupStore: Sendable, Hashable {
     public let root: URL
@@ -13,7 +13,7 @@ public struct BackupStore: Sendable, Hashable {
     /// Where every task's store lives by default.
     public static var defaultParent: URL {
         URL(fileURLWithPath: PathResolver.home)
-            .appendingPathComponent("Library/Application Support/Third Hand/backups", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Aero/backups", isDirectory: true)
     }
 
     /// The default store for a task. The task id is reduced to a safe directory name.
@@ -47,7 +47,7 @@ public struct BackupStore: Sendable, Hashable {
         let destination = URL(fileURLWithPath: path)
         let parent = destination.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
-        let staging = parent.appendingPathComponent(".thirdhand-restore-\(UUID().uuidString)")
+        let staging = parent.appendingPathComponent(".aero-restore-\(UUID().uuidString)")
         do {
             try fm.copyItem(atPath: backup, toPath: staging.path)
             if FileOps.lexists(path) {

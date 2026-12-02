@@ -186,10 +186,10 @@ final class KillSwitchTaskTests: XCTestCase {
     }
 }
 
-/// Creates a real listen-only event tap. Only with THIRDHAND_LIVE=1; it never blocks or changes events.
+/// Creates a real listen-only event tap. Only with AERO_LIVE=1; it never blocks or changes events.
 final class KillSwitchLiveTests: XCTestCase {
     func testStartsAndStopsWithoutTouchingInput() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["THIRDHAND_LIVE"] == "1", "Set THIRDHAND_LIVE=1 to create a real event tap")
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AERO_LIVE"] == "1", "Set AERO_LIVE=1 to create a real event tap")
         let kill = KillSwitch(config: HostConfig())
         kill.onTrip { _ in }
         let mode = kill.start()

@@ -5,13 +5,13 @@ import MacSystem
 import XCTest
 @testable import MacScripting
 
-/// Live tests: only with THIRDHAND_LIVE=1, only with Automation consent already granted (checked silently),
+/// Live tests: only with AERO_LIVE=1, only with Automation consent already granted (checked silently),
 /// against app instances the test starts itself and quits afterwards.
 enum Live {
-    static var enabled: Bool { ProcessInfo.processInfo.environment["THIRDHAND_LIVE"] == "1" }
+    static var enabled: Bool { ProcessInfo.processInfo.environment["AERO_LIVE"] == "1" }
 
     static func requireEnabled() throws {
-        try XCTSkipUnless(enabled, "Live tests run only with THIRDHAND_LIVE=1")
+        try XCTSkipUnless(enabled, "Live tests run only with AERO_LIVE=1")
     }
 
     /// Skips unless the host may already send events to `pid`; never prompts.
