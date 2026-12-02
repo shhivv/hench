@@ -19,12 +19,59 @@ It is not a planner and not a chat app.
 | `HostEngine` | The driver (arc-cua's semantics), the channel router, tasks, checks, ledger and cleanup, policy, audit log, traces, kill switch, configuration. |
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `HostServer` | The host's MCP tools, wired to the engine. |
-| `thirdhand-host` | Command-line entry: `mcp` (stdio), `serve` (socket), `bridge`, `status`. |
-| `ThirdHand` | The app. It hosts the server so the host runs under the app's permissions. |
+| `thirdhand-host` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
+| `ThirdHand` | The app. It hosts the server so the host runs under the app's permissions; `ThirdHand mcp` is the bridge planners start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `HostServer`.
 `Mac*` modules never import each other; when one needs another's work (MacAX needs input for a click with no
 accessibility action), it takes a `HostKit` protocol (`InputDelivering`, `LedgerRecorder`) that the engine supplies.
+
+## Running it
+
+The host always runs inside the signed app, where macOS has granted Accessibility, Screen Recording and the rest
+to Third Hand. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
+standard input and output and the app's socket (`~/Library/Application Support/Third Hand/host.sock`), and
+starts the app with `--host` (no windows, no Dock icon) when it is not running. The socket accepts only processes
+of the same user signed by the app's own team.
+
+```sh
+# Claude Code
+claude mcp add third-hand -- "/path/to/Third Hand.app/Contents/MacOS/ThirdHand" mcp
+# Any MCP client: the command is the same
+"/path/to/Third Hand.app/Contents/MacOS/ThirdHand" mcp
+```
+
+For development, `swift build --product thirdhand-host` and `.build/debug/thirdhand-host mcp` run the host in the
+terminal's own process, with the terminal's permissions; `thirdhand-host tools` lists the operations.
+
+## What planners get
+
+A planner either calls tools one at a time, or hands the host a whole task (`run_task`) with steps, checks and
+a cleanup mode, and polls it with `get_task`. Each step's `op` is one of the tools below, so a planned step and a
+direct call do the same thing under the same policy.
+
+| Tier | Tools |
+|---|---|
+| 0 data | `app_open`, `app_quit`, `app_hide`, `app_unhide`, `open_url`, `file_read`, `file_write`, `file_list`, `file_stat`, `file_move`, `file_trash`, `file_mkdir`, `file_search`, `shell_run`, `defaults_read`, `defaults_write`, `clipboard_read`, `clipboard_write`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminders_create`, `contacts_search`, `system_state` |
+| 1 scripting | `app_profile`, `script_commands`, `script_call` (a command from the app's dictionary as a typed Apple Event), `run_script` (AppleScript or JXA), `browser_tabs`, `browser_open_tab`, `browser_close_tab`, `safari_js`, `shortcuts_list`, `shortcuts_run` |
+| 2 accessibility | arc-cua's `observe`, `act`, `settle`, `wait`, `commands`, `run_command`, `windows`, `apps`, `release`, `status` |
+| 3 input to one process | arc-cua's `click_at`, `drag`, `scroll_at`, `press`, `type_text` (hidden from remote callers unless allowed) |
+| 5 vision | `screenshot`, `read_text` (Vision OCR, with bounds `click_at` takes) |
+| tasks | `run_task`, `get_task`, `respond_task`, `cancel_task`, `list_tasks`, `undo_task`, `session_cleanup`, `session_allow_risks`, `host_status` |
+
+Every result names the channel that did the work (`channel: {tier, mechanism}`), so a run's channel mix can be
+measured. Checks for `expect` and `verification` read the Mac again, independently of the step: `app_running`,
+`window_exists`, `element_exists`, `element_value`, `menu_checked`, `text_visible`, `clipboard_equals`,
+`defaults_equals`, `url_matches`, `file_exists`, `file_contains`, `file_matches_json`, `equals`, `all`, `any`,
+`not`. None runs scripts or commands, so a check can never do what policy would refuse a step.
+
+Everything a step changes is recorded with how to undo it: apps launched are quit, windows parked out of sight are
+put back, files are restored from backups, settings and the clipboard get their old values, tabs the host opened
+are closed (never a tab it cannot tell from the user's), and focus goes back to the user's app unless the user has
+used the Mac since. `cleanup: restore` undoes what should not outlive the task; `undo_all` undoes everything;
+`undo_task` undoes chosen entries later. Actions policy holds back wait for the person at the Mac, in a panel
+that takes no focus; the planner that started a task can never approve it. Administrators configure all of this
+with managed preferences (see host-config.md).
 
 ## Compatibility with arc-cua
 
@@ -56,5 +103,7 @@ global screen points (`HostKit.Point`, top-left origin).
 - Live tests start their own app instance (`open -n -g -F`, a temporary document, window restoration off),
   target it by pid, and quit it afterwards. They never touch the user's documents, windows or settings, and
   they restore the clipboard if they change it. Finder is read-only.
+- `~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --reps 3` runs arc-cua's own
+  benchmarks against the host and arc-cua side by side: the parity gate. Keep the Mac unlocked and alone.
 - Apple Events consent is checked silently first (`AEDeterminePermissionToAutomateTarget` with
   `askUserIfNeeded: false`); a test that would prompt skips instead.
