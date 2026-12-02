@@ -64,7 +64,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
     public func click(_ target: InputTarget, at point: Point, button: MouseButton, count: Int, modifiers: KeyModifiers) throws -> ChannelUse {
         try scoped(target.pid) {
             let window = try InputAddressing.window(for: target, at: point, in: directory)
-            return try clickWindow(target.pid, window.windowID, at: point, button: button, count: count, flags: modifiers.eventFlags)
+            return try clickWindow(target.pid, window, at: point, button: button, count: count, flags: modifiers.eventFlags)
         }
     }
 
@@ -76,7 +76,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
             let poster = try makePoster(options)
             let steps = MousePlan.drag(path.map(\.cg), flags: modifiers.eventFlags)
             try lendingFocus(poster, target.pid, window.windowID) {
-                try postMouse(steps, button: .left, poster: poster, pid: target.pid, window: window.windowID)
+                try postMouse(steps, button: .left, poster: poster, pid: target.pid, window: window)
             }
             return ChannelUse(.processInput, "\(poster.mechanism).drag")
         }
@@ -91,7 +91,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
             }
             let poster = try makePoster(options)
             let event = try InputEvents.scroll(dx: dx, dy: dy, at: point.cg)
-            try poster.post(event, to: target.pid, window: window.windowID, at: point.cg, authenticate: false)
+            try poster.post(event, to: target.pid, window: window.windowID, at: window.local(point.cg), authenticate: false)
             return ChannelUse(.processInput, "\(poster.mechanism).scroll")
         }
     }
@@ -142,7 +142,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
         return try scoped(target.pid) {
             let window = try InputAddressing.window(for: target, at: nil, in: directory)
             guard let bounds = window.bounds, let point = shortcuts.inertPoint(target.pid, bounds) else { return nil }
-            return try clickWindow(target.pid, window.windowID, at: point, button: .left, count: 1, flags: [])
+            return try clickWindow(target.pid, window, at: point, button: .left, count: 1, flags: [])
         }
     }
 
@@ -158,10 +158,10 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
         }
     }
 
-    func clickWindow(_ pid: pid_t, _ window: UInt32, at point: Point, button: MouseButton, count: Int, flags: CGEventFlags) throws -> ChannelUse {
+    func clickWindow(_ pid: pid_t, _ window: WindowInfo, at point: Point, button: MouseButton, count: Int, flags: CGEventFlags) throws -> ChannelUse {
         let poster = try makePoster(options)
         let steps = MousePlan.click(at: point.cg, button: button, count: count, flags: flags)
-        try lendingFocus(poster, pid, window) {
+        try lendingFocus(poster, pid, window.windowID) {
             try postMouse(steps, button: button, poster: poster, pid: pid, window: window)
         }
         return ChannelUse(.processInput, "\(poster.mechanism).click")
@@ -175,7 +175,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
         try body()
     }
 
-    func postMouse(_ steps: [MouseStep], button: MouseButton, poster: EventPoster, pid: pid_t, window: UInt32) throws {
+    func postMouse(_ steps: [MouseStep], button: MouseButton, poster: EventPoster, pid: pid_t, window: WindowInfo) throws {
         let source = InputEvents.source()
         let group = Int64(DispatchTime.now().uptimeNanoseconds & 0x7FFF_FFFF)
         for step in steps {
@@ -186,7 +186,7 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
             try poster.setField(event, EventField.subtype, 3)
             try poster.setField(event, EventField.targetPID, Int64(pid))
             try poster.setField(event, EventField.group, group)
-            try poster.post(event, to: pid, window: window, at: step.point, authenticate: false)
+            try poster.post(event, to: pid, window: window.windowID, at: window.local(step.point), authenticate: false)
             pause(step.delayMs)
         }
     }
@@ -223,4 +223,13 @@ enum InputLock {
 
 extension Point {
     var cg: CGPoint { CGPoint(x: x, y: y) }
+}
+
+extension WindowInfo {
+    /// A global point in the window's own coordinates, as the window server's window location field takes it.
+    /// arc-cua passes the global point; on macOS 27 an app then places the click elsewhere in its window.
+    func local(_ point: CGPoint) -> CGPoint {
+        guard let bounds else { return point }
+        return CGPoint(x: point.x - bounds.x, y: point.y - bounds.y)
+    }
 }

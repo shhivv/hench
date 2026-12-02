@@ -22,7 +22,7 @@ protocol EventPoster: AnyObject {
     /// Makes `window` key inside its app without raising it; nil when the mechanism has no such thing.
     func borrowFocus(pid: pid_t, window: UInt32) throws -> FocusLoan?
     func restore(_ loan: FocusLoan?)
-    /// Posts to the process, addressed to `window` at `point` (global) when given.
+    /// Posts to the process, addressed to `window` at `point` (in the window's coordinates) when given.
     func post(_ event: CGEvent, to pid: pid_t, window: UInt32?, at point: CGPoint?, authenticate: Bool) throws
 }
 

@@ -76,8 +76,11 @@ final class BackgroundInputTests: XCTestCase {
         }
         let groups = Set(poster.posts.map { $0.event.getIntegerValueField(CGEventField(rawValue: EventField.group)!) })
         XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(poster.posts.map(\.point), [CGPoint(x: 150, y: 120), MousePlan.offscreen, MousePlan.offscreen,
-                                                   CGPoint(x: 150, y: 120), CGPoint(x: 150, y: 120)])
+        // The window location is in the window's coordinates; the events' own locations stay global.
+        XCTAssertEqual(poster.posts.map(\.point), [CGPoint(x: 50, y: 20), CGPoint(x: -101, y: -101), CGPoint(x: -101, y: -101),
+                                                   CGPoint(x: 50, y: 20), CGPoint(x: 50, y: 20)])
+        XCTAssertEqual(poster.posts.map(\.event.location), [CGPoint(x: 150, y: 120), MousePlan.offscreen, MousePlan.offscreen,
+                                                            CGPoint(x: 150, y: 120), CGPoint(x: 150, y: 120)])
         XCTAssertEqual(poster.posts.last?.event.flags, .maskCommand)
     }
 
@@ -134,6 +137,7 @@ final class BackgroundInputTests: XCTestCase {
         XCTAssertEqual(use, ChannelUse(.processInput, "test.scroll"))
         XCTAssertEqual(poster.posts.count, 1)
         XCTAssertEqual(poster.posts[0].window, 9)
+        XCTAssertEqual(poster.posts[0].point, CGPoint(x: 100, y: 100))
         XCTAssertEqual(poster.posts[0].event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1), -300)
         XCTAssertTrue(poster.loans.isEmpty)
     }
@@ -153,7 +157,8 @@ final class BackgroundInputTests: XCTestCase {
 
     func testMakeKeyClicksAnInertSpotAtTheTop() throws {
         XCTAssertEqual(try makeInput().makeKey(target)?.mechanism, "test.click")
-        XCTAssertEqual(poster.posts.last?.point, CGPoint(x: 300, y: 105))
+        XCTAssertEqual(poster.posts.last?.event.location, CGPoint(x: 300, y: 105))
+        XCTAssertEqual(poster.posts.last?.point, CGPoint(x: 200, y: 5))
     }
 
     func testTheGuardReportsATargetThatActivatesItself() throws {
