@@ -50,17 +50,48 @@ final class PlistJSONTests: XCTestCase {
 final class DefaultsTests: XCTestCase {
     let defaults = Defaults()
     var domain = ""
+    /// Files of the throwaway domains this class used, removed once the test process has exited.
+    nonisolated(unsafe) static var domainFiles: [String] = []
 
     override func setUp() {
         domain = "com.thirdhand.test.\(UUID().uuidString)"
         let domain = self.domain
+        Self.domainFiles.append(PathResolver.home + "/Library/Preferences/\(domain).plist")
         addTeardownBlock {
             let cfDomain = domain as CFString
             let keys = CFPreferencesCopyKeyList(cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
             for key in keys { CFPreferencesSetValue(key as CFString, nil, cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) }
             CFPreferencesSynchronize(cfDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-            try? FileManager.default.removeItem(atPath: PathResolver.home + "/Library/Preferences/\(domain).plist")
         }
+    }
+
+    override class func tearDown() {
+        removeAfterExit(domainFiles)
+        super.tearDown()
+    }
+
+    /// cfprefsd writes an emptied domain back to disk when the process that used it goes away, even after the
+    /// file is deleted, so the file can only be removed once this process has exited. A detached shell waits for
+    /// that, then removes each file that is still an empty dictionary (checking a few times, as the write lags).
+    static func removeAfterExit(_ files: [String]) {
+        guard !files.isEmpty else { return }
+        let script = """
+        pid=$1; shift
+        while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+        for pass in 1 2 3; do
+          sleep 2
+          for file in "$@"; do
+            [ "$(/usr/bin/plutil -convert json -o - "$file" 2>/dev/null)" = "{}" ] && rm -f "$file"
+          done
+        done
+        """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "sh", String(getpid())] + files
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
     }
 
     func testWriteReadAndUndoEveryType() async throws {
