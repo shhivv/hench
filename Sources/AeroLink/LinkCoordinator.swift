@@ -16,6 +16,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     private let version: String
     private let model: String
     private let apiKey: @Sendable () -> String?
+    /// A planner executable to use instead of finding Claude Code (tests).
+    private let plannerOverride: String?
 
     private var threads: [String: LinkThread] = [:]
     private var running: RunningTask?
@@ -49,8 +51,9 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// `directory` keeps paired phones, threads and the planner's working folder.
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
-                model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }) {
+                model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil) {
         self.host = host
+        self.plannerOverride = plannerOverride
         self.aeroExecutable = aeroExecutable
         self.version = version
         self.model = model
@@ -213,6 +216,11 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// Finds Claude Code and checks its sign-in, off the actor (it runs a command).
     func refreshPlanner() async {
+        if let plannerOverride {
+            claudePath = plannerOverride
+            planner = LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
+            return
+        }
         let key = apiKey()
         let found = await Task.detached { () -> (String?, Bool, String?) in
             guard let path = ClaudeCode.locate() else { return (nil, false, nil) }

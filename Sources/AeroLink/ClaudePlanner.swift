@@ -240,9 +240,18 @@ public final class PlannerProcess: @unchecked Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Its own group (stopped together), and no descriptor of Aero's leaks into it.
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        // Its own group (stopped together), no descriptor of Aero's leaks into it, and signals as a fresh process has
+        // them: the spawning thread (a GCD or Swift concurrency worker) blocks most, and a child would inherit that
+        // mask and ignore the SIGINT and SIGTERM that stop it gracefully.
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK
+                                                    | POSIX_SPAWN_SETSIGDEF))
         posix_spawnattr_setpgroup(&attributes, 0)
+        var noSignals = sigset_t()
+        sigemptyset(&noSignals)
+        posix_spawnattr_setsigmask(&attributes, &noSignals)
+        var allSignals = sigset_t()
+        sigfillset(&allSignals)
+        posix_spawnattr_setsigdefault(&attributes, &allSignals)
 
         let argv = ([configuration.claudePath] + configuration.arguments(session: session, resume: resume)).map { strdup($0) } + [nil]
         let envp = configuration.environment().map { strdup("\($0.key)=\($0.value)") } + [nil]
