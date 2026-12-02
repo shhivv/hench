@@ -34,5 +34,11 @@ final class IdentityRegistry<Key: Hashable> {
     /// The id the key already has, without marking it seen.
     func existing(_ key: Key) -> String? { ids[key] }
 
+    /// The observation stopped before it met every element (a partial read): what it did not reach has not
+    /// gone, so every id is kept for the next one.
+    func keepAll() {
+        seen.formUnion(ids.values)
+    }
+
     var count: Int { ids.count }
 }

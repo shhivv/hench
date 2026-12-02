@@ -33,6 +33,18 @@ final class IdentityRegistryTests: XCTestCase {
         XCTAssertEqual(registry.existing(7), "ax_1")
     }
 
+    func testAPartialObservationForgetsNothing() {
+        let registry = IdentityRegistry<String>()
+        registry.beginObservation()
+        _ = ["a", "b", "c"].map(registry.id(for:))
+        registry.beginObservation()
+        _ = registry.id(for: "a")  // The app stopped answering here.
+        registry.keepAll()
+        registry.beginObservation()
+        XCTAssertEqual(registry.existing("c"), "ax_3", "an element a partial read did not reach keeps its id")
+        XCTAssertEqual(registry.id(for: "c"), "ax_3")
+    }
+
     func testAccessibilityElementsAreKeyedByIdentityNotWrapper() {
         let registry = IdentityRegistry<AXElementKey>()
         registry.beginObservation()

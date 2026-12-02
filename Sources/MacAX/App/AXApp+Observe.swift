@@ -75,13 +75,24 @@ extension AXApp {
         // Inline editors can sit outside the window's subtree.
         if let focused, !walker.stoppedEarly { walker.walk(focused, clip: windowBounds) }
 
-        state.refs = walker.refs
-        state.rowStates = walker.rowStates
-        state.webIDs = walker.webIDs
+        if walker.stoppedEarly {
+            // What a partial read did not reach is still there: keep acting on it with the earlier references.
+            state.refs.merge(walker.refs) { _, new in new }
+            state.rowStates.merge(walker.rowStates) { _, new in new }
+            state.webIDs.formUnion(walker.webIDs)
+        } else {
+            state.refs = walker.refs
+            state.rowStates = walker.rowStates
+            state.webIDs = walker.webIDs
+        }
         state.modalRoots = walker.modalRoots
         state.plan = reader.nextPlan(shown: walker.elements.count, lists: walker.listRoles > 0 || !walker.webIDs.isEmpty)
         // A partial read did not meet every element; keep what it could not check.
-        if reader.hierarchy != nil, !walker.stoppedEarly { state.actionNames.end() }
+        if walker.stoppedEarly {
+            state.identities.keepAll()
+        } else if reader.hierarchy != nil {
+            state.actionNames.end()
+        }
         watchWebAreas(walker.elements, state: state)
 
         let elements = walker.elements

@@ -35,7 +35,8 @@ extension AXApp {
 
     private func read(window: UInt32) throws -> Snapshot { try sync { try read(window) } }
 
-    /// A page is busy while its web area says so (AXElementBusy) or reports loading progress short of done.
+    /// A page is busy while its web area says so (AXElementBusy), is not yet loaded (AXLoaded), or reports loading
+    /// progress short of done (AXLoadingProgress, which no notification announces). Names from AXWebConstants.h.
     private func busy(for snapshot: Snapshot) -> (() -> Bool)? {
         guard let window = snapshot.windowID else { return nil }
         let ids = snapshot.elements.filter { $0.role == "WebArea" }.map(\.id)
@@ -45,8 +46,8 @@ extension AXApp {
                 ids.contains { id in
                     guard let area = windowStates[window]?.refs[id] else { return false }
                     area.setMessagingTimeout(timeout)
-                    let values = area.values(["AXElementBusy", "AXLoadingProgress"])
-                    if AXCF.bool(values["AXElementBusy"]) == true { return true }
+                    let values = area.values(["AXElementBusy", "AXLoaded", "AXLoadingProgress"])
+                    if AXCF.bool(values["AXElementBusy"]) == true || AXCF.bool(values["AXLoaded"]) == false { return true }
                     return AXCF.number(values["AXLoadingProgress"]).map { $0 < 1 } ?? false
                 }
             }) ?? false
