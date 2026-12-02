@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FramePush, StepEvent } from '@/link/protocol';
-import { formatClock, summaryLabel, type TaskBlock } from '@/state/fold';
+import { formatClock, outcomeTitle, summaryLabel, type TaskBlock } from '@/state/fold';
 import { useNow } from '@/state/hooks';
 
 import { AppTile } from './apps';
@@ -159,12 +159,13 @@ function FinishedCard({ block }: { block: TaskBlock }) {
   const colors = usePalette();
   const [open, setOpen] = useState(false);
   const { task } = block;
+  const title = outcomeTitle(block);
   const look =
     block.state === 'done'
-      ? { symbol: 'checkmark.circle.fill' as const, tint: colors.green, title: task?.summary ?? 'Done' }
+      ? { symbol: 'checkmark.circle.fill' as const, tint: colors.green, title }
       : block.state === 'failed'
-        ? { symbol: 'xmark.circle.fill' as const, tint: colors.red, title: task?.summary ?? 'Couldn’t finish' }
-        : { symbol: 'stop.circle.fill' as const, tint: colors.secondaryLabel, title: task?.summary ?? 'Stopped' };
+        ? { symbol: 'xmark.circle.fill' as const, tint: colors.red, title }
+        : { symbol: 'stop.circle.fill' as const, tint: colors.secondaryLabel, title };
 
   return (
     <View style={[styles.card, { backgroundColor: colors.raised }]}>

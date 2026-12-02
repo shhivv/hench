@@ -129,6 +129,36 @@ function finishBlock(block: TaskBlock) {
   }
 }
 
+/**
+ * A finished task's headline: how it ended and where ("Done in Mail and Safari"). The planner's own words, which the Mac
+ * also sends as the task's summary, are already in the thread right below, so they are not repeated here.
+ */
+export function outcomeTitle(block: Pick<TaskBlock, 'state' | 'steps'>): string {
+  const apps: string[] = [];
+  for (const step of block.steps) {
+    const name = step.app?.name;
+    if (name && !apps.includes(name)) apps.push(name);
+  }
+  const where =
+    apps.length === 0
+      ? ''
+      : apps.length === 1
+        ? ` in ${apps[0]}`
+        : apps.length === 2
+          ? ` in ${apps[0]} and ${apps[1]}`
+          : ` in ${apps[0]}, ${apps[1]} and ${apps.length - 2 === 1 ? 'one more app' : `${apps.length - 2} more apps`}`;
+  switch (block.state) {
+    case 'done':
+      return `Done${where}`;
+    case 'failed':
+      return `Couldn’t finish${where}`;
+    case 'stopped':
+      return 'Stopped';
+    default:
+      return `Working${where}`;
+  }
+}
+
 /** "12 steps · 41s" */
 export function summaryLabel(block: Pick<TaskBlock, 'stepCount' | 'durationMs'>): string {
   const steps = `${block.stepCount} ${block.stepCount === 1 ? 'step' : 'steps'}`;

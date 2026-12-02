@@ -82,7 +82,12 @@ export default function Connect() {
 
   useEffect(() => {
     if (step.kind !== 'done') return;
-    const timer = setTimeout(() => router.replace('/'), 1500);
+    // Home becomes the only screen: when a link opened Connect over an earlier Home, going "back" from the new Home
+    // would land on the Mac it just replaced.
+    const timer = setTimeout(() => {
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/');
+    }, 1500);
     return () => clearTimeout(timer);
   }, [step.kind]);
 

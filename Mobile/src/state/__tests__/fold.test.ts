@@ -1,6 +1,6 @@
 import type { Event } from '@/link/protocol';
 
-import { foldThread, formatClock, formatDuration, runningTask, summaryLabel, type TaskBlock } from '../fold';
+import { foldThread, formatClock, formatDuration, outcomeTitle, runningTask, summaryLabel, type TaskBlock } from '../fold';
 
 const events: Event[] = [
   { id: 'u1', seq: 1, at: 1000, kind: 'user', text: 'Email Sam that I’m running late' },
@@ -99,5 +99,19 @@ describe('labels', () => {
     expect(formatDuration(3_840_000)).toBe('1h 4m');
     expect(formatClock(7_400)).toBe('0:07');
     expect(formatClock(750_000)).toBe('12:30');
+  });
+});
+
+describe('outcomeTitle', () => {
+  const step = (app?: string) => ({ app: app ? { name: app } : undefined }) as TaskBlock['steps'][number];
+
+  it('says how the task ended and in which apps, without repeating the answer', () => {
+    expect(outcomeTitle({ state: 'done', steps: [step()] })).toBe('Done');
+    expect(outcomeTitle({ state: 'done', steps: [step('Mail'), step('Mail')] })).toBe('Done in Mail');
+    expect(outcomeTitle({ state: 'done', steps: [step('Mail'), step('Safari')] })).toBe('Done in Mail and Safari');
+    expect(outcomeTitle({ state: 'failed', steps: [step('Mail'), step('Safari'), step('Finder')] })).toBe(
+      'Couldn’t finish in Mail, Safari and one more app',
+    );
+    expect(outcomeTitle({ state: 'stopped', steps: [step('Mail')] })).toBe('Stopped');
   });
 });
