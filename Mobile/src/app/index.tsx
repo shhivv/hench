@@ -15,9 +15,9 @@ import { shortTime } from '@/ui/time';
 import { useKeyboardOpen } from '@/ui/useKeyboardOpen';
 
 const SUGGESTIONS = [
-  { app: 'Mail', text: 'Email Sam that I’m running 15 minutes late' },
-  { app: 'Finder', text: 'Clear the old installers out of Downloads' },
-  { app: 'Safari', text: 'Order The Overstory from Harbor Books' },
+  { app: 'Calendar', text: 'What’s on my calendar today?' },
+  { app: 'Mail', text: 'Draft a reply to my latest email, but don’t send it' },
+  { app: 'Finder', text: 'Find the PDF I downloaded yesterday' },
 ];
 
 export default function Home() {
