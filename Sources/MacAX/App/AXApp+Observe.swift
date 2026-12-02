@@ -7,6 +7,7 @@ extension AXApp {
     /// Snapshot context keys arc-cua's driver uses: the journal marker and the notification count read just
     /// before the walk, so a change during the walk counts as after it.
     public static let changesSeenKey = "changes_seen"
+    /// The notification count read before the walk, for `settle(since:)`.
     public static let notificationsSeenKey = "notifications_seen"
 
     /// How long to look again at a window whose content view came back empty (a web view building its tree).
@@ -48,16 +49,16 @@ extension AXApp {
         let windowBounds = AXCF.bounds(position: frame["AXPosition"], size: frame["AXSize"])
         // Focus in another window belongs to that window's snapshot.
         var focused = root.focused
-        if let window = AppWindows.owningWindow(focused.flatMap { AXCF.element($0.quick("AXWindow")) }),
+        if let window = AppWindows.owningWindow(focused.flatMap { timedElement($0.quick("AXWindow")) }, timeout: timeout),
            let id = AppWindows.identify(window, pid: pid), id != root.id {
             focused = nil
         }
 
         let plan = try readPlan(for: state)
-        let budget = ReadBudget(seconds: readBudget, messagingTimeout: timeout)
+        let budget = ReadBudget(seconds: limits.budget, messagingTimeout: timeout)
         state.actionNames.begin()
         var reader = WindowReader(plan: plan, api: hierarchyAPI, budget: budget, timeout: timeout, actions: state.actionNames)
-        var walker = reader.walker(identities: state.identities, maxElements: maxElements, maxDepth: maxDepth)
+        var walker = reader.walker(identities: state.identities, limits: limits)
         let emptyDeadline = HostClock.nowMs() + Self.emptyViewWaitMs
         reader.prefetch(root.window)
         walker.walk(root.window, clip: windowBounds)
@@ -68,7 +69,7 @@ extension AXApp {
             state.identities.beginObservation()
             reader = WindowReader(plan: plan == .batched ? .batched : .rows, api: hierarchyAPI, budget: budget, timeout: timeout,
                                   actions: state.actionNames)
-            walker = reader.walker(identities: state.identities, maxElements: maxElements, maxDepth: maxDepth)
+            walker = reader.walker(identities: state.identities, limits: limits)
             walker.walk(root.window, clip: windowBounds)
         }
         // Inline editors can sit outside the window's subtree.
@@ -93,7 +94,7 @@ extension AXApp {
             context["partial"] = true
             context["partial_reason"] = .string(budget.stalledReason ?? "timeout")
         }
-        if elements.count >= maxElements { context["truncated"] = true }
+        if elements.count >= limits.maxElements { context["truncated"] = true }
         if let focused, let id = state.identities.existing(focused), walker.refs[id] != nil { context["focused"] = .string(id) }
         let modal = walker.modalRoots.map { root -> JSONValue in
             var entry: [String: JSONValue] = [
@@ -153,8 +154,8 @@ struct WindowReader {
         }
     }
 
-    func walker(identities: IdentityRegistry<AXElement>, maxElements: Int, maxDepth: Int) -> TreeWalker {
-        TreeWalker(source: hierarchy ?? batched, identities: identities, maxElements: maxElements, maxDepth: maxDepth)
+    func walker(identities: IdentityRegistry<AXElement>, limits: ReadLimits) -> TreeWalker {
+        TreeWalker(source: hierarchy ?? batched, identities: identities, maxElements: limits.maxElements, maxDepth: limits.maxDepth)
     }
 
     /// For a whole-window plan, read the window's subtree in one message first.

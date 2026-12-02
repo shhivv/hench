@@ -5,11 +5,14 @@ import HostKit
 public struct MenuCommand: Codable, Hashable, Sendable {
     /// Menu titles from the menu bar down: ["File", "Export", "PDF…"].
     public var path: [String]
+    /// The key equivalent the menu shows, if any.
     public var shortcut: KeyChord?
     /// As the app last validated it; can be stale until its menu opens.
     public var enabled: Bool
+    /// The item shows a check mark.
     public var checked: Bool
 
+    /// A command as read from a menu.
     public init(path: [String], shortcut: KeyChord?, enabled: Bool, checked: Bool) {
         self.path = path; self.shortcut = shortcut; self.enabled = enabled; self.checked = checked
     }

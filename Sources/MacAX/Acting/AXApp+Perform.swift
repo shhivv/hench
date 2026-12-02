@@ -99,7 +99,7 @@ extension AXApp {
     /// Command chords go through the app's menu when an item has them, since key equivalents only reach the front
     /// app; MOD+A selects a field's text through accessibility.
     func hotkey(_ chord: KeyChord, _ acting: Acting) throws -> ChannelUse {
-        if chord.modifiers == [.command], chord.key == "A", let field = AXCF.element(element.quick("AXFocusedUIElement")),
+        if chord.modifiers == [.command], chord.key == "A", let field = timedElement(element.quick("AXFocusedUIElement")),
            selectAll(field) {
             return ChannelUse(.accessibility, "ax.select_all")
         }

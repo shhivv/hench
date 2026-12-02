@@ -7,23 +7,30 @@ public final class AXAppRegistry: @unchecked Sendable {
     /// The host's registry.
     public static let shared = AXAppRegistry()
 
+    /// Settings each `AXApp` it starts gets.
     public let messagingTimeout: Double
+    /// The read path each app's observations use.
     public let readPreference: ReadPreference
+    /// How much each observation may read.
+    public let limits: ReadLimits
     private let lock = NSLock()
     private var apps: [pid_t: AXApp] = [:]
 
-    public init(messagingTimeout: Double = 0.5, readPreference: ReadPreference = .automatic) {
+    /// A registry of its own, for tests or other settings; the host uses `shared`.
+    public init(messagingTimeout: Double = 0.5, readPreference: ReadPreference = .automatic, limits: ReadLimits = ReadLimits()) {
         self.messagingTimeout = messagingTimeout
         self.readPreference = readPreference
+        self.limits = limits
     }
 
-    /// The app's `AXApp`, started on first use; one whose process quit is replaced by an error.
+    /// The app's `AXApp`, started on first use; one whose process has quit is started again (and fails with
+    /// `target_unavailable`).
     public func app(_ pid: pid_t) throws -> AXApp {
         if let app = existing(pid) {
             if app.isRunning { return app }
             release(pid)
         }
-        let started = try AXApp(pid: pid, messagingTimeout: messagingTimeout, readPreference: readPreference)
+        let started = try AXApp(pid: pid, messagingTimeout: messagingTimeout, readPreference: readPreference, limits: limits)
         let (kept, duplicate) = lock.withLock { () -> (AXApp, AXApp?) in
             // Another caller may have started one meanwhile; keep the first.
             if let first = apps[pid] { return (first, started) }

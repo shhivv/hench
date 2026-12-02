@@ -117,7 +117,7 @@ extension AXApp {
 
     private func descendants(of ref: AXElement, depth: Int = 4) -> [AXElement] {
         var found: [AXElement] = []
-        for child in AXCF.elements(ref.quick("AXChildren")) {
+        for child in timedElements(ref.quick("AXChildren")) {
             found.append(child)
             if depth > 1 { found += descendants(of: child, depth: depth - 1) }
         }

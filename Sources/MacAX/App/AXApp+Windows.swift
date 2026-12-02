@@ -15,7 +15,7 @@ extension AXApp {
         var seen = Set(shown.map(\.windowID))
         let offScreen: [WindowInfo] = try sync {
             var found: [WindowInfo] = []
-            for window in AXCF.elements(element.quick("AXWindows")) {
+            for window in timedElements(element.quick("AXWindows")) {
                 guard let id = AppWindows.identify(window, pid: pid), seen.insert(id).inserted else { continue }
                 let values = window.values(["AXTitle", "AXMinimized", "AXPosition", "AXSize"])
                 let server = WindowServer.window(id)
@@ -52,7 +52,7 @@ extension AXApp {
             reassertSwitches()
             var found: Root?
             if let wanted {
-                let focused = AXCF.element(element.quick("AXFocusedUIElement"))
+                let focused = timedElement(element.quick("AXFocusedUIElement"))
                 if let window = axWindow(wanted) {
                     found = Root(window: window, id: wanted, focused: focused)
                 } else if !AppWindows.exists(wanted) {
@@ -61,20 +61,20 @@ extension AXApp {
                                     "\(name)'s window \(wanted) is gone (closed, or replaced by a new one); find the app's window again.")
                 }
             } else if !onScreen.isEmpty {
-                let focused = AXCF.element(element.quick("AXFocusedUIElement"))
-                var candidates = [element.quick("AXFocusedWindow"), element.quick("AXMainWindow")].map(AXCF.element)
-                candidates.append(focused.flatMap { AXCF.element($0.quick("AXWindow")) })
-                candidates += AXCF.elements(element.quick("AXWindows")).map(Optional.some)
+                let focused = timedElement(element.quick("AXFocusedUIElement"))
+                var candidates = [element.quick("AXFocusedWindow"), element.quick("AXMainWindow")].map(timedElement)
+                candidates.append(focused.flatMap { timedElement($0.quick("AXWindow")) })
+                candidates += timedElements(element.quick("AXWindows")).map(Optional.some)
                 // The focused window can be on another desktop; observe one the app shows here.
                 for candidate in candidates {
-                    guard let window = AppWindows.owningWindow(candidate),
+                    guard let window = AppWindows.owningWindow(candidate, timeout: timeout),
                           let id = AppWindows.identify(window, pid: pid, among: shown), onScreen.contains(id) else { continue }
                     found = Root(window: window, id: id, focused: focused)
                     break
                 }
             } else {
                 // Minimized or hidden: the tree is readable and its controls work as they are.
-                let windows = AXCF.elements(element.quick("AXWindows"))
+                let windows = timedElements(element.quick("AXWindows"))
                 let open = windows.filter { AXCF.bool($0.quick("AXMinimized")) != true }
                 for window in open + windows.filter({ !open.contains($0) }) {
                     guard let id = AppWindows.identify(window, pid: pid) else { continue }
@@ -91,7 +91,7 @@ extension AXApp {
 
     /// The accessibility window with this window-server id.
     func axWindow(_ id: UInt32) -> AXElement? {
-        AXCF.elements(element.quick("AXWindows")).first { AppWindows.identify($0, pid: pid) == id }
+        timedElements(element.quick("AXWindows")).first { AppWindows.identify($0, pid: pid) == id }
     }
 
     private func noWindow(_ wanted: UInt32?, anyOnScreen: Bool) throws -> HostError {

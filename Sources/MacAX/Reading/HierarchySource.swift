@@ -56,6 +56,8 @@ final class HierarchySource: NodeSource {
     var cachedCount: Int { cache.count }
 
     func attributes(of element: AXElement) -> [String: CFTypeRef]? {
+        // Elements read from the cache are acted on later too: give each its timeout.
+        element.setMessagingTimeout(batched.timeout)
         guard var attributes = cached(element) else { return batched.attributes(of: element) }
         if truncated.contains(element), let children = batched.attribute("AXChildren", of: element) {
             attributes["AXChildren"] = children

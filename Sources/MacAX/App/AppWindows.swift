@@ -50,13 +50,13 @@ enum AppWindows {
 
     /// The window an element belongs to. While a sheet is open the app reports the sheet as its focused window;
     /// the window to observe is the one it is attached to.
-    static func owningWindow(_ element: AXElement?) -> AXElement? {
+    static func owningWindow(_ element: AXElement?, timeout: Float) -> AXElement? {
         var current = element
         for _ in 0..<4 {
             guard let element = current, let role = AXCF.string(element.quick("AXRole")), role == "AXSheet" || role == "AXDrawer" else {
                 return current
             }
-            current = AXCF.element(element.quick("AXParent"))
+            current = AXCF.element(element.quick("AXParent"))?.timed(timeout)
         }
         return current
     }

@@ -12,6 +12,7 @@ public enum Freshness: Sendable {
     /// The target no longer means what it meant when observed.
     case stale(String)
 
+    /// Whether the snapshot can be acted on as it is.
     public var isFresh: Bool { if case .fresh = self { return true }; return false }
 
     /// arc-cua's structural rule: after announced changes, the snapshot is changed only when the window now

@@ -13,7 +13,7 @@ extension AXApp {
         var areas: [(area: AXElement, bar: AXElement, bounds: Rect)] = []
         for ref in refs.values {
             let values = ref.values(["AXRole", barName, "AXPosition", "AXSize"])
-            guard AXCF.string(values["AXRole"]) == "AXScrollArea", let bar = AXCF.element(values[barName]),
+            guard AXCF.string(values["AXRole"]) == "AXScrollArea", let bar = timedElement(values[barName]),
                   let bounds = AXCF.bounds(position: values["AXPosition"], size: values["AXSize"]),
                   (try? bar.settable("AXValue").get()) == true else { continue }
             areas.append((ref, bar, bounds))
@@ -22,7 +22,7 @@ extension AXApp {
         let chosen = around.isEmpty ? areas.max { $0.bounds.area < $1.bounds.area } : around.min { $0.bounds.area < $1.bounds.area }
         guard let (area, bar, bounds) = chosen, let position = Self.number(bar) else { return false }
         let viewport = vertical ? bounds.height : bounds.width
-        let content = AXCF.elements(area.quick("AXChildren")).compactMap { child -> Double? in
+        let content = timedElements(area.quick("AXChildren")).compactMap { child -> Double? in
             let values = child.values(["AXPosition", "AXSize"])
             return AXCF.bounds(position: values["AXPosition"], size: values["AXSize"]).map { vertical ? $0.height : $0.width }
         }.max() ?? 0

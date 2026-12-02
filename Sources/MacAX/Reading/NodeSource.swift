@@ -85,12 +85,12 @@ final class BatchedSource: NodeSource {
     /// The action names, or nil when the app did not answer.
     func readActionNames(of element: AXElement) -> [String]? {
         guard !stalled else { return nil }
-        return budget.record { element.actions() }
+        return budget.record { element.timed(timeout).actions() }
     }
 
     func isSettable(_ attribute: String, of element: AXElement) -> Bool {
         guard !stalled else { return false }
-        return budget.record { element.settable(attribute) } ?? false
+        return budget.record { element.timed(timeout).settable(attribute) } ?? false
     }
 
     func willWalk(rows: [AXElement]) {}

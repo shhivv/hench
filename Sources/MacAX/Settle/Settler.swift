@@ -12,6 +12,7 @@ public struct SettleTiming: Hashable, Sendable {
     /// How often `look` is asked while nothing has changed.
     public var lookEvery: Double
 
+    /// arc-cua's defaults: 0.6 s to react, 0.15 s of quiet, 2 s at most.
     public init(reaction: Double = 0.6, quiet: Double = 0.15, timeout: Double = 2.0, lookEvery: Double = 0.1) {
         self.reaction = reaction; self.quiet = quiet; self.timeout = timeout; self.lookEvery = lookEvery
     }

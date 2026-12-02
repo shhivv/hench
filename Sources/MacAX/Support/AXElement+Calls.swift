@@ -5,6 +5,13 @@ import MacSystem
 
 /// Reads that keep the AX error, so a walk can tell an app that stopped answering from a missing attribute.
 extension AXElement {
+    /// The element with a messaging timeout. A timeout applies only to the object it is set on, not to other
+    /// elements of the app (not even equal ones), so every element is given one before it is messaged.
+    func timed(_ seconds: Float) -> AXElement {
+        setMessagingTimeout(seconds)
+        return self
+    }
+
     /// Several attributes in one message. Missing ones are left out; a failure of the whole message is returned.
     func batch(_ attributes: [String]) -> Result<[String: CFTypeRef], AXFailure> {
         var result: CFArray?
