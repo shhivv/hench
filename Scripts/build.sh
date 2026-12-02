@@ -4,7 +4,11 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 NAME="Aero"
 BUILD="$ROOT/.build/release"
-IDENTITY_FILE="$ROOT/.thirdhand-signing-identity"
+IDENTITY_FILE="$ROOT/.aero-signing-identity"
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Resources/Info.plist)"
+# The pin made before the app was renamed: the same identity is used, and the old file is left in place.
+LEGACY_IDENTITY_FILE="$ROOT/.thirdhand-signing-identity"
+if [[ ! -f "$IDENTITY_FILE" && -f "$LEGACY_IDENTITY_FILE" ]]; then cp "$LEGACY_IDENTITY_FILE" "$IDENTITY_FILE"; fi
 INSTALL=false
 if [[ "${1:-}" == "--install" ]]; then INSTALL=true
 elif [[ $# -gt 0 ]]; then echo "Usage: $0 [--install]" >&2; exit 1; fi
@@ -55,6 +59,9 @@ CURRENT="$INSTALLED"
 if [[ ! -d "$CURRENT" && -d "$LEGACY" ]]; then CURRENT="$LEGACY"; fi
 if [[ -d "$CURRENT" ]]; then
     OLD_REQUIREMENT="$(codesign -d -r- "$CURRENT" 2>&1 | sed -n 's/^designated => //p')"
+    # The bundle ID changed from com.thirdhand.app to com.aero.app on purpose: the signing certificate must
+    # still match, so only the identifier in the old requirement is replaced.
+    OLD_REQUIREMENT="${OLD_REQUIREMENT//identifier \"com.thirdhand.app\"/identifier \"$BUNDLE_ID\"}"
     if [[ "$OLD_REQUIREMENT" != cdhash* && -n "$OLD_REQUIREMENT" ]]; then
         codesign --verify --strict -R "=$OLD_REQUIREMENT" "$APP"
     fi

@@ -24,7 +24,7 @@ final class ClipboardTests: XCTestCase {
 
     override func setUpWithError() throws {
         // A private pasteboard: the user's clipboard is never touched by these tests.
-        pasteboard = NSPasteboard(name: NSPasteboard.Name("com.thirdhand.test.\(UUID().uuidString)"))
+        pasteboard = NSPasteboard(name: NSPasteboard.Name("com.aero.test.\(UUID().uuidString)"))
         let pasteboard = self.pasteboard!
         addTeardownBlock { pasteboard.releaseGlobally() }
         directory = try makeTemporaryDirectory(self)
@@ -35,7 +35,7 @@ final class ClipboardTests: XCTestCase {
         let first = NSPasteboardItem()
         first.setString("hello", forType: .string)
         first.setData(Data("{\\rtf1 hello}".utf8), forType: .rtf)
-        first.setData(Data([0, 1, 2, 0xFF]), forType: NSPasteboard.PasteboardType("com.thirdhand.test.binary"))
+        first.setData(Data([0, 1, 2, 0xFF]), forType: NSPasteboard.PasteboardType("com.aero.test.binary"))
         let second = NSPasteboardItem()
         second.setString("https://example.com/", forType: .URL)
         second.setData(Data(repeating: 0xAB, count: 4096), forType: .png)

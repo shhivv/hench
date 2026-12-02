@@ -59,7 +59,7 @@ final class PolicyEngineTests: XCTestCase {
     func testEveryRequiredProtectedAppIsCovered() {
         let engine = engine()
         let required = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
-                        "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "com.thirdhand.app",
+                        "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "com.aero.app", "com.thirdhand.app",
                         "com.apple.SecurityAgent", "com.apple.loginwindow", "com.apple.UserNotificationCenter", "com.apple.coreautha",
                         "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.systempreferences",
                         "com.apple.settings.PrivacySecurity.extension"]

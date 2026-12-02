@@ -44,7 +44,7 @@ final class EventTapMonitor: InputMonitor {
             ready.signal()
             CFRunLoopRun()
         }
-        thread.name = "com.thirdhand.host.kill-switch"
+        thread.name = "com.aero.sdk.kill-switch"
         thread.qualityOfService = .userInteractive
         monitor.thread = thread
         thread.start()
@@ -112,7 +112,7 @@ final class IdlePollMonitor: InputMonitor {
     static let interval: TimeInterval = 0.2
 
     init(onSample: @escaping (InputSample) -> Void) {
-        timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.thirdhand.host.kill-switch-poll", qos: .userInteractive))
+        timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.aero.sdk.kill-switch-poll", qos: .userInteractive))
         // ~0 is kCGAnyInputEventType: idle time since any keyboard or mouse event.
         let anyInput = CGEventType(rawValue: ~0) ?? .null
         timer.setEventHandler {

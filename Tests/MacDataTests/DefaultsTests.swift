@@ -54,7 +54,7 @@ final class DefaultsTests: XCTestCase {
     nonisolated(unsafe) static var domainFiles: [String] = []
 
     override func setUp() {
-        domain = "com.thirdhand.test.\(UUID().uuidString)"
+        domain = "com.aero.test.\(UUID().uuidString)"
         let domain = self.domain
         Self.domainFiles.append(PathResolver.home + "/Library/Preferences/\(domain).plist")
         addTeardownBlock {

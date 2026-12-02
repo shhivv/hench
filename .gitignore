@@ -6,6 +6,7 @@ Third Hand.app/
 *.swp
 .swiftpm/
 
+.aero-signing-identity
 .thirdhand-signing-identity
 
 # Local credentials and diagnostics

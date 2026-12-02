@@ -15,7 +15,7 @@ public struct KeychainSecrets: SecretStore {
     public let refusedServicePrefixes: [String]
 
     /// Refuses services starting with any of these prefixes, so tasks cannot read the host's own items.
-    public init(refusedServicePrefixes: [String] = ["com.thirdhand."]) {
+    public init(refusedServicePrefixes: [String] = ["com.aero.", "com.thirdhand."]) {
         self.refusedServicePrefixes = refusedServicePrefixes
     }
 

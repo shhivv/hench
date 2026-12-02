@@ -3,8 +3,13 @@ import Security
 
 enum KeychainHelper {
     private static let legacyPath = NSHomeDirectory() + "/.thirdhand-api-key"
-    private static let apiKeyItem = item(service: "com.thirdhand.openrouter", account: "api-key")
-    private static let codexItem = item(service: "com.thirdhand.codex", account: "chatgpt-oauth")
+    private static let apiKeyItem = item(service: "com.aero.openrouter", account: "api-key")
+    private static let codexItem = item(service: "com.aero.codex", account: "chatgpt-oauth")
+    /// The items as the app saved them before it became Aero, moved over the first time they are read.
+    private static let legacyItems = [
+        "com.aero.openrouter": item(service: "com.thirdhand.openrouter", account: "api-key"),
+        "com.aero.codex": item(service: "com.thirdhand.codex", account: "chatgpt-oauth"),
+    ]
 
     private static func item(service: String, account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -26,6 +31,17 @@ enum KeychainHelper {
     }
 
     private static func load(_ query: [String: Any]) -> (OSStatus, Data?) {
+        let (status, data) = read(query)
+        guard status == errSecItemNotFound, let service = query[kSecAttrService as String] as? String,
+              let legacy = legacyItems[service] else { return (status, data) }
+        let (legacyStatus, legacyData) = read(legacy)
+        guard legacyStatus == errSecSuccess, let legacyData else { return (status, data) }
+        guard (try? save(legacyData, to: query)) != nil else { return (legacyStatus, legacyData) }
+        SecItemDelete(legacy as CFDictionary)
+        return (legacyStatus, legacyData)
+    }
+
+    private static func read(_ query: [String: Any]) -> (OSStatus, Data?) {
         var lookup = query
         lookup[kSecReturnData as String] = true
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne

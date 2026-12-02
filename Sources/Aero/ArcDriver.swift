@@ -6,12 +6,12 @@ import Foundation
 /// minimized or hidden windows out of sight; `release` puts them back. As a child of Aero it
 /// uses Aero's Accessibility and Screen Recording access.
 final class ArcDriver: @unchecked Sendable {
-    /// On unless `defaults write com.thirdhand.app ArcDriver -bool NO`.
+    /// On unless `defaults write com.aero.app ArcDriver -bool NO`.
     static var enabled: Bool { UserDefaults.standard.object(forKey: "ArcDriver") as? Bool ?? true }
     static let defaultPackage = "arc-cua[macos] @ git+https://github.com/shhivv/arc-cua@4f313bd"
-    /// `defaults write com.thirdhand.app ArcPackage "arc-cua[macos] @ file:///path/to/arc-cua"` runs a local checkout.
+    /// `defaults write com.aero.app ArcPackage "arc-cua[macos] @ file:///path/to/arc-cua"` runs a local checkout.
     static var package: String { UserDefaults.standard.string(forKey: "ArcPackage") ?? defaultPackage }
-    /// Off with `defaults write com.thirdhand.app ArcSettle -bool NO`: input returns at once and the screen is
+    /// Off with `defaults write com.aero.app ArcSettle -bool NO`: input returns at once and the screen is
     /// watched instead (needed for arc-cua versions before settling).
     static var settles: Bool { UserDefaults.standard.object(forKey: "ArcSettle") as? Bool ?? true }
     static let logPath = NSHomeDirectory() + "/Library/Logs/Aero arc-cua.log"

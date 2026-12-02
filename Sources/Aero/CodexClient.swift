@@ -39,9 +39,9 @@ final class CodexClient {
     nonisolated static let endpoint = URL(string: "https://api.openai.com/v1/responses")!
     nonisolated static let modelsEndpoint = URL(string: "https://api.openai.com/v1/models")!
     nonisolated static let strongModel = "gpt-6-sol"
-    /// A fixed model from `defaults write com.thirdhand.app CodexModel <model>` pins the planner model and disables escalation.
+    /// A fixed model from `defaults write com.aero.app CodexModel <model>` pins the planner model and disables escalation.
     nonisolated static var modelOverride: String? { UserDefaults.standard.string(forKey: "CodexModel") }
-    /// A fixed effort from `defaults write com.thirdhand.app CodexEffort <effort>` pins the planner effort and disables escalation.
+    /// A fixed effort from `defaults write com.aero.app CodexEffort <effort>` pins the planner effort and disables escalation.
     nonisolated static var effortOverride: String? { UserDefaults.standard.string(forKey: "CodexEffort") }
     /// Efforts the backend rejected (for example an unsupported level); later requests use "low" instead.
     private static var rejectedEfforts: Set<String> = []

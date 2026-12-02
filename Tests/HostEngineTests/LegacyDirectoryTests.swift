@@ -34,3 +34,34 @@ final class LegacyDirectoryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.appendingPathComponent("threads.json").path))
     }
 }
+
+/// The user's settings under the old bundle ID are copied to the new one once, never over settings Aero has.
+final class LegacyPreferencesTests: XCTestCase {
+    let legacy = "com.aero.test.legacy-\(UUID().uuidString)"
+    let current = "com.aero.test.current-\(UUID().uuidString)"
+
+    override func tearDown() {
+        for domain in [legacy, current] {
+            let keys = CFPreferencesCopyKeyList(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
+            CFPreferencesSetMultiple(nil, keys as CFArray, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+            CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        }
+    }
+
+    func value(_ key: String, in domain: String) -> Any? {
+        CFPreferencesCopyValue(key as CFString, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    func testSettingsAreCopiedOnceAndTheOldOnesStay() {
+        CFPreferencesSetValue("DebugGrounding" as CFString, true as CFBoolean, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:test" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: legacy, to: current), 2)
+        XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:test")
+        XCTAssertEqual(value("DebugGrounding", in: current) as? Bool, true)
+        XCTAssertEqual(value("ChatGPTHostID", in: legacy) as? String, "urn:test", "the old domain is left as it was")
+
+        CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:changed" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: legacy, to: current), 0, "Aero's own settings are never overwritten")
+        XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:test")
+    }
+}

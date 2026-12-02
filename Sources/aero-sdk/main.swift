@@ -50,6 +50,7 @@ func printJSON(_ value: JSONValue) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 HostPaths.adoptLegacyDirectory()
+HostPaths.adoptLegacyPreferences()
 switch arguments.first {
 case "mcp":
     runWithMainLoop {

@@ -131,7 +131,7 @@ final class HostConfigTests: XCTestCase {
 
     func testManagedPreferencesReadsCFPreferencesWithoutWriting() {
         // A domain nobody uses: reads return nothing and nothing is created.
-        let preferences = ManagedPreferences(domain: "com.thirdhand.tests.\(UUID().uuidString)")
+        let preferences = ManagedPreferences(domain: "com.aero.tests.\(UUID().uuidString)")
         XCTAssertNil(preferences.value(forKey: "ShellEnabled"))
         XCTAssertFalse(preferences.isForced("ShellEnabled"))
     }

@@ -45,7 +45,7 @@ The app runs on macOS 14+. Apple Intelligence is not required.
 
 - **[arc-cua](https://github.com/shhivv/arc-cua)**'s driver reads the app's window through Accessibility and acts on it in the background, bringing minimized or hidden windows up out of sight and putting them back afterwards. It checks each action against the app as it is when the action runs, and reports when the app has finished reacting. It ships inside the app and runs locally.
 - **Apple Vision** reads screen text locally when needed. Screenshots aren’t uploaded.
-- **ChatGPT** plans the whole task in one go as a list of simple steps (click, type, press, scroll, wait), naming each control by its on-screen label, and writes any text to enter: search terms, messages, commands. It's asked again only if a step fails. Your request, app name, screen labels and values, and step results are sent to OpenAI through your ChatGPT account. Planning uses `gpt-6-sol` with no reasoning effort, and retries with low effort after a failed step; pin either with `defaults write com.thirdhand.app CodexModel <model>` or `CodexEffort <effort>`.
+- **ChatGPT** plans the whole task in one go as a list of simple steps (click, type, press, scroll, wait), naming each control by its on-screen label, and writes any text to enter: search terms, messages, commands. It's asked again only if a step fails. Your request, app name, screen labels and values, and step results are sent to OpenAI through your ChatGPT account. Planning uses `gpt-6-sol` with no reasoning effort, and retries with low effort after a failed step; pin either with `defaults write com.aero.app CodexModel <model>` or `CodexEffort <effort>`.
 - **Jev** picks the control when a step's label is ambiguous or doesn't match exactly, choosing only among controls that fit the step. Aero then executes and verifies each step. The step, app name, and candidate labels and values are sent to TypeSafe.
 - Aero is **not offline**.
 
@@ -62,7 +62,7 @@ Always run the repository-root `Aero.app`. The build script keeps the same signi
 
 Settings shows current permission status. If macOS asks you to quit and reopen after granting access, reopen this same copy.
 
-To test a local arc-cua checkout instead of the bundled one, run `defaults write com.thirdhand.app ArcPackage -string 'arc-cua[macos] @ file:///path/to/arc-cua'` (uses uv); `defaults delete com.thirdhand.app ArcPackage` goes back to the bundled runtime.
+To test a local arc-cua checkout instead of the bundled one, run `defaults write com.aero.app ArcPackage -string 'arc-cua[macos] @ file:///path/to/arc-cua'` (uses uv); `defaults delete com.thirdhand.app ArcPackage` goes back to the bundled runtime.
 
 Diagnostic logs are written to `~/Desktop/aero.log`, and arc-cua's to `~/Library/Logs/Aero arc-cua.log`. They include action status, timing, and bounded API rejection messages. Review logs before sharing: service error messages can contain request details. API keys are redacted from those messages.
 

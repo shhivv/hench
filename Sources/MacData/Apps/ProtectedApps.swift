@@ -6,7 +6,7 @@ import HostKit
 /// (the host never drives them), and the parts of macOS that run the session or its security prompts.
 public enum ProtectedApps {
     public static let bundleIDs: Set<String> = [
-        "com.thirdhand.app",
+        "com.aero.app", "com.thirdhand.app",
         "com.apple.Terminal", "com.mitchellh.ghostty", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty",
         "org.alacritty", "com.github.wez.wezterm",
         "com.apple.loginwindow", "com.apple.dock", "com.apple.finder", "com.apple.SystemUIServer", "com.apple.WindowManager",

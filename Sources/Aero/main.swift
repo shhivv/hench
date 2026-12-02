@@ -15,6 +15,7 @@ import MCP
 
 let launchArguments = Array(CommandLine.arguments.dropFirst())
 HostPaths.adoptLegacyDirectory()
+HostPaths.adoptLegacyPreferences()
 
 if launchArguments.first == "mcp" {
     let socket = launchArguments.firstIndex(of: "--socket").flatMap { launchArguments.indices.contains($0 + 1) ? launchArguments[$0 + 1] : nil }
