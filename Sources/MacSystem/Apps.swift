@@ -34,7 +34,30 @@ public enum RunningApps {
     }
 
     public static func info(_ pid: pid_t) -> AppInfo? {
-        app(pid).flatMap(info)
+        if let app = app(pid) { return info(app) }
+        return unlisted(pid)
+    }
+
+    /// A live process with windows that Launch Services does not list: an app it has not caught up with yet, or a
+    /// script that made itself an app (a Python WKWebView host). Named by the bundle its executable is in, so a
+    /// protected app is still recognised; a process without windows is not an app to act on.
+    static func unlisted(_ pid: pid_t) -> AppInfo? {
+        guard pid > 0, isAlive(pid), !WindowServer.windows(of: pid).isEmpty else { return nil }
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        let found = executable(String(cString: buffer))
+        return AppInfo(pid: pid, name: found.name, bundleID: found.bundleID, bundlePath: found.bundlePath, frontmost: false, hidden: false)
+    }
+
+    /// The app an executable belongs to: its bundle's name and id when it is inside one, else the file's name.
+    static func executable(_ path: String) -> (name: String, bundleID: String?, bundlePath: String?) {
+        if let range = path.range(of: ".app/Contents/MacOS/", options: .backwards), let bundle = Bundle(path: String(path[..<range.lowerBound]) + ".app") {
+            let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+                ?? bundle.bundleURL.deletingPathExtension().lastPathComponent
+            return (name, bundle.bundleIdentifier, bundle.bundlePath)
+        }
+        return ((path as NSString).lastPathComponent, nil, nil)
     }
 
     public static func info(_ app: NSRunningApplication) -> AppInfo? {
