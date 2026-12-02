@@ -34,6 +34,8 @@ public final class ActionHost: @unchecked Sendable {
     public let traces: TraceRecorder
     public let killSwitch: KillSwitch
     public let sessions: SessionLedgers
+    /// arc-cua's driver: snapshots, parked windows and the apps it reads, shared by every caller.
+    public let driver = DesktopDriver()
     public private(set) var tasks: TaskManager!
     /// What `StepExecutor` records as the user's state when a task starts. Set by the Mac layer.
     public var startState: StepExecutor.StartState = { (nil, nil, nil) }
@@ -141,4 +143,9 @@ public final class SessionLedgers: @unchecked Sendable {
             _ = await ledger.runCleanup(mode: .keep, registry: undo)
         }
     }
+}
+
+/// The host's version, as `status` and the MCP server report it.
+public enum HostVersion {
+    public static let current = "0.3.0"
 }

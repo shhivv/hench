@@ -6,7 +6,7 @@ import MCP
 /// The host's MCP server: every engine operation as a tool, plus the task tools. One per process; the app
 /// listens on the local socket, `thirdhand-host mcp` serves standard input and output.
 public final class HostServer: @unchecked Sendable {
-    public static let version = "0.3.0"
+    public static let version = HostVersion.current
 
     public let host: ActionHost
     public let server: MCPServer

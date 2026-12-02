@@ -1,8 +1,11 @@
 import AppKit
 import Foundation
 import HostKit
+import MacAX
 import MacData
+import MacDisplay
 import MacInput
+import MacSystem
 
 /// Cleanup executors for every `LedgerEntry.Undo` the Mac modules record. Each module that records a kind of
 /// change supplies the code that reverses it; this file only routes undo kinds to them.
@@ -10,6 +13,7 @@ enum UndoSetup {
     static func register(on host: ActionHost) {
         registerData(host.undo)
         registerFocus(host.undo)
+        registerWindows(host.undo)
     }
 
     static func registerData(_ registry: UndoRegistry) {
@@ -33,6 +37,29 @@ enum UndoSetup {
             } else {
                 try MacInput.ClipboardArchive.restoreArchive(at: path)
             }
+        }
+    }
+
+    /// Parked windows, window geometry, windows opened for a document, and accessibility switched on in Chromium apps.
+    static func registerWindows(_ registry: UndoRegistry) {
+        let display: @Sendable (LedgerEntry.Undo, LedgerEntry) async throws -> Void = { undo, _ in
+            guard try await Blocking.run({ try DisplayUndo.perform(undo) }) else {
+                throw HostError(.commandFailed, "MacDisplay does not undo \(undo.key.rawValue)")
+            }
+        }
+        let keys: [UndoKey] = [.unpark, .moveWindow, .minimizeWindow, .custom(WindowGeometry.unminimizeUndo), .custom(WindowGeometry.raiseUndo)]
+        for key in keys { registry.register(key, display) }
+
+        registry.register(.closeWindow) { undo, _ in
+            guard case .closeWindow(let pid, let windowID, let title) = undo else { return }
+            guard let windowID else { throw HostError(.commandFailed, "The window \"\(title)\" was recorded without its id") }
+            guard RunningApps.app(pid) != nil, WindowServer.window(windowID) != nil else { return }  // Already closed.
+            _ = try await Blocking.run { try WindowGeometry().close(pid: pid, windowID: windowID) }
+        }
+
+        registry.register(.disableAccessibility) { undo, _ in
+            guard case .disableAccessibility(let pid, let attribute) = undo else { return }
+            try await Blocking.run { try AXApp.disableAccessibility(pid: pid, attribute: attribute) }
         }
     }
 
