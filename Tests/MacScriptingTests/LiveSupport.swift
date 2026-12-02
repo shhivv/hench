@@ -22,11 +22,11 @@ enum Live {
     }
 
     /// Starts a fresh instance of the app in the background, without restoring windows, and returns its pid.
-    static func launchOwnInstance(_ appName: String, bundleID: String) throws -> pid_t {
+    static func launchOwnInstance(_ appName: String, bundleID: String, arguments: [String] = []) throws -> pid_t {
         let before = Set(RunningApps.running(bundleID: bundleID).map(\.processIdentifier))
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = ["-n", "-g", "-F", "-a", appName, "--args", "-ApplePersistenceIgnoreState", "YES"]
+        open.arguments = ["-n", "-g", "-F", "-a", appName, "--args", "-ApplePersistenceIgnoreState", "YES"] + arguments
         try open.run()
         open.waitUntilExit()
         // `open` returns before the app registers; poll for the new process (at most 15 s).
