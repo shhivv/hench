@@ -4,6 +4,7 @@ import HostKit
 /// What `get_task` returns: status, timings, the evidence (actions, checks, ledger, cleanup) and whatever the
 /// task is waiting for. Every key is snake_case, including those of nested records.
 public struct TaskReport: Codable, Hashable, Sendable {
+    /// One action the task took.
     public struct Action: Codable, Hashable, Sendable {
         public var index: Int
         public var stepID: String?
@@ -27,6 +28,7 @@ public struct TaskReport: Codable, Hashable, Sendable {
         }
     }
 
+    /// One verification check and its result.
     public struct Check: Codable, Hashable, Sendable {
         public var kind: String
         public var description: String?
@@ -48,6 +50,7 @@ public struct TaskReport: Codable, Hashable, Sendable {
         }
     }
 
+    /// One change the task made to the Mac.
     public struct LedgerItem: Codable, Hashable, Sendable {
         public var id: String
         public var kind: LedgerEntry.Kind

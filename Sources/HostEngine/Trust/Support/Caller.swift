@@ -3,6 +3,7 @@ import Foundation
 /// Who asked the host to do something. Remote callers (another machine, a phone, a cloud planner) get
 /// stricter defaults than a local client.
 public struct Caller: Codable, Hashable, Sendable, CustomStringConvertible {
+    /// Whether the request came from this Mac or over the network.
     public enum Kind: String, Codable, Sendable { case local, remote }
 
     public var kind: Kind

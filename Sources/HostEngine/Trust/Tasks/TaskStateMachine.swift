@@ -19,6 +19,7 @@ public struct StatusChange: Codable, Hashable, Sendable {
 
 /// The legal moves between task statuses. Terminal statuses never change again.
 public enum TaskStateMachine {
+    /// The statuses each status may move to. Terminal statuses have none.
     public static let transitions: [TaskStatus: Set<TaskStatus>] = [
         .queued: [.running, .cancelled, .failed],
         .running: [.needsInput, .needsApproval, .complete, .blocked, .failed, .cancelled],
@@ -27,6 +28,7 @@ public enum TaskStateMachine {
         .complete: [], .blocked: [], .failed: [], .cancelled: [],
     ]
 
+    /// Whether `from` may move to `to`.
     public static func canMove(from: TaskStatus, to: TaskStatus) -> Bool {
         transitions[from]?.contains(to) ?? false
     }

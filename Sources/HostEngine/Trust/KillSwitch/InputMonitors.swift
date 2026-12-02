@@ -30,9 +30,14 @@ final class EventTapMonitor: InputMonitor {
                                           eventsOfInterest: mask, callback: eventTapCallback,
                                           userInfo: Unmanaged.passUnretained(monitor).toOpaque()) else { return nil }
         monitor.tap = tap
+        guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
+            monitor.stop()
+            return nil
+        }
         let ready = DispatchSemaphore(value: 0)
-        let thread = Thread { [weak monitor] in
-            guard let monitor, let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { ready.signal(); return }
+        // Callbacks hold the monitor unretained; the thread keeps it alive until its run loop stops,
+        // so no callback can outlive it.
+        let thread = Thread {
             monitor.runLoop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -47,7 +52,6 @@ final class EventTapMonitor: InputMonitor {
         return monitor
     }
 
-    // The tap's callback holds an unretained pointer to this monitor: never outlive it.
     deinit { stop() }
 
     func stop() {
@@ -109,6 +113,7 @@ final class IdlePollMonitor: InputMonitor {
 
     init(onSample: @escaping (InputSample) -> Void) {
         timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.thirdhand.host.kill-switch-poll", qos: .userInteractive))
+        // ~0 is kCGAnyInputEventType: idle time since any keyboard or mouse event.
         let anyInput = CGEventType(rawValue: ~0) ?? .null
         timer.setEventHandler {
             let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)

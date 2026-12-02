@@ -6,6 +6,7 @@ import HostKit
 /// run. The host's own input carries `InputMarker.userData` and is ignored. A trip calls every handler, so
 /// the task manager can cancel what is running.
 public final class KillSwitch: @unchecked Sendable {
+    /// How the switch watches for input.
     public enum Mode: String, Sendable {
         case off
         /// A listen-only CGEventTap: sees each event and its marker.
@@ -20,10 +21,12 @@ public final class KillSwitch: @unchecked Sendable {
     private let handlerQueue = DispatchQueue(label: "com.thirdhand.host.kill-switch-handlers")
     private let log = HostLog.logger("engine")
 
+    /// A switch that is stopped and disarmed until `start` and `setArmed`.
     public init(settings: KillSwitchSettings = KillSwitchSettings()) {
         logic = Locked(KillSwitchLogic(settings: settings))
     }
 
+    /// A switch using the config's hotkey and `KillSwitchOnUserInput`.
     public convenience init(config: HostConfig) {
         self.init(settings: KillSwitchSettings(config: config))
     }
@@ -40,6 +43,7 @@ public final class KillSwitch: @unchecked Sendable {
         return id
     }
 
+    /// Stop calling the handler `onTrip` returned this id for.
     public func removeHandler(_ id: UUID) {
         handlers.withLock { $0[id] = nil }
     }
@@ -106,6 +110,7 @@ public final class KillSwitch: @unchecked Sendable {
         return mode
     }
 
+    /// Stop watching input. Handlers stay registered.
     public func stop() {
         let source = monitor.withLock { state -> InputMonitor? in
             defer { state = (.off, nil) }
@@ -140,6 +145,7 @@ public final class KillSwitchPause: @unchecked Sendable {
 
     init(_ action: @escaping () -> Void) { self.action = action }
 
+    /// End this pause.
     public func resume() {
         let first = resumed.withLock { done -> Bool in
             defer { done = true }

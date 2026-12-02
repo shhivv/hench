@@ -27,6 +27,7 @@ public struct ResolvedArgs: Sendable {
 public struct StepResolver: Sendable {
     public let secretStore: SecretStore
 
+    /// Resolves `keychain:` references through `secretStore`.
     public init(secretStore: SecretStore = KeychainSecrets()) {
         self.secretStore = secretStore
     }

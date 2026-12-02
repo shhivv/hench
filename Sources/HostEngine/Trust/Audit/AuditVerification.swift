@@ -3,7 +3,9 @@ import HostKit
 
 /// The result of checking the audit log's hash chain.
 public struct AuditVerification: Codable, Hashable, Sendable {
+    /// One thing wrong with the log, and where.
     public struct Problem: Codable, Hashable, Sendable {
+        /// What kind of tampering or damage was found.
         public enum Kind: String, Codable, Sendable {
             /// A line that is not a record.
             case unreadable

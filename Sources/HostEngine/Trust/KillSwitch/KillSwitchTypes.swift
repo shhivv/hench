@@ -3,6 +3,7 @@ import HostKit
 
 /// One input event as the kill switch sees it, from the event tap, the idle poll or a test.
 public struct InputSample: Equatable, Sendable {
+    /// The sort of input.
     public enum Kind: String, Sendable {
         case keyDown = "key_down"
         case flagsChanged = "flags_changed"
@@ -34,6 +35,7 @@ public struct InputSample: Equatable, Sendable {
 
 /// Why the kill switch tripped.
 public struct KillSwitchTrip: Codable, Equatable, Sendable {
+    /// What made the switch trip.
     public enum Reason: String, Codable, Sendable {
         case hotkey
         case userInput = "user_input"
@@ -69,6 +71,7 @@ public enum KillSwitchDecision: Equatable, Sendable {
     case trip(KillSwitchTrip.Reason)
     case ignore(IgnoreReason)
 
+    /// Why a sample did not trip the switch.
     public enum IgnoreReason: String, Sendable {
         /// The host's own marked input.
         case ownInput = "own_input"

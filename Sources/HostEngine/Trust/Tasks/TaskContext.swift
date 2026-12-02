@@ -68,6 +68,7 @@ public final class TaskContext: @unchecked Sendable {
 
     /// Text or JSON with the task's secrets replaced: for anything returned to the planner, observations included.
     public func redact(_ value: JSONValue) -> JSONValue { Redaction.redact(value, secrets: secrets) }
+    /// `text` with this task's secrets replaced.
     public func redact(_ text: String) -> String { Redaction.redact(text, secrets: secrets) }
 
     // MARK: Acting

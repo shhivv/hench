@@ -43,5 +43,6 @@ public protocol ApprovalVerifier: Sendable {
 /// Trusts approvals from this Mac's own UI. The server must route only that UI's approvals to it, never a planner's.
 public struct LocalApprovalVerifier: ApprovalVerifier {
     public init() {}
+    /// Accepts every approval: local approvals come from the app's own UI.
     public func verify(_ request: ApprovalRequest, signature: String?) async -> Bool { true }
 }

@@ -15,6 +15,7 @@ public actor ApprovalCenter {
     /// How long decided approvals stay readable.
     static let retentionMs: Int64 = 60 * 60 * 1000
 
+    /// Approvals expire after `defaultTTL` seconds unless a request gives its own.
     public init(verifier: ApprovalVerifier = LocalApprovalVerifier(), defaultTTL: TimeInterval = 300) {
         self.verifier = verifier
         self.defaultTTL = defaultTTL
@@ -47,6 +48,7 @@ public actor ApprovalCenter {
             .sorted { $0.createdAtMs < $1.createdAtMs }
     }
 
+    /// The request with this id, pending or recently decided.
     public func get(_ id: String) -> ApprovalRequest? { requests[id] }
 
     /// The decision, or nil while pending.

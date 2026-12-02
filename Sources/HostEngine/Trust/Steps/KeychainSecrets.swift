@@ -14,10 +14,12 @@ public struct KeychainSecrets: SecretStore {
     /// Services the host refuses to read: its own credentials (API keys, sign-in tokens) are never task inputs.
     public let refusedServicePrefixes: [String]
 
+    /// Refuses services starting with any of these prefixes, so tasks cannot read the host's own items.
     public init(refusedServicePrefixes: [String] = ["com.thirdhand."]) {
         self.refusedServicePrefixes = refusedServicePrefixes
     }
 
+    /// The generic password for `service` and `account`, without ever prompting.
     public func password(service: String, account: String) throws -> String {
         if refusedServicePrefixes.contains(where: { service.lowercased().hasPrefix($0.lowercased()) }) {
             throw HostError(.policyDenied, "Third Hand's own Keychain items cannot be used as task inputs")

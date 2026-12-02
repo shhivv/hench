@@ -3,6 +3,7 @@ import HostKit
 
 /// What cleanup did with one ledger entry.
 public struct CleanupOutcome: Codable, Hashable, Sendable {
+    /// What happened to one entry.
     public enum Status: String, Codable, Sendable {
         /// The undo ran.
         case done
@@ -14,6 +15,7 @@ public struct CleanupOutcome: Codable, Hashable, Sendable {
         case kept
     }
 
+    /// Why an entry was skipped or kept.
     public enum Reason: String, Codable, Sendable {
         case notReversible = "not_reversible"
         /// A later focus or clipboard restore; only the state at the start is put back.

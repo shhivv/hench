@@ -39,6 +39,7 @@ public enum TaskWaitCondition: String, Codable, Sendable {
 
 /// Something that happened to a task, for live updates.
 public struct TaskEvent: Codable, Hashable, Sendable {
+    /// What the event is about.
     public enum Kind: String, Codable, Sendable { case created, status, action, question, approval }
 
     public var taskID: String
@@ -82,8 +83,11 @@ public struct TaskOutcome: Sendable {
         self.status = status; self.result = result; self.error = error
     }
 
+    /// The goal was reached; the manager still runs the verification checks.
     public static func complete(_ result: JSONValue? = nil) -> TaskOutcome { TaskOutcome(status: .complete, result: result) }
+    /// Stopped by policy, consent or a person; retrying as-is will not help.
     public static func blocked(_ error: HostError) -> TaskOutcome { TaskOutcome(status: .blocked, error: error) }
+    /// Something went wrong while acting.
     public static func failed(_ error: HostError) -> TaskOutcome { TaskOutcome(status: .failed, error: error) }
 }
 

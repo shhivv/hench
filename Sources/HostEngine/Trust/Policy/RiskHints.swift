@@ -23,5 +23,6 @@ public enum RiskHints {
         KeyChord(key: "ENTER", modifiers: [.command, .shift]): [.send],
     ]
 
+    /// Risks implied by a shortcut, such as ⌘Q (close) or ⌘⌫ (delete).
     public static func of(chord: KeyChord) -> Set<RiskCategory> { chords[chord] ?? [] }
 }

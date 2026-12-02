@@ -70,6 +70,7 @@ public protocol UndoExecutor: Sendable {
 /// An undo executor from a closure.
 public struct UndoClosure: UndoExecutor {
     let body: @Sendable (LedgerEntry.Undo, LedgerEntry) async throws -> Void
+    /// Wrap a closure as an undo executor.
     public init(_ body: @escaping @Sendable (LedgerEntry.Undo, LedgerEntry) async throws -> Void) { self.body = body }
     public func undo(_ undo: LedgerEntry.Undo, for entry: LedgerEntry) async throws { try await body(undo, entry) }
 }

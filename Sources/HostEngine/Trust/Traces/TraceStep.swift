@@ -3,6 +3,7 @@ import HostKit
 
 /// The parts of a snapshot a model needs to learn from, without the whole tree.
 public struct SnapshotSummary: Codable, Hashable, Sendable {
+    /// The focused element, without its value.
     public struct Focus: Codable, Hashable, Sendable {
         public var id: String
         public var role: String

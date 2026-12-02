@@ -69,6 +69,7 @@ public final class CheckRegistry: @unchecked Sendable {
         evaluators.withLock { $0[kind] = evaluator }
     }
 
+    /// Register a closure as the evaluator for `kind`, replacing any earlier one.
     public func register(_ kind: String, _ body: @escaping @Sendable (CheckSpec, Arguments, CheckContext) async throws -> CheckOutcome) {
         register(kind, CheckClosure(body))
     }
