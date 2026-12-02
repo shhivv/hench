@@ -19,3 +19,6 @@ dist/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Benchmark results
+output/
