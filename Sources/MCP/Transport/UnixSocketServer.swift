@@ -8,7 +8,9 @@ import Foundation
 /// checked, and its code signature too when the policy names a requirement; a refused peer is logged and
 /// dropped without a word.
 public final class UnixSocketServer: @unchecked Sendable {
+    /// Where the socket file lives.
     public let path: String
+    /// Who may connect.
     public let policy: PeerPolicy
     private let onConnection: @Sendable (FileDescriptorTransport, PeerInfo) -> Void
     private let acceptQueue = DispatchQueue(label: "mcp.socket.accept")

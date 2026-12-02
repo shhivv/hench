@@ -15,6 +15,7 @@ public enum MCPBridge {
         public var startTimeout: TimeInterval = 20
         /// The first wait between connection attempts; it doubles up to `maxBackoff`.
         public var initialBackoff: TimeInterval = 0.05
+        /// The longest wait between connection attempts.
         public var maxBackoff: TimeInterval = 1
         /// After a failed start, requests fail at once for this long instead of starting the host again.
         public var restartCooldown: TimeInterval = 5

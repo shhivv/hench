@@ -4,8 +4,11 @@ import Security
 
 /// The process on the other end of a Unix socket, as the kernel reports it.
 public struct PeerInfo: Hashable, Sendable {
+    /// The peer's process id when it connected (`LOCAL_PEERPID`); for logs, as pids are reused.
     public let pid: pid_t
+    /// The peer's effective user id (`LOCAL_PEERCRED`).
     public let uid: uid_t
+    /// The peer's primary group id.
     public let gid: gid_t
     /// The peer's audit token (`audit_token_t`, 32 bytes): names the exact process even if its pid is reused.
     public let auditToken: Data
@@ -82,7 +85,9 @@ public enum PeerAuthenticator {
 public enum CodeSigning {
     /// A failed check: which step failed and the Security status.
     public struct Failure: Error, CustomStringConvertible {
+        /// The Security call that failed.
         public let step: String
+        /// What it returned.
         public let status: OSStatus
 
         public var description: String {

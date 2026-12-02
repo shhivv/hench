@@ -9,9 +9,11 @@ import HostKit
 public final class MCPServer: @unchecked Sendable {
     /// What the server says about itself and how it runs calls.
     public struct Configuration: Sendable {
+        /// The server's name and version, as `serverInfo`.
         public var info: Implementation
         /// Guidance for the model, sent with `initialize` and `server/discover`.
         public var instructions: String?
+        /// Whether serial tools take turns across all connections or within each.
         public var serialScope: SerialScope = .server
         /// Offer tasks: 2025-11-25's core utility and the 2026-07-28 extension.
         public var tasksEnabled = true
@@ -34,8 +36,11 @@ public final class MCPServer: @unchecked Sendable {
         case session
     }
 
+    /// How the server describes itself and runs calls.
     public let configuration: Configuration
+    /// The tools; changing it notifies every connection.
     public let registry: ToolRegistry
+    /// Every task, shared by all connections and by the host's own task tools.
     public let tasks: TaskStore
     let lane = SerialLane()
     private let sessions = Locked([String: MCPSession]())

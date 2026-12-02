@@ -15,10 +15,15 @@ public struct MCPTool: Sendable {
 
     /// Hints about the tool's behaviour. Clients treat them as untrusted.
     public struct Annotations: Hashable, Sendable {
+        /// A display name, for clients that read titles from annotations.
         public var title: String?
+        /// The tool changes nothing. With `concurrent`, lets calls skip the serial queue.
         public var readOnlyHint: Bool?
+        /// A change may be destructive rather than additive (meaningful when not read-only).
         public var destructiveHint: Bool?
+        /// Repeating a call with the same arguments has no further effect.
         public var idempotentHint: Bool?
+        /// The tool reaches beyond a closed set of entities (the web, any app).
         public var openWorldHint: Bool?
 
         public init(title: String? = nil, readOnlyHint: Bool? = nil, destructiveHint: Bool? = nil,
@@ -45,12 +50,19 @@ public struct MCPTool: Sendable {
     /// A schema that accepts only an empty object, for tools without parameters.
     public static let noArguments: JSONValue = ["type": "object", "additionalProperties": false]
 
+    /// The name planners call it by; unique in a registry.
     public var name: String
+    /// A display name for people.
     public var title: String?
+    /// What the tool does, for the model.
     public var description: String?
+    /// JSON Schema for the arguments; checked before the handler runs (required, unexpected and top-level types).
     public var inputSchema: JSONValue
+    /// JSON Schema for `structuredContent`, advertised only; the handler is trusted to match it.
     public var outputSchema: JSONValue?
+    /// Behaviour hints shown to clients.
     public var annotations: Annotations?
+    /// Whether calls may, or must, run as tasks.
     public var taskSupport: TaskSupport
     /// Run alongside other requests rather than in turn. Honoured only when `annotations.readOnlyHint` is true.
     public var concurrent: Bool

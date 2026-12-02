@@ -37,6 +37,7 @@ public actor TaskStore {
         var usedInputKeys: Set<String> = []
     }
 
+    /// Lifetimes and polling hints for new tasks.
     public nonisolated let options: Options
     private let now: @Sendable () -> Date
     private var records: [String: Record] = [:]
