@@ -96,6 +96,10 @@ extension AXApp {
 
     private func noWindow(_ wanted: UInt32?, anyOnScreen: Bool) throws -> HostError {
         try checkRunning()
+        if ScreenLock.isLocked {
+            return HostError(.targetUnavailable, "The screen is locked; \(name)'s windows can't be read until it is unlocked.",
+                             details: ["screen_locked": true])
+        }
         if case .failure(let failure) = element.attribute("AXWindows") {
             return HostError(.targetUnavailable,
                              "\(name) didn't answer accessibility for its windows (AX error \(failure.error.rawValue)); try again shortly.")

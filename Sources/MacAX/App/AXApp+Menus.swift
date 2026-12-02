@@ -19,6 +19,8 @@ extension AXApp {
     /// Run the menu command at `path`, found in the menu as it is now, with the app left in the background. It is
     /// pressed even when it reads as disabled: AppKit updates an item's state only when its menu opens, so a menu
     /// never opened can report an available command as disabled; pressing one really disabled does nothing.
+    /// In an app that has never been active, commands aimed at a document (Save As…, Page Setup…) are disabled
+    /// and do nothing, by accessibility or a posted shortcut alike, until the app has been brought forward.
     @discardableResult
     public func runCommand(path: [String]) throws -> ChannelUse {
         try checkRunning()
@@ -26,6 +28,9 @@ extension AXApp {
         return try sync {
             guard let item = try menus.item(at: path) else {
                 throw HostError(.commandNotFound, "No menu command \"\(path.joined(separator: " > "))\"")
+            }
+            if AXCF.bool(item.attributes["AXEnabled"]) == false {
+                log.info("ax menu \(path.joined(separator: " > "), privacy: .public) reads disabled pid=\(self.pid, privacy: .public); pressed anyway")
             }
             try pressDelivered(item.element, "AXPress")
             return ChannelUse(.accessibility, "menu")
