@@ -1,0 +1,88 @@
+import * as Application from 'expo-application';
+import * as Crypto from 'expo-crypto';
+import * as Device from 'expo-device';
+import * as SecureStore from 'expo-secure-store';
+
+import type { DeviceInfo } from './protocol';
+
+/** The paired Mac, as kept in the iOS Keychain. */
+export type MacRecord = {
+  id: string;
+  name: string;
+  hosts: string[];
+  port: number;
+  fingerprint: string;
+  /** The host that last completed a connection; tried first next time. */
+  last_host?: string;
+  paired_at: number;
+};
+
+const KEYS = {
+  deviceId: 'aero.device_id',
+  mac: 'aero.mac',
+  token: 'aero.device_token',
+} as const;
+
+const OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
+let cachedDeviceId: string | null = null;
+
+/** A UUID made once per install and kept in the Keychain. */
+export async function deviceId(): Promise<string> {
+  if (cachedDeviceId) return cachedDeviceId;
+  let id = await SecureStore.getItemAsync(KEYS.deviceId, OPTIONS);
+  if (!id) {
+    id = Crypto.randomUUID();
+    await SecureStore.setItemAsync(KEYS.deviceId, id, OPTIONS);
+  }
+  cachedDeviceId = id;
+  return id;
+}
+
+export function appVersion(): string {
+  return Application.nativeApplicationVersion ?? '1.0.0';
+}
+
+export async function deviceInfo(): Promise<DeviceInfo> {
+  return {
+    id: await deviceId(),
+    name: Device.deviceName ?? Device.modelName ?? 'iPhone',
+    model: Device.modelId ?? Device.modelName ?? 'iPhone',
+    os: `${Device.osName ?? 'iOS'} ${Device.osVersion ?? ''}`.trim(),
+    app_version: appVersion(),
+  };
+}
+
+export async function loadPairing(): Promise<{ mac: MacRecord; token: string } | null> {
+  const [macText, token] = await Promise.all([
+    SecureStore.getItemAsync(KEYS.mac, OPTIONS),
+    SecureStore.getItemAsync(KEYS.token, OPTIONS),
+  ]);
+  if (!macText || !token) return null;
+  try {
+    const mac = JSON.parse(macText) as MacRecord;
+    if (!mac.id || !Array.isArray(mac.hosts) || !mac.fingerprint) return null;
+    return { mac, token };
+  } catch {
+    return null;
+  }
+}
+
+export async function savePairing(mac: MacRecord, token: string) {
+  await SecureStore.setItemAsync(KEYS.token, token, OPTIONS);
+  await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
+}
+
+export async function saveMac(mac: MacRecord) {
+  await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
+}
+
+/** Forgets the Mac and the token. The device id stays: it belongs to this install. */
+export async function forgetPairing() {
+  await Promise.all([
+    SecureStore.deleteItemAsync(KEYS.token, OPTIONS),
+    SecureStore.deleteItemAsync(KEYS.mac, OPTIONS),
+  ]);
+}

@@ -1,0 +1,97 @@
+import type { Event, StepEvent, ThreadSummary } from '@/link/protocol';
+
+import { applyEvent, mergeSnapshot, summarize } from '../events';
+
+const step = (id: string, seq: number, status: StepEvent['status'], title = id): StepEvent => ({
+  id,
+  seq,
+  at: 1000 + seq,
+  task_id: 't1',
+  kind: 'step',
+  tool: 'click',
+  title,
+  status,
+});
+
+describe('applyEvent', () => {
+  it('appends an event with a new id', () => {
+    const list = applyEvent([step('a', 1, 'done')], step('b', 2, 'running'));
+    expect(list.map((event) => event.id)).toEqual(['a', 'b']);
+  });
+
+  it('replaces an event in place when the same id arrives with a higher seq', () => {
+    const list: Event[] = [step('a', 1, 'running'), step('b', 2, 'running')];
+    const next = applyEvent(list, step('a', 3, 'done'));
+    expect(next.map((event) => event.id)).toEqual(['a', 'b']);
+    expect((next[0] as StepEvent).status).toBe('done');
+  });
+
+  it('ignores a stale or repeated copy', () => {
+    const list: Event[] = [step('a', 5, 'done')];
+    expect(applyEvent(list, step('a', 4, 'running'))).toBe(list);
+    expect(applyEvent(list, step('a', 5, 'running'))).toBe(list);
+  });
+
+  it('streams assistant text by replacing the same id', () => {
+    let list: readonly Event[] = [];
+    ['Opening', 'Opening Mail', 'Opening Mail now.'].forEach((text, index) => {
+      list = applyEvent(list, { id: 'm', seq: index + 1, at: 1, kind: 'assistant', text, streaming: index < 2 });
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ text: 'Opening Mail now.', streaming: false });
+  });
+});
+
+describe('mergeSnapshot', () => {
+  it('takes the snapshot order, keeps newer local copies, and keeps events that arrived after it', () => {
+    const local: Event[] = [step('a', 1, 'running'), step('b', 6, 'done'), step('late', 9, 'running')];
+    const snapshot: Event[] = [step('a', 4, 'done'), step('b', 5, 'running'), step('c', 7, 'done')];
+    const merged = mergeSnapshot(local, snapshot);
+    expect(merged.map((event) => [event.id, event.seq])).toEqual([
+      ['a', 4],
+      ['b', 6],
+      ['c', 7],
+      ['late', 9],
+    ]);
+  });
+
+  it('drops local events the snapshot no longer has when they are older than it', () => {
+    const merged = mergeSnapshot([step('gone', 1, 'done')], [step('a', 3, 'done')]);
+    expect(merged.map((event) => event.id)).toEqual(['a']);
+  });
+});
+
+describe('summarize', () => {
+  const summary: ThreadSummary = {
+    id: 'th',
+    title: 'Email Sam',
+    created_at: 1,
+    updated_at: 10,
+    status: 'idle',
+    preview: '',
+  };
+
+  it('follows the task status and the latest words', () => {
+    const running = summarize(summary, {
+      id: 'task',
+      seq: 1,
+      at: 20,
+      kind: 'task',
+      status: 'running',
+      started_at: 20,
+    });
+    expect(running).toMatchObject({ status: 'running', updated_at: 20 });
+    const said = summarize(running, { id: 'm', seq: 2, at: 30, kind: 'assistant', text: 'Sent.', streaming: false });
+    expect(said).toMatchObject({ preview: 'Sent.', updated_at: 30 });
+    const failed = summarize(said, {
+      id: 'task',
+      seq: 3,
+      at: 40,
+      kind: 'task',
+      status: 'failed',
+      started_at: 20,
+      ended_at: 40,
+    });
+    expect(failed.status).toBe('failed');
+  });
+});
