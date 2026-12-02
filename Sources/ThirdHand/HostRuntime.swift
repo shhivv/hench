@@ -17,6 +17,7 @@ final class HostRuntime {
 
     private(set) var server: HostServer?
     private(set) var host: ActionHost?
+    private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
 
@@ -28,6 +29,9 @@ final class HostRuntime {
         self.host = host
         Task {
             await host.start()
+            let prompter = ApprovalPrompter(host: host)
+            prompter.start()
+            self.prompter = prompter
             let server = HostServer(host: host)
             do {
                 try server.listen(path: UnixSocketServer.defaultPath, policy: .sameTeam())
@@ -41,6 +45,7 @@ final class HostRuntime {
     }
 
     func stop() async {
+        prompter?.stop()
         await server?.shutdown()
         server = nil
     }
