@@ -13,6 +13,7 @@ import HostKit
 public struct SpecifierParser: Sendable {
     public var naming: TermNaming
 
+    /// Resolves class and property names through `naming`.
     public init(naming: TermNaming = StandardTerms.shared) { self.naming = naming }
 
     static let selectorKeys = ["index", "name", "id", "every", "ordinal", "range", "whose", "relative"]

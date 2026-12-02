@@ -34,18 +34,21 @@ public struct AERecord: Hashable, Sendable {
     }
 }
 
+/// A keyword and its value, in a record or an event's parameters.
 public struct AEField: Hashable, Sendable {
     public var key: FourCC
     public var value: AEValue
     public init(_ key: FourCC, _ value: AEValue) { self.key = key; self.value = value }
 }
 
+/// A record field with a user label instead of a keyword.
 public struct AEUserField: Hashable, Sendable {
     public var label: String
     public var value: AEValue
     public init(_ label: String, _ value: AEValue) { self.label = label; self.value = value }
 }
 
+/// Where `make`, `move` and `duplicate` put an object, relative to another.
 public enum InsertionPosition: String, Codable, CaseIterable, Sendable {
     case beginning, end, before, after
 

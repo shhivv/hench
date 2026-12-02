@@ -5,6 +5,7 @@ import HostKit
 /// Automation (Apple Events) consent for the host to control another app, as TCC records it for the
 /// responsible app. Checks never prompt; only `request` may, for onboarding.
 public enum AutomationConsent {
+    /// What TCC says about the host sending events to an app.
     public enum Status: String, Codable, Sendable {
         case granted
         case denied

@@ -11,6 +11,7 @@ import HostKit
 public final class SafariJS: Sendable {
     let runner: AppleEventRunner
 
+    /// Sends through `runner`, whose ledger records each run as `script_run`.
     public init(runner: AppleEventRunner = AppleEventRunner()) {
         self.runner = runner
     }

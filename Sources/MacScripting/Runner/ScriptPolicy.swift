@@ -1,6 +1,7 @@
 import Foundation
 import HostKit
 
+/// An OSA language the runner compiles.
 public enum ScriptLanguage: String, Codable, CaseIterable, Sendable {
     case appleScript = "applescript"
     /// JavaScript for Automation.
@@ -22,6 +23,7 @@ public struct ScriptPolicy: Hashable, Sendable, Codable {
     /// such sends fail with `consent_required` before anything is sent.
     public var allowConsentPrompt: Bool
 
+    /// Everything off unless asked for.
     public init(allowShell: Bool = false, allowUserInteraction: Bool = false, allowConsentPrompt: Bool = false) {
         self.allowShell = allowShell
         self.allowUserInteraction = allowUserInteraction
@@ -53,6 +55,7 @@ public struct ScriptResult: Hashable, Sendable {
         self.elapsedMs = elapsedMs
     }
 
+    /// The result for a tool response: value, channel, tier and time.
     public var json: JSONValue {
         ["value": value, "channel": .string(channel.mechanism), "tier": .string(channel.tier.name), "elapsed_ms": .number(elapsedMs)]
     }

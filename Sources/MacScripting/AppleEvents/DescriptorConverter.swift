@@ -10,8 +10,10 @@ import HostKit
 public struct DescriptorConverter: Sendable {
     public var naming: TermNaming
 
+    /// Names classes, properties and constants through `naming`.
     public init(naming: TermNaming = StandardTerms.shared) { self.naming = naming }
 
+    /// Any descriptor as JSON; object specifiers become text plus a path.
     public func json(_ descriptor: NSAppleEventDescriptor) -> JSONValue {
         let type = Descriptors.type(descriptor)
         switch type.string {

@@ -7,11 +7,13 @@ public struct AppleEventBuilder: Sendable {
     public let dictionary: ScriptingDictionary
     let parser: SpecifierParser
 
+    /// Builds events for the commands of `dictionary`.
     public init(dictionary: ScriptingDictionary) {
         self.dictionary = dictionary
         self.parser = SpecifierParser(naming: dictionary)
     }
 
+    /// The event for a generated tool's call.
     public func request(tool: ScriptingTool, arguments: [String: JSONValue]) throws -> AppleEventRequest {
         try request(command: tool.command, arguments: arguments)
     }

@@ -6,6 +6,7 @@ import HostKit
 /// codes must be plain ASCII, and every value goes through a literal encoder: text through
 /// `AppleScriptLiteral`, dates and files as hex `«data …»`. Sending the request itself is still safer.
 public struct AppleScriptRenderer: Sendable {
+    /// Renders with raw codes, so no dictionary is needed.
     public init() {}
 
     /// A complete script: the command inside `tell application id "…"` when a bundle id is given.
@@ -26,6 +27,7 @@ public struct AppleScriptRenderer: Sendable {
         return text
     }
 
+    /// A value as an AppleScript literal.
     public func value(_ value: AEValue) throws -> String {
         switch value {
         case .null: return "null"
@@ -58,6 +60,7 @@ public struct AppleScriptRenderer: Sendable {
         }
     }
 
+    /// An object specifier as AppleScript.
     public func specifier(_ specifier: ObjectSpecifier) throws -> String {
         switch specifier {
         case .application, .examined: return "it"

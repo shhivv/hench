@@ -10,12 +10,14 @@ import OSAKit
 /// Targeting a pid pins the run to that process: events a script addresses to any instance of the same
 /// app are re-addressed to it, since several instances of one app can run at once.
 public final class AppleEventRunner: Sendable {
+    /// The policy runs use unless a call passes its own.
     public let policy: ScriptPolicy
     let ledger: LedgerRecorder?
 
     /// Longest timeout a caller may ask for.
     public static let maxTimeout: TimeInterval = 600
 
+    /// `ledger` receives `script_run` for runs that sent events and could change something.
     public init(policy: ScriptPolicy = ScriptPolicy(), ledger: LedgerRecorder? = nil) {
         self.policy = policy
         self.ledger = ledger

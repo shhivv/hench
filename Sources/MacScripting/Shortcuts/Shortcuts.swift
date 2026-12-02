@@ -10,6 +10,7 @@ public struct ShortcutInfo: Codable, Hashable, Sendable {
     public var folder: String?
 }
 
+/// A folder in the user's shortcut library.
 public struct ShortcutFolder: Codable, Hashable, Sendable {
     public var name: String
     public var identifier: String?
@@ -23,6 +24,7 @@ public enum ShortcutInput: Sendable {
     case files([URL])
 }
 
+/// What a shortcut run produced.
 public struct ShortcutRunResult: Sendable {
     /// Text and JSON output as such; other output as `{"path", "type", "bytes"}` of a file the caller owns.
     public var output: JSONValue
@@ -40,6 +42,7 @@ public final class Shortcuts: Sendable {
     let executable: URL
     let ledger: LedgerRecorder?
 
+    /// Uses /usr/bin/shortcuts; `ledger` receives `shortcut_run` entries.
     public convenience init(ledger: LedgerRecorder? = nil) {
         self.init(executable: URL(fileURLWithPath: "/usr/bin/shortcuts"), ledger: ledger)
     }

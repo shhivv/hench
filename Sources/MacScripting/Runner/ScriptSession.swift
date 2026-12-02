@@ -83,7 +83,7 @@ final class ScriptSession: @unchecked Sendable {
             return forward(event, reply, mode, priority, ticks(timeout), idle, filter)
         }
 
-        var destination = targetPID
+        var destination = targetPID ?? ScriptSession.runningPID(bundleAddress: event)
         if let pinnedPID, let bundle = pinnedBundleID, destination != pinnedPID, ScriptSession.isInstance(of: bundle, pid: destination, event: event) {
             guard ScriptSession.isAlive(pinnedPID) else {
                 refuse(HostError(.appNotRunning, "The app (pid \(pinnedPID)) has quit", details: ["pid": .number(Double(pinnedPID))]))
@@ -173,6 +173,13 @@ final class ScriptSession: @unchecked Sendable {
         guard let address = address(event), FourCC(rawValue: address.descriptorType) == "bund" else { return false }
         // Bundle id addresses hold UTF-8 bytes and do not coerce to text.
         return String(data: address.data, encoding: .utf8) == bundleID
+    }
+
+    /// A running instance of the app a bundle id address names (such addresses do not coerce to a pid).
+    static func runningPID(bundleAddress event: UnsafePointer<AppleEvent>) -> pid_t? {
+        guard let address = address(event), FourCC(rawValue: address.descriptorType) == "bund",
+              let bundleID = String(data: address.data, encoding: .utf8) else { return nil }
+        return RunningApps.running(bundleID: bundleID).first?.processIdentifier
     }
 
     /// Whether a process exists, for any process (NSRunningApplication only knows apps).

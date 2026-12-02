@@ -14,6 +14,7 @@ public struct SdefParser: Sendable {
     public var includeLoader: IncludeLoader
     public var maxIncludeDepth: Int
 
+    /// `includeLoader` reads xi:include targets; the default reads local .sdef files only.
     public init(includeLoader: @escaping IncludeLoader = { try SdefParser.loadLocalSdef($0) }, maxIncludeDepth: Int = 4) {
         self.includeLoader = includeLoader
         self.maxIncludeDepth = maxIncludeDepth
@@ -27,6 +28,7 @@ public struct SdefParser: Sendable {
         return try Data(contentsOf: url)
     }
 
+    /// Parses sdef XML, following includes; unreadable includes become warnings.
     public func parse(_ data: Data) throws -> ScriptingDictionary {
         var warnings: [String] = []
         let root = try SdefParser.rootElement(data)

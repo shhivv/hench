@@ -63,6 +63,7 @@ public struct AppProfile: Codable, Hashable, Sendable {
 
 /// A scripting dictionary in brief.
 public struct ScriptingSummary: Codable, Hashable, Sendable {
+    /// A visible suite and how much it holds.
     public struct Suite: Codable, Hashable, Sendable {
         public var name: String
         public var code: String?
@@ -96,6 +97,7 @@ public struct ScriptingSummary: Codable, Hashable, Sendable {
     }
 }
 
+/// Builds `AppProfile`s, cached per app until its Info.plist changes.
 public enum AppCapabilities {
     private static let cache = ProfileCache()
 

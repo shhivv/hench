@@ -61,6 +61,7 @@ public enum AppleScriptLiteral {
 /// Encodes values as JavaScript (JXA) source. JSON is valid JavaScript once U+2028 and U+2029 are escaped,
 /// so values go through `JSONEncoder` and come out as literals that evaluate to exactly the input.
 public enum JavaScriptLiteral {
+    /// A JavaScript string literal for `text`.
     public static func string(_ text: String) -> String { value(.string(text)) }
 
     /// Any JSON value as a JavaScript expression.

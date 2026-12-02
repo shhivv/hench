@@ -41,6 +41,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         hasher.combine(suites)
     }
 
+    /// A suite: a named group of commands and classes.
     public struct Suite: Codable, Hashable, Sendable {
         public var name: String
         public var code: String?
@@ -72,6 +73,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         public init(_ name: String, isList: Bool = false) { self.name = name; self.isList = isList }
     }
 
+    /// A command: an Apple Event with typed parameters.
     public struct Command: Codable, Hashable, Sendable {
         public var name: String
         /// Eight characters: the event class then the event id ("corecrel").
@@ -100,6 +102,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         public init(types: [TypeReference], description: String? = nil) { self.types = types; self.description = description }
     }
 
+    /// A command parameter; the direct parameter has no name.
     public struct Parameter: Codable, Hashable, Sendable {
         /// nil for the direct parameter, which has no label.
         public var name: String?
@@ -117,6 +120,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// A class of scriptable objects, or an extension of one.
     public struct ClassDefinition: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?
@@ -144,11 +148,13 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         public var pluralName: String { plural ?? name + "s" }
     }
 
+    /// Whether a property or element can be read, written or both.
     public enum Access: String, Codable, Sendable {
         case readOnly = "r", writeOnly = "w", readWrite = "rw"
         public var writable: Bool { self != .readOnly }
     }
 
+    /// A property of a class or record type.
     public struct Property: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?
@@ -165,6 +171,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// A kind of object a class contains.
     public struct Element: Codable, Hashable, Sendable {
         public var type: String
         public var access: Access
@@ -176,6 +183,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// A set of named constants.
     public struct Enumeration: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?
@@ -188,6 +196,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// One named constant.
     public struct Enumerator: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?
@@ -199,6 +208,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// A record with named, typed fields.
     public struct RecordType: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?
@@ -210,6 +220,7 @@ public struct ScriptingDictionary: Codable, Hashable, Sendable {
         }
     }
 
+    /// A simple value type an app defines.
     public struct ValueType: Codable, Hashable, Sendable {
         public var name: String
         public var code: FourCC?

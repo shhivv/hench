@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Foundation
 import HostKit
 import MacSystem
@@ -44,6 +45,40 @@ final class LiveScriptingTests: XCTestCase {
                                           dictionary: finder, target: .pid(pid))
         XCTAssertEqual(again.value, .string(expected))
         Report.note("Finder startup disk via AppleScript, JXA, generated tool and specifier round trip: \(expected); tool \(tool.elapsedMs) ms")
+    }
+
+    /// Without a target, the send proc still checks each app the script names, silently.
+    func testUntargetedScriptsReachRunningAppsWithConsent() async throws {
+        _ = try finderPID()
+        let expected = try startupDiskName()
+        let byName = try await runner.run("tell application \"Finder\" to get name of startup disk")
+        XCTAssertEqual(byName.value, .string(expected))
+        let byID = try await runner.run("tell application id \"com.apple.finder\" to get name of startup disk")
+        XCTAssertEqual(byID.value, .string(expected))
+        let jxa = try await runner.run("Application('com.apple.finder').startupDisk.name()", language: .javaScript)
+        XCTAssertEqual(jxa.value, .string(expected))
+        Report.note("Untargeted AppleScript (by name and id) and JXA reached Finder through the consent check")
+    }
+
+    /// The send proc refuses an app whose consent is undecided. The event goes to a stub, never to the app.
+    func testSendProcRefusesAppsThatWouldPrompt() throws {
+        try Live.requireEnabled()
+        let candidates = RunningApps.running(bundleID: Browser.safari.bundleID) + RunningApps.running(bundleID: "com.apple.mail")
+        guard let app = candidates.first(where: { AutomationConsent.status(for: .pid($0.processIdentifier)) == .wouldPrompt }) else {
+            throw XCTSkip("No running Safari or Mail with undecided consent to test against")
+        }
+        let session = ScriptSession(policy: ScriptPolicy(), timeout: 5, pinnedPID: nil, pinnedBundleID: nil)
+        session.defaultSend = { _, _, _, _, _, _, _, _ in
+            XCTFail("the event was handed on")
+            return OSErr(noErr)
+        }
+        let event = NSAppleEventDescriptor.appleEvent(withEventClass: FourCC("core").rawValue, eventID: FourCC("getd").rawValue,
+                                                      targetDescriptor: NSAppleEventDescriptor(processIdentifier: app.processIdentifier),
+                                                      returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        let result = session.send(event.aeDesc!, nil, AESendMode(kAEWaitReply), AESendPriority(kAENormalPriority), -1, nil, nil)
+        XCTAssertEqual(result, OSErr(errAEEventWouldRequireUserConsent))
+        XCTAssertEqual(session.refused?.code, .consentRequired)
+        Report.note("Send proc refused \(app.localizedName ?? "?") (consent would prompt) without sending: \(session.refused?.message ?? "")")
     }
 
     func testFinderErrorsCarryTheOSAError() async throws {

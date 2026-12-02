@@ -6,6 +6,7 @@ public enum Browser: String, Codable, CaseIterable, Sendable {
     case safari
     case chrome
 
+    /// The bundle id events are addressed to.
     public var bundleID: String {
         switch self {
         case .safari: return "com.apple.Safari"
@@ -13,8 +14,10 @@ public enum Browser: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The name to show the user.
     public var name: String { self == .safari ? "Safari" : "Google Chrome" }
 
+    /// The browser with this bundle id, if it is one the host scripts.
     public init?(bundleID: String) {
         guard let browser = Browser.allCases.first(where: { $0.bundleID.lowercased() == bundleID.lowercased() }) else { return nil }
         self = browser
@@ -43,12 +46,14 @@ public enum Browser: String, Codable, CaseIterable, Sendable {
 
 /// Which tab: a window (front, by id or by index) and a tab in it (current, by index or, in Chrome, by id).
 public struct TabAddress: Hashable, Sendable {
+    /// Which window.
     public enum Window: Hashable, Sendable {
         case front
         case id(Int)
         case index(Int)
     }
 
+    /// Which tab in the window.
     public enum Tab: Hashable, Sendable {
         case current
         case index(Int)
@@ -62,6 +67,7 @@ public struct TabAddress: Hashable, Sendable {
     /// The current tab of the front window.
     public static let current = TabAddress(window: .front, tab: .current)
 
+    /// Defaults to the current tab of the front window.
     public init(window: Window = .front, tab: Tab = .current) {
         self.window = window
         self.tab = tab
@@ -131,6 +137,7 @@ public struct BrowserWindow: Codable, Hashable, Sendable {
     }
 }
 
+/// A tab as the browser reports it.
 public struct BrowserTab: Codable, Hashable, Sendable {
     /// Left to right, from 1.
     public var index: Int

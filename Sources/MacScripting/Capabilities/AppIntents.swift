@@ -23,6 +23,7 @@ public struct AppIntentAction: Codable, Hashable, Sendable {
     }
 }
 
+/// One parameter of an App Intents action.
 public struct AppIntentParameter: Codable, Hashable, Sendable {
     public var name: String
     public var title: String?

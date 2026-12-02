@@ -162,11 +162,13 @@ extension ScriptingDictionary: TermNaming {
     /// Classes merged across suites and extensions, each once.
     public var classes: [ClassDefinition] { lookup.classes }
 
+    /// A command by name, case-insensitively.
     public func command(named name: String) -> Command? { lookup.commandsByName[name.lowercased()] }
 
     /// A class by singular name, plural or sdef id, with every suite's extensions merged in.
     public func classDefinition(named name: String) -> ClassDefinition? { lookup.classDefinition(named: name) }
 
+    /// A class by its four-char code.
     public func classDefinition(code: FourCC) -> ClassDefinition? { lookup.classDefinition(code: code) }
 
     /// A class's properties including inherited ones.
@@ -175,10 +177,13 @@ extension ScriptingDictionary: TermNaming {
     /// A class's element types including inherited ones.
     public func elements(of definition: ClassDefinition) -> [Element] { lookup.allElements(definition) }
 
+    /// An enumeration by name.
     public func enumeration(named name: String) -> Enumeration? { lookup.enumerations[name.lowercased()] }
 
+    /// A record type by name.
     public func recordType(named name: String) -> RecordType? { lookup.recordTypes[name.lowercased()] }
 
+    /// A value type by name.
     public func valueType(named name: String) -> ValueType? { lookup.valueTypes[name.lowercased()] }
 
     /// The classes an app holds at its top level (its documents, windows, accounts…): the most useful entry points.

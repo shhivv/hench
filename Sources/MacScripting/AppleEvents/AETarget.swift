@@ -49,6 +49,7 @@ public enum AETarget: Hashable, Sendable, Codable, CustomStringConvertible {
         }
     }
 
+    /// The target as tool arguments name it.
     public var json: JSONValue {
         switch self {
         case .bundleID(let id): return ["bundle_id": .string(id)]
