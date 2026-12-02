@@ -13,7 +13,8 @@ iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
                                         └─ Live view: ScreenCaptureKit frames of the target window
 ```
 
-This document is the contract between the Mac (`Sources/AeroLink`, `Sources/AeroPlanner`) and the app (`Mobile/`).
+This document is the contract between the Mac (`Sources/AeroLink`, started by the Aero app) and the iPhone app
+(`Mobile/`).
 Both sides follow it exactly; a change to it changes both.
 
 ## Transport and security
@@ -31,7 +32,7 @@ Both sides follow it exactly; a change to it changes both.
 
 ## Pairing
 
-1. On the Mac, Aero shows **Pair iPhone**: a QR code for
+1. On the Mac, **Aero › Pair iPhone…** shows a QR code (and Copy Link, for the Simulator) for
 
    ```
    aero://pair?v=1&id=<mac id>&n=<mac name>&h=<host>,<host>…&p=<port>&fp=<fingerprint>&c=<pairing code>
@@ -165,8 +166,9 @@ login; Aero never sees or stores Claude credentials. Each task runs it headless:
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \
   --model claude-opus-5-5 --tools "" --strict-mcp-config --mcp-config '<aero server>' \
-  --permission-mode dontAsk --allowedTools <the Aero tools it may use> --disallowedTools <the rest> \
-  --append-system-prompt '<Aero instructions>' (--session-id | --resume) <the thread's Claude session>
+  --permission-mode dontAsk --setting-sources "" --system-prompt '<Aero instructions>' \
+  --allowedTools <the Aero tools it may use> --disallowedTools <the rest> \
+  (--session-id | --resume) <the thread's Claude session>
 ```
 
 with the request on standard input and a private working directory (`~/Library/Application Support/Aero/Planner`).
@@ -174,7 +176,8 @@ Its only tools are Aero SDK's (`mcp__aero__*`, served by `Aero.app/Contents/MacO
 Aero's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
 and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks
 (`session_allow_risks`). Follow-ups in a thread resume the same Claude session. Stopping a task ends its process
-group; Aero's session cleanup then puts back anything parked out of sight. Claude Code's own login (the user's
+group; Aero's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
+own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs. Claude Code's own login (the user's
 Claude subscription) pays for it, or an Anthropic API key the user saved in Aero, passed as `ANTHROPIC_API_KEY`.
 
 ## Approvals

@@ -21,6 +21,7 @@ clients. In these docs, "the host" means Aero SDK running in a process.
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `AeroSDK` | The MCP server other apps connect to (`AeroServer`): every operation and the task tools, wired to the engine. |
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
+| `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, the Claude Code planner, approvals relayed to the phone, the live view. |
 | `Aero` | The app: the personal assistant. It also hosts Aero SDK, so the SDK runs under the app's permissions; `Aero mcp` is the bridge other apps start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Aero`.
@@ -72,8 +73,10 @@ are closed (never a tab it cannot tell from the user's), and focus goes back to 
 used the Mac since. `cleanup: restore` undoes what should not outlive the task; `undo_all` undoes everything;
 `keep` leaves the changes; `undo_task` undoes chosen entries later. Whatever the mode, a parked window always goes
 back, the user's focus and clipboard are restored, and nothing is left on the virtual display. When a planner
-disconnects, its session is cleaned up as `keep`. Actions policy holds back wait for the person at the Mac, in a panel
-that takes no focus; the planner that started a task can never approve it. Administrators configure all of this
+disconnects, its session is cleaned up as `keep`. Actions policy holds back wait for the person, in a panel on the Mac
+that takes no focus or on a paired iPhone; the planner that started a task can never approve it. In the Aero app, a
+risky action the planner did not allow asks the person instead of failing (the terminal host, `aero-sdk`, refuses it).
+A click by coordinates is judged by the control under the point, as an act click is. Administrators configure all of this
 with managed preferences (see aero-sdk-config.md).
 
 ## Compatibility with arc-cua
