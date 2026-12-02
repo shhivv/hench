@@ -143,6 +143,18 @@ final class DriverTests: XCTestCase {
 
     // MARK: Risk of an action
 
+    func testACoordinateClickIsJudgedByTheControlItPresses() {
+        typealias Hit = (role: String, label: String?)
+        XCTAssertEqual(DriverOperations.pressedLabel([("AXButton", "Send")] as [Hit]), "Send")
+        XCTAssertEqual(DriverOperations.pressedLabel([("AXStaticText", "Send"), ("AXButton", "Send message")] as [Hit]), "Send message",
+                       "the text inside a button stands for the button")
+        XCTAssertEqual(DriverOperations.pressedLabel([("AXImage", nil), ("AXGroup", nil), ("AXLink", "Buy now")] as [Hit]), "Buy now")
+        XCTAssertNil(DriverOperations.pressedLabel([("AXCheckBox", "Send me news"), ("AXGroup", nil), ("AXWindow", "Signup")] as [Hit]))
+        XCTAssertNil(DriverOperations.pressedLabel([("AXTextField", "Delete reason"), ("AXWebArea", "Shop")] as [Hit]))
+        XCTAssertEqual(DriverOperations.pressedLabel([("AXUnknown", "Delete")] as [Hit]), "Delete", "an unknown control may press something")
+        XCTAssertNil(DriverOperations.pressedLabel([] as [Hit]))
+    }
+
     func testOnlyAPressedButtonLinkOrMenuItemCarriesItsLabelsRisk() {
         let subscribe = Element(id: "e1", role: "CheckBox", name: "Subscribe")
         let updates = Element(id: "e2", role: "AXCheckBox", name: "Send me product updates")

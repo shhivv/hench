@@ -121,6 +121,41 @@ enum DriverOperations {
         return inertRoles.contains(bare) ? nil : element.name
     }
 
+    /// The label of the control a left click at a global point presses, read by hit-testing the app, so a click by
+    /// coordinates is judged by what it presses, as an act click is. Text and images inside a button stand for the
+    /// button; fields, checkboxes and other inert controls carry no label.
+    static func labelUnder(_ point: Point, pid: Int32) -> String? {
+        let app = AXElement.application(pid)
+        app.setMessagingTimeout(0.5)
+        var chain: [(role: String, label: String?)] = []
+        var element = app.element(at: point)
+        while let current = element, chain.count < 5 {
+            let label = [current.title, current.string("AXDescription")].compactMap { $0 }.first { !$0.isEmpty }
+            chain.append((current.role ?? "", label))
+            element = current.parent
+        }
+        return pressedLabel(chain)
+    }
+
+    /// Roles a click presses.
+    static let pressableRoles: Set<String> = ["button", "link", "menuitem", "menubaritem", "menubutton", "splitbutton"]
+    /// Roles that hold controls: a click that reaches one pressed nothing in particular.
+    static let containerRoles: Set<String> = ["window", "sheet", "dialog", "webarea", "application", "toolbar", "splitgroup", "browser"]
+
+    /// From the element hit up through its ancestors: the label of the first pressable one. Inert elements (text, images,
+    /// groups) defer to their parent; an unknown role with a label counts, since it may press something.
+    static func pressedLabel(_ chain: [(role: String, label: String?)]) -> String? {
+        for (role, label) in chain {
+            let lowered = role.lowercased()
+            let bare = lowered.hasPrefix("ax") ? String(lowered.dropFirst(2)) : lowered
+            if pressableRoles.contains(bare) { return label }
+            if containerRoles.contains(bare) { return nil }
+            if inertRoles.contains(bare) || bare.isEmpty { continue }
+            if let label { return label }
+        }
+        return nil
+    }
+
     static func pid(_ args: Arguments) throws -> Int32 { Int32(try args.int("pid")) }
     static func window(_ args: Arguments) throws -> UInt32? { try args.optionalInt("window_id").map { UInt32($0) } }
 
@@ -385,12 +420,20 @@ enum DriverOperations {
 
         /// Shared by the raw input tools: authorize, then send through the driver to the right window.
         @Sendable func raw(
-            _ op: String, _ args: Arguments, _ context: OperationContext, chord: KeyChord? = nil,
+            _ op: String, _ args: Arguments, _ context: OperationContext, chord: KeyChord? = nil, clickAt: (x: Double, y: Double)? = nil,
             send: @escaping @Sendable (InputDelivering, InputTarget) throws -> ChannelUse
         ) async throws -> OperationResult {
             let pid = try pid(args), window = try window(args)
             let snapshot = try args.optionalString("snapshot").map(driver.snapshots.snapshot)
-            try await authorize(context, op, .rawInput, args, pid: pid, window: window ?? snapshot?.windowID, chord: chord)
+            let windowID = window ?? snapshot?.windowID
+            var label: String?
+            if let clickAt {
+                let targetWindow = windowID ?? AXElement.application(pid).element("AXFocusedWindow")?.windowID
+                if let bounds = targetWindow.flatMap(WindowServer.window)?.bounds {
+                    label = labelUnder(Point(x: bounds.x + clickAt.x, y: bounds.y + clickAt.y), pid: pid)
+                }
+            }
+            try await authorize(context, op, .rawInput, args, pid: pid, window: windowID, label: label, chord: chord)
             let settle = try args.bool("settle")
             let input = input(context), ledger = context.ledger
             let outcome = try await Blocking.run {
@@ -422,7 +465,8 @@ enum DriverOperations {
             }
             guard (1...3).contains(count) else { throw HostError.invalidArguments("count must be 1, 2 or 3") }
             let modifiers = try KeyModifiers(names: try args.strings("modifiers"))
-            return try await raw("click_at", args, context) { input, target in
+            // A right click opens a menu; only a left click presses what is under it.
+            return try await raw("click_at", args, context, clickAt: button == .left ? (x, y) : nil) { input, target in
                 try input.click(target, at: global(target, x, y), button: button, count: count, modifiers: modifiers)
             }
         }
