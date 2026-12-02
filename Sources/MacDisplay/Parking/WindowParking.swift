@@ -90,8 +90,10 @@ public final class WindowParking: @unchecked Sendable {
     /// the app) is not on a display because it is minimized or the app is hidden.
     public func needsParking(pid: Int32, windowID: UInt32? = nil) -> Bool {
         if let windowID { return backend.onScreenFrame(windowID: windowID) == nil }
+        // Hidden first: the window server lists a hiding app's windows for a moment after it reports hidden.
+        if backend.isHidden(pid: pid) { return true }
         guard AppWindows.onScreen(pid: pid).isEmpty else { return false }
-        return backend.isHidden(pid: pid) || ((try? backend.windows(pid: pid)) ?? []).contains(where: \.minimized)
+        return ((try? backend.windows(pid: pid)) ?? []).contains(where: \.minimized)
     }
 
     // MARK: Parking
@@ -104,10 +106,12 @@ public final class WindowParking: @unchecked Sendable {
         let started = HostClock.nowMs()
         pruneEnded()
         if let session = state.withLock({ sessions[pid] }) {
-            if windowID == nil || session.windows.contains(where: { $0.windowID == windowID }) {
+            let wanted = session.windows.filter { windowID == nil || $0.windowID == windowID }
+            // Still there unless the app was hidden or the window minimized or moved off since.
+            if wanted.contains(where: { Self.onDisplay(backend.onScreenFrame(windowID: $0.windowID), session.displayBounds) }) {
                 return result(session, alreadyParked: true, entries: [], started: started)
             }
-            restore(pid)  // Another window is parked; bring this one instead.
+            restore(pid)  // Bring the window again, or another window instead.
         }
         let hidden = backend.isHidden(pid: pid)
         let plan = ParkingPlan.choose(windows: try backend.windows(pid: pid), hidden: hidden, wanted: windowID)
@@ -203,6 +207,9 @@ public final class WindowParking: @unchecked Sendable {
             do { try backend.setHidden(pid: pid, true) } catch { log.error("Could not hide pid \(pid) again: \(String(describing: error))") }
             Poll.until(timeout: 2) { backend.isHidden(pid: pid) }
         }
+        // An app reports hidden before its windows finish fading out; moving one back sooner would flash it on
+        // the user's screen.
+        Poll.until(timeout: 2) { session.windows.allSatisfy { backend.onScreenFrame(windowID: $0.windowID) == nil } }
         for window in session.windows {
             backend.move(pid: pid, windowID: window.windowID, to: window.originalFrame.origin)
             let now = (try? backend.windows(pid: pid))?.first { $0.windowID == window.windowID }?.frame

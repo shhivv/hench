@@ -207,6 +207,25 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(display.holders, 0)
     }
 
+    func testParksAgainWhenTheAppWasHiddenAfterParking() throws {
+        let app = FakeApp([(1, .init(title: "", frame: home, minimized: true))])
+        let display = FakeDisplay()
+        let parking = WindowParking(backend: app, display: display)
+        _ = try parking.park(pid: 1)
+        try app.setHidden(pid: 1, true)
+
+        let again = try parking.park(pid: 1)
+        XCTAssertFalse(again.alreadyParked)
+        XCTAssertTrue(again.unhid)
+        XCTAssertFalse(app.isHiddenNow)
+        XCTAssertEqual(app.window(1)?.frame.origin, Point(x: 1552, y: 40))
+        XCTAssertEqual(display.holders, 1)
+        parking.release(pid: 1)
+        XCTAssertTrue(app.isHiddenNow)
+        XCTAssertEqual(app.window(1)?.frame, home)
+        XCTAssertEqual(display.holders, 0)
+    }
+
     func testRestoresTheFrameWhenTheWindowWasResizedWhileParked() throws {
         let app = FakeApp([(9, .init(title: "", frame: home, minimized: true))])
         let parking = WindowParking(backend: app, display: FakeDisplay())
