@@ -17,6 +17,20 @@ extension DataUndo {
         return Outcome(done: false, "\(bundleID ?? "pid \(pid)") stayed open (\(result.reason ?? "unknown"))")
     }
 
+    /// Deletes an event or reminder the run created. Needs read access: with write-only access a missing item
+    /// and an unreadable one look the same.
+    func removeCalendarItem(_ identifier: String) throws -> Outcome {
+        guard CalendarStore.authorization.canRead || RemindersStore.authorization.canRead else {
+            throw HostError.permission("Removing \(identifier) needs full access to calendars or reminders")
+        }
+        do {
+            let title = try EventKitStore.shared.remove(identifier: identifier)
+            return Outcome(done: true, "removed \(title.isEmpty ? identifier : title)")
+        } catch let error as HostError where error.code == .notFound {
+            return Outcome(done: true, "\(identifier) was already gone")
+        }
+    }
+
     func hideApp(_ pid: Int32) async throws -> Outcome {
         guard ProcessExit.isRunning(pid) else { return Outcome(done: true, "pid \(pid) is no longer running") }
         let changed = try await AppLifecycle().hide(pid: pid)

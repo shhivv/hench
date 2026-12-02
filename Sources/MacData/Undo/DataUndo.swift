@@ -25,7 +25,8 @@ public struct DataUndo: Sendable {
     /// Whether this executor runs the undo.
     public static func handles(_ undo: LedgerEntry.Undo) -> Bool {
         switch undo {
-        case .deleteFile, .restoreFile, .moveFile, .restoreDefault, .restoreClipboard, .quitApp, .hideApp, .terminateProcess:
+        case .deleteFile, .restoreFile, .moveFile, .restoreDefault, .restoreClipboard, .quitApp, .hideApp, .terminateProcess,
+             .removeCalendarItem:
             return true
         case .custom(let kind, _):
             return [FileOps.removeEmptyDirectoryUndo, AppLifecycle.unhideAppUndo].contains(kind)
@@ -59,6 +60,8 @@ public struct DataUndo: Sendable {
         case .custom(let kind, let arguments) where kind == AppLifecycle.unhideAppUndo:
             guard let pid = arguments["pid"]?.intValue else { throw HostError.invalidArguments("\(kind) needs a pid") }
             return try await unhideApp(Int32(pid))
+        case .removeCalendarItem(let identifier):
+            return try removeCalendarItem(identifier)
         case .terminateProcess(let pid):
             let ended = try await HostProcesses.shared.terminate(pid)
             return Outcome(done: true, ended.wasRunning ? "ended process \(pid)\(ended.forced ? " (forced)" : "")" : "process \(pid) had already exited")
