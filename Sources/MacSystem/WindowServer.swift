@@ -25,8 +25,11 @@ public enum WindowServer {
         return all.filter(\.onScreen) + all.filter { !$0.onScreen }
     }
 
+    /// One window by id, on screen or not. On macOS 27 the single-window query returns nothing for a minimized
+    /// window or a hidden app's, so those are looked up in the full list.
     public static func window(_ id: UInt32) -> WindowInfo? {
-        list([.optionIncludingWindow], relativeTo: CGWindowID(id)).first
+        if let shown = list([.optionIncludingWindow], relativeTo: CGWindowID(id)).first(where: { $0.windowID == id }) { return shown }
+        return allWindows().first { $0.windowID == id }
     }
 
     /// The app whose window is frontmost on screen at layer 0.
