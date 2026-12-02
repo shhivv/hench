@@ -16,3 +16,6 @@ Third Hand.app/
 
 # Release archives
 dist/
+
+# Agent worktrees
+.claude/worktrees/
