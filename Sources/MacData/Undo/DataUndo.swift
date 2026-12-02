@@ -1,0 +1,78 @@
+import Darwin
+import Foundation
+import HostKit
+
+/// Runs the undos MacData records, for the engine's cleanup (newest entry first). Each one checks that the Mac
+/// still looks the way the run left it; where it no longer does, the undo is refused with `stale_state` rather
+/// than clobbering what the user did since.
+public struct DataUndo: Sendable {
+    /// What an undo did.
+    public struct Outcome: Codable, Hashable, Sendable {
+        /// The change is reversed (or was already gone).
+        public var done: Bool
+        public var detail: String
+
+        public init(done: Bool, _ detail: String) { self.done = done; self.detail = detail }
+    }
+
+    public init() {}
+
+    /// Whether this executor runs the undo.
+    public static func handles(_ undo: LedgerEntry.Undo) -> Bool {
+        switch undo {
+        case .deleteFile, .restoreFile, .moveFile:
+            return true
+        case .custom(let kind, _):
+            return kind == FileOps.removeEmptyDirectoryUndo
+        default:
+            return false
+        }
+    }
+
+    /// Reverses one change. Throws `unsupported_action` for undos this executor does not handle.
+    public func run(_ undo: LedgerEntry.Undo) async throws -> Outcome {
+        switch undo {
+        case .deleteFile(let path): return try deleteFile(path)
+        case .restoreFile(let path, let backup):
+            if BackupStore.isUnchangedSinceHost(backup, path: path) == false {
+                throw HostError(.staleState, "\(path) changed after the host wrote it; it was left as it is", details: ["path": .string(path)])
+            }
+            try BackupStore.restore(backup, to: path)
+            return Outcome(done: true, "restored \(path)")
+        case .moveFile(let from, let to): return try moveBack(from: from, to: to)
+        case .custom(let kind, let arguments) where kind == FileOps.removeEmptyDirectoryUndo:
+            guard let path = arguments["path"]?.stringValue else { throw HostError.invalidArguments("\(kind) needs a path") }
+            return try removeEmptyDirectory(path)
+        default:
+            throw HostError.unsupported("MacData does not undo \(undo)")
+        }
+    }
+
+    private func deleteFile(_ path: String) throws -> Outcome {
+        guard FileOps.lexists(path) else { return Outcome(done: true, "\(path) was already gone") }
+        try FileManager.default.removeItem(atPath: path)
+        return Outcome(done: true, "deleted \(path)")
+    }
+
+    private func moveBack(from: String, to: String) throws -> Outcome {
+        guard FileOps.lexists(from) else {
+            if FileOps.lexists(to) { return Outcome(done: true, "\(to) is already back") }
+            throw HostError.notFound("\(from) is gone, so it cannot be moved back to \(to)")
+        }
+        guard !FileOps.lexists(to) else {
+            throw HostError(.staleState, "Something is at \(to) now; \(from) was left where it is", details: ["path": .string(to)])
+        }
+        try FileManager.default.createDirectory(atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(atPath: from, toPath: to)
+        return Outcome(done: true, "moved \(from) back to \(to)")
+    }
+
+    private func removeEmptyDirectory(_ path: String) throws -> Outcome {
+        guard FileOps.lexists(path) else { return Outcome(done: true, "\(path) was already gone") }
+        guard rmdir(path) == 0 else {
+            if errno == ENOTEMPTY { return Outcome(done: false, "\(path) is not empty, so it was left in place") }
+            throw POSIXFailure.error(errno, "Could not remove \(path)")
+        }
+        return Outcome(done: true, "removed \(path)")
+    }
+}
