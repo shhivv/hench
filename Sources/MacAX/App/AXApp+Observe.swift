@@ -86,7 +86,8 @@ extension AXApp {
             state.webIDs = walker.webIDs
         }
         state.modalRoots = walker.modalRoots
-        state.plan = reader.nextPlan(shown: walker.elements.count, lists: walker.listRoles > 0 || !walker.webIDs.isEmpty)
+        state.plan = reader.nextPlan(state: state, shown: walker.elements.count, lists: walker.listRoles > 0 || !walker.webIDs.isEmpty,
+                                     rowsForLists: readPreference == .hierarchy)
         // A partial read did not meet every element; keep what it could not check.
         if walker.stoppedEarly {
             state.identities.keepAll()
@@ -131,10 +132,12 @@ extension AXApp {
     func readPlan(for state: WindowState) throws -> ReadPlan {
         switch readPreference {
         case .batched: return .batched
-        case .automatic: guard hierarchyAPI != nil else { return .batched }
-        case .hierarchy: _ = try HierarchyAPI.load()
+        // A window is first read batched; that read says whether it can be read whole.
+        case .automatic: return hierarchyAPI == nil ? .batched : state.plan ?? .batched
+        case .hierarchy:
+            _ = try HierarchyAPI.load()
+            return state.plan ?? .rows
         }
-        return state.plan ?? .rows
     }
 
     /// Count the notifications of a window's web pages, which they post on their web areas, not on the app.
@@ -175,11 +178,12 @@ struct WindowReader {
         if !hierarchy.prefetch(window) { fellBack = true }
     }
 
-    /// A window without lists or web areas is read whole next time; one with them, or too big or slow to read
-    /// whole, by rows.
-    func nextPlan(shown: Int, lists: Bool) -> ReadPlan? {
-        guard let hierarchy else { return nil }
-        if lists || fellBack || hierarchy.hierarchyElements > max(1500, 4 * shown) { return .rows }
+    /// A window without lists or web areas is read whole next time. One with them, or that read far more whole
+    /// than it shows, is read batched, or by rows when the preference insists on the hierarchy: a hierarchy
+    /// message per row measured slower than batched reads in Finder (43 vs 39 ms for 18 rows).
+    func nextPlan(state: WindowState, shown: Int, lists: Bool, rowsForLists: Bool) -> ReadPlan {
+        if plan == .whole, let hierarchy, fellBack || hierarchy.hierarchyElements > max(1500, 4 * shown) { state.notWhole = true }
+        if lists || state.notWhole { return rowsForLists ? .rows : .batched }
         return .whole
     }
 

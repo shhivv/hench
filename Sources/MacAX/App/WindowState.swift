@@ -22,6 +22,8 @@ final class WindowState {
     var modalRoots: [ModalRoot] = []
     /// Unknown until the window has been read once.
     var plan: ReadPlan?
+    /// Reading the window whole read far more than it shows, or failed: it is not read whole again.
+    var notWhole = false
     /// Web areas whose notifications the hub already counts.
     var watchedWebAreas: Set<String> = []
     /// Action names of the window's elements, for the hierarchy path.
