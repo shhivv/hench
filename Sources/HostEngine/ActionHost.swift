@@ -88,9 +88,11 @@ public final class ActionHost: @unchecked Sendable {
     }
 
     /// A context for a direct tool call (outside a task): the session's ledger, approvals out of band.
-    public func context(caller: Caller, session: String, allowedRisks: Set<RiskCategory> = [], cancelled: @escaping @Sendable () -> Bool = { false }) -> OperationContext {
+    /// With `asksForRisks`, a risk not allowed waits up to `approvalTimeout` seconds for a person instead of failing.
+    public func context(caller: Caller, session: String, allowedRisks: Set<RiskCategory> = [], asksForRisks: Bool = false,
+                        approvalTimeout: TimeInterval = 120, cancelled: @escaping @Sendable () -> Bool = { false }) -> OperationContext {
         OperationContext(caller: caller, scope: "session-\(session)", ledger: sessions.ledger(for: session), allowedRisks: allowedRisks, policy: policy,
-                         approvals: approvals, cancelled: cancelled)
+                         approvals: approvals, approvalTimeout: approvalTimeout, asksForRisks: asksForRisks, cancelled: cancelled)
     }
 
     /// What the host can do on this Mac, for `status`.

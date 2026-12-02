@@ -65,6 +65,9 @@ public struct PolicyRequest: Sendable {
     public var caller: Caller
     /// The action hash of an approval already granted for this request, if any.
     public var approvedActionHash: String?
+    /// A risk the caller did not allow waits for a person's approval instead of being refused: set when someone
+    /// can answer (the Aero app, a paired phone).
+    public var asksForRisks = false
 
     public init(
         op: String, opClass: OpClass, args: [String: JSONValue] = [:], target: PolicyTarget? = nil, elementLabel: String? = nil,

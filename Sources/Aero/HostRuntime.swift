@@ -32,7 +32,8 @@ final class HostRuntime {
             let prompter = ApprovalPrompter(host: host)
             prompter.start()
             self.prompter = prompter
-            let server = AeroServer(host: host)
+            // The person at this Mac (or their paired phone) answers risky actions, so they ask instead of failing.
+            let server = AeroServer(host: host, asksForRisks: true, approvalTimeout: 300)
             do {
                 try server.listen(path: UnixSocketServer.defaultPath, policy: .sameTeam())
                 self.server = server

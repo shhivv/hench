@@ -31,6 +31,7 @@ enum OperationTools {
         let session = request.session.sessionID
         let caller = hostServer.caller(request, remote: remote)
         let context = host.context(caller: caller, session: session, allowedRisks: hostServer.sessions.allowedRisks(session),
+                                   asksForRisks: hostServer.asksForRisks, approvalTimeout: hostServer.approvalTimeout,
                                    cancelled: { request.isCancelled })
         let started = HostClock.nowMs()
         do {

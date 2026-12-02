@@ -137,6 +137,10 @@ public struct PolicyEngine: Sendable {
         for risk in risks.sorted(by: { $0.rawValue < $1.rawValue }) {
             if config.approvalRequiredRisks.contains(risk) { needingApproval.append(risk) }
             else if !request.allowedRisks.contains(risk) {
+                if request.asksForRisks {
+                    needingApproval.append(risk)
+                    continue
+                }
                 return .deny(reason: "This would \(risk.rawValue), and the task does not allow \(risk.rawValue) actions", code: .riskNotAllowed)
             }
         }

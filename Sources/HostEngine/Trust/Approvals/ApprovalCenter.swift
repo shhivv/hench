@@ -24,14 +24,14 @@ public actor ApprovalCenter {
     /// Open an approval for one action. The summary is redacted with the task's secrets.
     public func request(
         taskID: String?, actionHash: String, summary: String, op: String? = nil, target: String? = nil,
-        risks: [RiskCategory] = [], secrets: [String] = [], ttl: TimeInterval? = nil
+        risks: [RiskCategory] = [], secrets: [String] = [], ttl: TimeInterval? = nil, subject: ApprovalSubject? = nil
     ) -> ApprovalRequest {
         prune()
         let ttl = ttl ?? defaultTTL
         let now = HostClock.epochMs()
         let request = ApprovalRequest(
             taskID: taskID, actionHash: actionHash, summary: Redaction.redact(summary, secrets: secrets), op: op, target: target,
-            risks: risks, createdAtMs: now, expiresAtMs: now + Int64(ttl * 1000)
+            risks: risks, createdAtMs: now, expiresAtMs: now + Int64(ttl * 1000), subject: subject
         )
         requests[request.id] = request
         Task { [weak self] in

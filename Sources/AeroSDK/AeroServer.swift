@@ -12,9 +12,16 @@ public final class AeroServer: @unchecked Sendable {
     public let server: MCPServer
     let sessions = SessionState()
     private var socket: UnixSocketServer?
+    /// Risky actions a session did not allow wait for a person (the app's panel, a paired phone) instead of failing.
+    let asksForRisks: Bool
+    /// How long such an action waits.
+    let approvalTimeout: TimeInterval
 
-    public init(host: ActionHost, remote: Bool = false) {
+    /// `asksForRisks` is for a host whose person can answer approvals: the Aero app, not a terminal.
+    public init(host: ActionHost, remote: Bool = false, asksForRisks: Bool = false, approvalTimeout: TimeInterval = 120) {
         self.host = host
+        self.asksForRisks = asksForRisks
+        self.approvalTimeout = approvalTimeout
         var configuration = MCPServer.Configuration(name: "aero-sdk", version: AeroServer.version, title: "Aero SDK",
                                                     instructions: AeroServer.instructions)
         configuration.serialScope = .server

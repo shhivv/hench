@@ -14,16 +14,44 @@ public struct ApprovalRequest: Codable, Hashable, Sendable, Identifiable {
     public var risks: [RiskCategory]
     public var createdAtMs: Int64
     public var expiresAtMs: Int64
+    /// The app, window and control the action is about, for showing it to the person deciding.
+    public var subject: ApprovalSubject?
 
     public init(id: String = UUID().uuidString, taskID: String?, actionHash: String, summary: String, op: String? = nil,
-                target: String? = nil, risks: [RiskCategory] = [], createdAtMs: Int64, expiresAtMs: Int64) {
+                target: String? = nil, risks: [RiskCategory] = [], createdAtMs: Int64, expiresAtMs: Int64,
+                subject: ApprovalSubject? = nil) {
         self.id = id; self.taskID = taskID; self.actionHash = actionHash; self.summary = summary; self.op = op
         self.target = target; self.risks = risks; self.createdAtMs = createdAtMs; self.expiresAtMs = expiresAtMs
+        self.subject = subject
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, summary, op, target, risks
+        case id, summary, op, target, risks, subject
         case taskID = "task_id", actionHash = "action_hash", createdAtMs = "created_at_ms", expiresAtMs = "expires_at_ms"
+    }
+}
+
+/// What an approval is about, as the person deciding sees it: where the action happens and what it triggers.
+/// The control's label is read from the screen, so it is shown, never trusted.
+public struct ApprovalSubject: Codable, Hashable, Sendable {
+    public var appName: String?
+    public var bundleID: String?
+    public var pid: Int32?
+    public var windowID: UInt32?
+    /// The label of the control the action presses or chooses.
+    public var control: String?
+    /// The key chord the action presses, such as "MOD+ENTER".
+    public var chord: String?
+
+    public init(appName: String? = nil, bundleID: String? = nil, pid: Int32? = nil, windowID: UInt32? = nil,
+                control: String? = nil, chord: String? = nil) {
+        self.appName = appName; self.bundleID = bundleID; self.pid = pid; self.windowID = windowID
+        self.control = control; self.chord = chord
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case pid, control, chord
+        case appName = "app_name", bundleID = "bundle_id", windowID = "window_id"
     }
 }
 
