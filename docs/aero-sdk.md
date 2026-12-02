@@ -70,9 +70,11 @@ Everything a step changes is recorded with how to undo it: apps launched are qui
 put back, files are restored from backups, settings and the clipboard get their old values, tabs the host opened
 are closed (never a tab it cannot tell from the user's), and focus goes back to the user's app unless the user has
 used the Mac since. `cleanup: restore` undoes what should not outlive the task; `undo_all` undoes everything;
-`undo_task` undoes chosen entries later. Actions policy holds back wait for the person at the Mac, in a panel
+`keep` leaves the changes; `undo_task` undoes chosen entries later. Whatever the mode, a parked window always goes
+back, the user's focus and clipboard are restored, and nothing is left on the virtual display. When a planner
+disconnects, its session is cleaned up as `keep`. Actions policy holds back wait for the person at the Mac, in a panel
 that takes no focus; the planner that started a task can never approve it. Administrators configure all of this
-with managed preferences (see host-config.md).
+with managed preferences (see aero-sdk-config.md).
 
 ## Compatibility with arc-cua
 
