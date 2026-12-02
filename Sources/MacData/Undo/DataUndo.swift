@@ -25,10 +25,10 @@ public struct DataUndo: Sendable {
     /// Whether this executor runs the undo.
     public static func handles(_ undo: LedgerEntry.Undo) -> Bool {
         switch undo {
-        case .deleteFile, .restoreFile, .moveFile, .restoreDefault, .restoreClipboard:
+        case .deleteFile, .restoreFile, .moveFile, .restoreDefault, .restoreClipboard, .quitApp, .hideApp, .terminateProcess:
             return true
         case .custom(let kind, _):
-            return kind == FileOps.removeEmptyDirectoryUndo
+            return [FileOps.removeEmptyDirectoryUndo, AppLifecycle.unhideAppUndo].contains(kind)
         default:
             return false
         }
@@ -54,6 +54,14 @@ public struct DataUndo: Sendable {
         case .custom(let kind, let arguments) where kind == FileOps.removeEmptyDirectoryUndo:
             guard let path = arguments["path"]?.stringValue else { throw HostError.invalidArguments("\(kind) needs a path") }
             return try removeEmptyDirectory(path)
+        case .quitApp(let pid, let bundleID): return try await quitApp(pid, bundleID: bundleID)
+        case .hideApp(let pid): return try await hideApp(pid)
+        case .custom(let kind, let arguments) where kind == AppLifecycle.unhideAppUndo:
+            guard let pid = arguments["pid"]?.intValue else { throw HostError.invalidArguments("\(kind) needs a pid") }
+            return try await unhideApp(Int32(pid))
+        case .terminateProcess(let pid):
+            let ended = try await HostProcesses.shared.terminate(pid)
+            return Outcome(done: true, ended.wasRunning ? "ended process \(pid)\(ended.forced ? " (forced)" : "")" : "process \(pid) had already exited")
         default:
             throw HostError.unsupported("MacData does not undo \(undo)")
         }
