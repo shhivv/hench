@@ -21,6 +21,13 @@ public final class HostServer: @unchecked Sendable {
         server = MCPServer(configuration: configuration)
         OperationTools.register(host.operations.all, on: self, remote: remote)
         TaskTools.register(on: self, remote: remote)
+        // A planner that disconnects keeps what it did (apps it opened, files it wrote), as arc-cua's server does,
+        // but nothing stays hidden: parked windows go back and focus returns. It can call session_cleanup first
+        // for more.
+        server.onSessionEnded { [host, sessions] session in
+            _ = await host.sessions.cleanup(session, mode: .keep, undo: host.undo)
+            sessions.forget(session)
+        }
     }
 
     /// Serve standard input and output until it closes (an MCP client spawned this process).
@@ -73,5 +80,9 @@ final class SessionState: @unchecked Sendable {
 
     func allow(_ newRisks: Set<RiskCategory>, for session: String) {
         lock.withLock { risks[session] = newRisks }
+    }
+
+    func forget(_ session: String) {
+        lock.withLock { risks[session] = nil }
     }
 }

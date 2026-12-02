@@ -144,6 +144,7 @@ public extension Ledger {
         return entries.reversed().filter { entry in
             guard let undo = entry.undo, undone[entry.id] != .done else { return false }
             if undo.restoresUserState { return firstRestores.contains(entry.id) }
+            if undo.putsBackHiddenWindow { return true }
             switch mode {
             case .restore: return entry.cleanupByDefault
             case .keep: return false

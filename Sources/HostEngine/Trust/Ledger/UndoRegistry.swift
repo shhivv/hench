@@ -53,6 +53,13 @@ public extension LedgerEntry.Undo {
         }
     }
 
+    /// Putting back a window parked out of sight: always part of cleanup, whatever the mode, since a window left on
+    /// the virtual display is lost to the user. Every one is undone (unlike focus, where only the first counts).
+    var putsBackHiddenWindow: Bool {
+        if case .unpark = self { return true }
+        return false
+    }
+
     /// Restoring the user's focus or clipboard: always part of cleanup, whatever the mode.
     var restoresUserState: Bool {
         switch self {

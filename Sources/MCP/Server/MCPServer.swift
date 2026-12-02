@@ -46,6 +46,13 @@ public final class MCPServer: @unchecked Sendable {
     private let sessions = Locked([String: MCPSession]())
     private let registryToken = Locked<UUID?>(nil)
     private let taskListener = Locked<Task<Void, Never>?>(nil)
+    private let sessionEndHandler = Locked<(@Sendable (String) async -> Void)?>(nil)
+
+    /// Called with a connection's session id once it has closed and every request it sent was answered: the host
+    /// puts back what that session left in a state the user cannot see.
+    public func onSessionEnded(_ handler: @escaping @Sendable (String) async -> Void) {
+        sessionEndHandler.withLock { $0 = handler }
+    }
 
     public init(configuration: Configuration, registry: ToolRegistry = ToolRegistry(), tasks: TaskStore = TaskStore()) {
         self.configuration = configuration
@@ -73,6 +80,7 @@ public final class MCPServer: @unchecked Sendable {
         sessions.withLock { $0[session.id] = session }
         await session.run()
         sessions.withLock { $0[session.id] = nil }
+        if let handler = sessionEndHandler.current { await handler(session.id) }
     }
 
     /// Serves standard input and output until standard input ends (the stdio transport).

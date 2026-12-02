@@ -92,11 +92,12 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(ids(ledger.cleanupPlan(mode: .restore)), ["park", "app", "clipboard_changed", "focus_changed"])
     }
 
-    func testKeepPlanOnlyRestoresFocusAndClipboard() throws {
+    func testKeepPlanOnlyPutsBackHiddenWindowsFocusAndClipboard() throws {
         let ledger = try Ledger.begin(taskID: "keep", root: dir.url)
         populated(ledger)
         let plan = ledger.cleanupPlan(mode: .keep)
-        XCTAssertEqual(ids(plan), ["clipboard_changed", "focus_changed"])
+        // The launched app stays; a window parked out of sight never does.
+        XCTAssertEqual(ids(plan), ["park", "clipboard_changed", "focus_changed"])
         XCTAssertEqual(plan.last?.undo, .restoreFocus(pid: 100, windowID: 7))
     }
 
@@ -215,5 +216,17 @@ final class LedgerTests: XCTestCase {
         registry.register(.custom("mail.draft")) { _, _ in }
         XCTAssertNotNil(registry.executor(for: .custom(kind: "mail.draft", arguments: ["id": "1"])))
         XCTAssertNil(registry.executor(for: .custom(kind: "other", arguments: [:])))
+    }
+}
+
+final class ParkedWindowCleanupTests: XCTestCase {
+    func testParkedWindowsArePutBackInEveryMode() {
+        let parked = [
+            LedgerEntry(kind: .windowParked, subject: [:], undo: .unpark(pid: 1, windowID: 10), cleanupByDefault: true),
+            LedgerEntry(kind: .windowParked, subject: [:], undo: .unpark(pid: 1, windowID: 11), cleanupByDefault: true),
+        ]
+        let launched = LedgerEntry(kind: .appLaunched, subject: [:], undo: .quitApp(pid: 1, bundleID: "x"), cleanupByDefault: true)
+        let keep = Ledger.plan(mode: .keep, entries: parked + [launched], undone: [:])
+        XCTAssertEqual(Set(keep.map(\.id)), Set(parked.map(\.id)), "keep still puts back every parked window, and nothing else")
     }
 }
