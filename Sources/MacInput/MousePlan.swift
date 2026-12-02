@@ -35,11 +35,12 @@ enum MousePlan {
     static let dragStep: Double = 12
 
     /// A stamped move, an off-screen primer click for Chromium's user-activation gate (left button only),
-    /// then `count` clicks (1–3) carrying the modifiers.
-    static func click(at point: CGPoint, button: MouseButton, count: Int, flags: CGEventFlags) -> [MouseStep] {
+    /// then `count` clicks (1–3) carrying the modifiers. Hardware-level input leaves the primer out: it
+    /// would move the real pointer into the screen's corner.
+    static func click(at point: CGPoint, button: MouseButton, count: Int, flags: CGEventFlags, primer: Bool = true) -> [MouseStep] {
         let (down, up) = types(button)
         var steps = [MouseStep(type: .mouseMoved, point: point, phase: 2, clicks: 0, delayMs: 15)]
-        if button == .left {
+        if button == .left, primer {
             steps.append(MouseStep(type: .leftMouseDown, point: offscreen, phase: 1, clicks: 1, delayMs: 1))
             steps.append(MouseStep(type: .leftMouseUp, point: offscreen, phase: 2, clicks: 1, delayMs: 100))
         }
