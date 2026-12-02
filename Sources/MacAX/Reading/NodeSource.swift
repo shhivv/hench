@@ -22,23 +22,31 @@ protocol NodeSource: AnyObject {
 /// it is hung or busy: everything after it would wait as long, so the walk stops and keeps what it has.
 final class ReadBudget {
     let deadlineMs: Double
+    /// A message refused sooner than this is a busy moment, not a hung app.
+    let hungAfterMs: Double
     private(set) var stalledReason: String?
     private(set) var messages = 0
 
-    init(seconds: Double) { deadlineMs = HostClock.nowMs() + seconds * 1000 }
+    init(seconds: Double, messagingTimeout: Float) {
+        deadlineMs = HostClock.nowMs() + seconds * 1000
+        hungAfterMs = Double(messagingTimeout) * 800
+    }
 
     var stalled: Bool {
         if stalledReason == nil, HostClock.nowMs() > deadlineMs { stalledReason = "deadline" }
         return stalledReason != nil
     }
 
-    /// Count one message and note a timeout.
-    func record<T>(_ result: Result<T, AXFailure>) -> T? {
+    /// Send one message, noting when the app waited out the timeout.
+    func record<T>(_ send: () -> Result<T, AXFailure>) -> T? {
         messages += 1
-        switch result {
+        let started = HostClock.nowMs()
+        switch send() {
         case .success(let value): return value
         case .failure(let failure):
-            if failure.error == .cannotComplete, stalledReason == nil { stalledReason = "timeout" }
+            if failure.error == .cannotComplete, HostClock.nowMs() - started >= hungAfterMs, stalledReason == nil {
+                stalledReason = "timeout"
+            }
             return nil
         }
     }
@@ -63,23 +71,26 @@ final class BatchedSource: NodeSource {
     func values(_ names: [String], of element: AXElement) -> [String: CFTypeRef]? {
         guard !stalled else { return nil }
         element.setMessagingTimeout(timeout)
-        return budget.record(element.batch(names))
+        return budget.record { element.batch(names) }
     }
 
     func attribute(_ name: String, of element: AXElement) -> CFTypeRef? {
         guard !stalled else { return nil }
         element.setMessagingTimeout(timeout)
-        return budget.record(element.attribute(name)) ?? nil
+        return budget.record { element.attribute(name) } ?? nil
     }
 
-    func actionNames(of element: AXElement) -> [String] {
-        guard !stalled else { return [] }
-        return budget.record(element.actions()) ?? []
+    func actionNames(of element: AXElement) -> [String] { readActionNames(of: element) ?? [] }
+
+    /// The action names, or nil when the app did not answer.
+    func readActionNames(of element: AXElement) -> [String]? {
+        guard !stalled else { return nil }
+        return budget.record { element.actions() }
     }
 
     func isSettable(_ attribute: String, of element: AXElement) -> Bool {
         guard !stalled else { return false }
-        return budget.record(element.settable(attribute)) ?? false
+        return budget.record { element.settable(attribute) } ?? false
     }
 
     func willWalk(rows: [AXElement]) {}

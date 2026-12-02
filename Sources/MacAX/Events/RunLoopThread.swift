@@ -9,7 +9,8 @@ final class RunLoopThread: @unchecked Sendable {
     private var thread: Thread?
 
     init(name: String) {
-        let thread = Thread { [unowned self] in self.main() }
+        // The thread keeps this object alive until its run loop ends.
+        let thread = Thread { self.main() }
         thread.name = name
         thread.qualityOfService = .userInitiated
         self.thread = thread

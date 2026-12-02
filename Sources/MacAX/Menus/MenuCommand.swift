@@ -67,14 +67,15 @@ enum MenuShortcut {
     }()
 
     static func chord(character: String?, modifiers: Int?) -> KeyChord? {
-        guard let character, let first = character.first, character.count == 1 else { return nil }
+        guard let character, let first = character.first else { return nil }
         let bits = modifiers ?? 0
         var set: KeyModifiers = []
         if bits & control != 0 { set.insert(.control) }
         if bits & option != 0 { set.insert(.option) }
         if bits & shift != 0 { set.insert(.shift) }
         if bits & noCommand == 0 { set.insert(.command) }
-        return KeyChord(key: keyNames[first] ?? character.uppercased(), modifiers: set)
+        let key = character.count == 1 ? keyNames[first] ?? character.uppercased() : character.uppercased()
+        return KeyChord(key: key, modifiers: set)
     }
 
     /// The AXMenuItemCmdModifiers value a chord with Command has; nil for chords without Command.

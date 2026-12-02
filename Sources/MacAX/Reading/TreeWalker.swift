@@ -3,10 +3,12 @@ import Foundation
 import HostKit
 import MacSystem
 
-/// A sheet, dialog or popover the walk met; `isRoot` when it is the observed window itself.
+/// A sheet, dialog or popover the walk met; `isRoot` when it is the observed window itself. An anonymous sheet is
+/// not an element of the snapshot (arc-cua passes it through), so its id may name no element.
 struct ModalRoot {
     var element: AXElement
     var id: String
+    var role: String
     var bounds: Rect?
     var isRoot: Bool
 }
@@ -59,7 +61,7 @@ final class TreeWalker {
             if depth == 0 || AXNames.clippingRoles.contains(role) { clip = TreeWalker.intersect(area, bounds) }
         }
         if AXNames.isModal(role: role, attributes: attributes) {
-            modalRoots.append(ModalRoot(element: element, id: id, bounds: bounds, isRoot: depth == 0))
+            modalRoots.append(ModalRoot(element: element, id: id, role: role, bounds: bounds, isRoot: depth == 0))
         }
         if AXNames.listRoles.contains(role) { listRoles += 1 }
 

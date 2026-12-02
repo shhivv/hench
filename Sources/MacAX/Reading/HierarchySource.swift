@@ -17,11 +17,18 @@ final class HierarchySource: NodeSource {
     private(set) var hierarchyCalls = 0
     private(set) var hierarchyElements = 0
     private(set) var hierarchyFailures = 0
+    /// Elements the hierarchy listed without attributes, read one by one instead.
+    private(set) var hierarchyGaps = 0
+    private var unreadEntries: Set<AXElement> = []
 
-    init(api: HierarchyAPI, batched: BatchedSource, prefetchRows: Bool) {
+    /// The window's action names from earlier observations, when given.
+    let actionCache: ActionNameCache?
+
+    init(api: HierarchyAPI, batched: BatchedSource, prefetchRows: Bool, actionCache: ActionNameCache? = nil) {
         self.api = api
         self.batched = batched
         self.prefetchRows = prefetchRows
+        self.actionCache = actionCache
     }
 
     var stalled: Bool { batched.stalled }
@@ -49,7 +56,7 @@ final class HierarchySource: NodeSource {
     var cachedCount: Int { cache.count }
 
     func attributes(of element: AXElement) -> [String: CFTypeRef]? {
-        guard var attributes = cache[element] else { return batched.attributes(of: element) }
+        guard var attributes = cached(element) else { return batched.attributes(of: element) }
         if truncated.contains(element), let children = batched.attribute("AXChildren", of: element) {
             attributes["AXChildren"] = children
         }
@@ -57,14 +64,28 @@ final class HierarchySource: NodeSource {
     }
 
     func attribute(_ name: String, of element: AXElement) -> CFTypeRef? {
-        if let attributes = cache[element], AXNames.elementAttributes.contains(name), !(name == "AXChildren" && truncated.contains(element)) {
+        if let attributes = cached(element), AXNames.elementAttributes.contains(name), !(name == "AXChildren" && truncated.contains(element)) {
             return attributes[name]
         }
         return batched.attribute(name, of: element)
     }
 
+    /// The element's entry, when the hierarchy read it. It can list an element with no attributes at all (seen
+    /// on a title-bar group that appeared after launch, which batched reads answer); such an entry is unread.
+    private func cached(_ element: AXElement) -> [String: CFTypeRef]? {
+        guard let attributes = cache[element] else { return nil }
+        guard attributes["AXRole"] != nil else {
+            if unreadEntries.insert(element).inserted { hierarchyGaps += 1 }
+            return nil
+        }
+        return attributes
+    }
+
     func values(_ names: [String], of element: AXElement) -> [String: CFTypeRef]? { batched.values(names, of: element) }
-    func actionNames(of element: AXElement) -> [String] { batched.actionNames(of: element) }
+    func actionNames(of element: AXElement) -> [String] {
+        guard let actionCache else { return batched.actionNames(of: element) }
+        return actionCache.names(of: element) { batched.readActionNames(of: element) }
+    }
     func isSettable(_ attribute: String, of element: AXElement) -> Bool { batched.isSettable(attribute, of: element) }
 
     func willWalk(rows: [AXElement]) {

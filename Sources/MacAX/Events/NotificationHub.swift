@@ -32,6 +32,7 @@ final class NotificationHub: SettleSignal, @unchecked Sendable {
     private let reactionNames: Set<String>
     private var watched: Set<AXElement> = []
     private(set) var available = false
+    private var stopped = false
     private let log = HostLog.logger("ax")
 
     init(pid: pid_t) {
@@ -107,8 +108,13 @@ final class NotificationHub: SettleSignal, @unchecked Sendable {
 
     func nowMs() -> Double { HostClock.nowMs() }
 
-    /// Stop observing and end the thread.
+    /// Stop observing and end the thread; later calls do nothing.
     func stop() {
+        let first = condition.withLock { () -> Bool in
+            defer { stopped = true }
+            return !stopped
+        }
+        guard first else { return }
         thread.performAndWait(timeout: 1) { [self] in
             if let observer { CFRunLoopRemoveSource(thread.loop, AXObserverGetRunLoopSource(observer), .defaultMode) }
             observer = nil
