@@ -111,6 +111,10 @@ def workflows(argv: list[str], host_only: bool) -> None:
             with host_command():
                 super().__init__(agent_mode=agent_mode)
             self.name = "Aero SDK (MCP)" + (", agent mode" if agent_mode else "")
+            # arc-cua judges risky controls only in its task runtime; its driver tools, which this harness calls,
+            # never refuse one. Aero SDK judges every call, so the harness allows the four categories for its own
+            # session (audited) to compare the same driving. The fixture form's "Close" sheet button needs it.
+            self.client.call("session_allow_risks", risks=["delete", "send", "purchase", "close"])
 
     agent_mode = "--agent-mode" in argv
     agents = [HostAgent()] + ([HostAgent(agent_mode=True)] if agent_mode else [])
