@@ -29,6 +29,15 @@ final class DictionaryLookup: Sendable {
             commands.append(command)
         }
 
+        // AppleScript sends get and set to every app whether or not its sdef lists them (Finder's does not),
+        // so an object model always has them.
+        if ordered.contains(where: { $0.classes.contains { $0.name.lowercased() == "application" } }) {
+            for command in DictionaryLookup.implicitCommands where commandsByName[command.name] == nil {
+                commandsByName[command.name] = command
+                commands.append(command)
+            }
+        }
+
         var classes: [Dictionary.ClassDefinition] = []
         var byName: [String: Int] = [:]
         for definition in ordered.flatMap(\.classes) {
@@ -88,6 +97,17 @@ final class DictionaryLookup: Sendable {
         self.recordTypes = Swift.Dictionary(ordered.flatMap(\.recordTypes).map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         self.valueTypes = Swift.Dictionary(ordered.flatMap(\.valueTypes).map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
     }
+
+    static let implicitCommands: [Dictionary.Command] = {
+        typealias D = Dictionary
+        let object = D.Parameter(name: nil, code: .directObject, types: [D.TypeReference("specifier")], description: "the object for the command")
+        return [
+            D.Command(name: "get", code: "coregetd", description: "Get the data for an object.", directParameter: object,
+                      result: D.TypeReferences(types: [D.TypeReference("any")])),
+            D.Command(name: "set", code: "coresetd", description: "Set an object's data.", directParameter: object,
+                      parameters: [D.Parameter(name: "to", code: "data", types: [D.TypeReference("any")], description: "The new value.")]),
+        ]
+    }()
 
     static func merge(_ base: Dictionary.ClassDefinition, _ addition: Dictionary.ClassDefinition) -> Dictionary.ClassDefinition {
         var merged = base
