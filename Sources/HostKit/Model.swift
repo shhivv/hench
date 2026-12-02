@@ -233,6 +233,14 @@ public protocol InputDelivering: Sendable {
     func scroll(_ target: InputTarget, at point: Point, dx: Double, dy: Double) throws -> ChannelUse
     func press(_ target: InputTarget, chord: KeyChord) throws -> ChannelUse
     func type(_ target: InputTarget, text: String) throws -> ChannelUse
+    /// Run `body` while the target window holds its app's key focus, without raising it or activating the app,
+    /// then hand focus back. Menu commands act on the app's key window: a document never made key gets none.
+    func withKeyFocus(_ target: InputTarget, _ body: () throws -> Void) throws
+}
+
+extension InputDelivering {
+    /// Deliverers that cannot lend focus run the body as it is.
+    public func withKeyFocus(_ target: InputTarget, _ body: () throws -> Void) throws { try body() }
 }
 
 public enum HostHash {

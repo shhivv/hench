@@ -146,6 +146,15 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
         }
     }
 
+    /// Lends the window its app's key focus (as for key input; nothing is raised or activated) while `body` runs.
+    public func withKeyFocus(_ target: InputTarget, _ body: () throws -> Void) throws {
+        guard let windowID = target.windowID else { return try body() }
+        try scoped(target.pid) {
+            let poster = try makePoster(options)
+            try lendingFocus(poster, target.pid, windowID, body)
+        }
+    }
+
     // MARK: Posting
 
     /// One input at a time, inside the activation guard's scope.

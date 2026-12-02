@@ -197,13 +197,23 @@ public final class DesktopDriver: @unchecked Sendable {
 
     /// Run a menu command by path. The menu is read when the command runs, so nothing goes stale; it acts on the
     /// app's key window. With `settle`, the fresh snapshot is of the window an observation would read.
-    public func runCommand(pid: Int32, path: [String], settle: Bool, isCancelled: @escaping @Sendable () -> Bool) throws -> Outcome {
+    /// Press a menu command. Commands act on the app's key window, and an app in the background may have none (a
+    /// document opened behind the user's app reads Save as disabled), so with `input` the window (the given one,
+    /// else the app's) holds key focus while the item is pressed, without being raised.
+    public func runCommand(pid: Int32, path: [String], windowID: UInt32? = nil, input: InputDelivering? = nil, settle: Bool,
+                           isCancelled: @escaping @Sendable () -> Bool) throws -> Outcome {
         let started = HostClock.nowMs()
         let app = try app(pid)
-        let window = settle ? try app.resolveWindow() : nil
+        let window = settle || input != nil ? try windowID ?? (try? app.resolveWindow()) : nil
         let before = settle ? app.settleProbe() : nil
         if isCancelled() { throw HostError(.cancelled, "Cancelled; nothing was done") }
-        let channel = try app.runCommand(path: path)
+        var channel: ChannelUse?
+        if let input, let window {
+            try input.withKeyFocus(InputTarget(pid: pid, windowID: window)) { channel = try app.runCommand(path: path) }
+        } else {
+            channel = try app.runCommand(path: path)
+        }
+        guard let channel else { throw HostError(.internalError, "The menu command did not run") }
         return settled(app, pid, window, before: before, actedOn: nil, settle: settle, channel: channel, started: started,
                        isCancelled: isCancelled)
     }

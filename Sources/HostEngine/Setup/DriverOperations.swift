@@ -310,9 +310,10 @@ enum DriverOperations {
 
         registry.register(OperationSpec(
             name: "run_command", title: "Run a menu command",
-            description: "Run a menu command by path, such as 'File > Export > PDF…', with the app in the background. Menus belong to the app: the command acts on the app's key window, which may not be the one observed.",
+            description: "Run a menu command by path, such as 'File > Export > PDF…', with the app in the background. Commands act on the app's key window: the given window (else the app's focused one) holds key focus while the command runs, without being raised.",
             inputSchema: schema([
                 "pid": ["type": "integer"],
+                "window_id": ["type": "integer", "description": "The window the command is for; defaults to the app's focused window."],
                 "path": ["anyOf": [["type": "string"], ["type": "array", "items": ["type": "string"]]]],
                 "settle": settleProperty,
             ], required: ["pid", "path"]),
@@ -323,7 +324,10 @@ enum DriverOperations {
             let path = try MenuPath.parse(pathValue)
             try await authorize(context, "run_command", .act, args, pid: pid, label: path.last)
             let settle = try args.bool("settle")
-            let outcome = try await Blocking.run { try driver.runCommand(pid: pid, path: path, settle: settle, isCancelled: { context.isCancelled }) }
+            let window = try window(args), input = input(context)
+            let outcome = try await Blocking.run {
+                try driver.runCommand(pid: pid, path: path, windowID: window, input: input, settle: settle, isCancelled: { context.isCancelled })
+            }
             var result = result(outcome, driver)
             if case .object(var response) = result.structured {
                 response["parked"] = nil  // arc-cua's run_command does not report parking.
