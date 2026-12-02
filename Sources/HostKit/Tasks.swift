@@ -191,8 +191,10 @@ public struct ElementSelector: Codable, Hashable, Sendable {
         func same(_ a: String, _ b: String) -> Bool { a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
         func has(_ a: String, _ b: String) -> Bool { a.range(of: b, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         let valueText = element.value.map { $0.stringValue ?? $0.jsonString() } ?? ""
-        if let role, !(same(element.role, role) || same(element.role, "AX" + role)) { return false }
-        if let subrole, !(element.subrole.map { same($0, subrole) || same($0, "AX" + subrole) } ?? false) { return false }
+        // Roles match with or without the accessibility prefix on either side: "AXButton" and "Button" are one role.
+        func bare(_ role: String) -> String { role.lowercased().hasPrefix("ax") && role.count > 2 ? String(role.dropFirst(2)) : role }
+        if let role, !same(bare(element.role), bare(role)) { return false }
+        if let subrole, !(element.subrole.map { same(bare($0), bare(subrole)) } ?? false) { return false }
         if let name, !same(element.name, name) { return false }
         if let nameContains, !has(element.name, nameContains) { return false }
         if let value, !same(valueText, value) { return false }

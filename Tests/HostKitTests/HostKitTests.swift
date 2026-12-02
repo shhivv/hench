@@ -129,3 +129,16 @@ final class TaskSpecTests: XCTestCase {
         XCTAssertEqual(decoded, entry)
     }
 }
+
+final class SelectorRoleTests: XCTestCase {
+    func testRolesMatchWithOrWithoutThePrefix() {
+        let plain = Element(id: "e1", role: "Button", name: "OK")
+        let prefixed = Element(id: "e2", role: "AXButton", subrole: "AXCloseButton", name: "OK")
+        for role in ["Button", "AXButton", "button", "axbutton"] {
+            XCTAssertTrue(ElementSelector(role: role).matches(plain), role)
+            XCTAssertTrue(ElementSelector(role: role).matches(prefixed), role)
+        }
+        XCTAssertTrue(ElementSelector(subrole: "CloseButton").matches(prefixed))
+        XCTAssertFalse(ElementSelector(role: "AXCheckBox").matches(plain))
+    }
+}
