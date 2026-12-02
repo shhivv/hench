@@ -39,7 +39,7 @@ let package = Package(
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "HostServer", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/HostServer"),
         .executableTarget(name: "thirdhand-host", dependencies: ["HostServer"], path: "Sources/thirdhand-host"),
-        .executableTarget(name: "ThirdHand", path: "Sources/ThirdHand"),
+        .executableTarget(name: "ThirdHand", dependencies: ["HostServer", "HostEngine", "MCP"], path: "Sources/ThirdHand"),
 
         .testTarget(name: "ThirdHandTests", dependencies: ["ThirdHand"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),

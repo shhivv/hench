@@ -26,12 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Log.info("applicationWillFinishLaunching")
+        // Started by the bridge: no Dock icon and no windows until the user opens the app.
+        if HostLaunch.headless { NSApp.setActivationPolicy(.accessory) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.info("applicationDidFinishLaunching — starting services")
         guard !didStart else { return }
         didStart = true
+        HostRuntime.shared.start()
 
         hotkeyManager = HotkeyManager { [weak self] in
             self?.handleHotkey()
@@ -43,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         chat.onTaskFinished = { [weak self] in self?.showMain() }
         chat.onSetupNeeded = { [weak self] in self?.showSetup() }
         chat.catalog.refresh()
-        showMain()
+        if !HostLaunch.headless { showMain() }
         refreshPermissions()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshPermissions() }
@@ -54,13 +57,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self.apiKey = KeychainHelper.getAPIKey()
             self.keyReady = self.apiKey != nil
             if let tokens = KeychainHelper.getCodexTokens() { self.useCodex(tokens) }
-            if !self.isReady { self.showSetup() }
+            if !self.isReady, !HostLaunch.headless { self.showSetup() }
         }
 
         Log.info("setup done")
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if HostLaunch.headless {
+            HostLaunch.headless = false
+            NSApp.setActivationPolicy(.regular)
+        }
         showMain()
         return true
     }

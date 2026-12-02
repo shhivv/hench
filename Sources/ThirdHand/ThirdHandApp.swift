@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main
+/// Started from main.swift, which first handles the bridge and headless modes.
 struct ThirdHandApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 

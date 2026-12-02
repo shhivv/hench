@@ -43,7 +43,7 @@ rm -rf "$APP/Contents/Resources/arc-cua"
 ditto "$ARC_RUNTIME" "$APP/Contents/Resources/arc-cua"
 rm -f "$APP/Contents/Resources/arc-cua/.complete"
 echo "Signing with the pinned Apple identity…"
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+codesign --force --options runtime --timestamp --entitlements Resources/ThirdHand.entitlements --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
 # Certificate-signed updates must continue to satisfy the installed identity.
