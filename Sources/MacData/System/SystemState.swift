@@ -32,8 +32,8 @@ public struct SystemSnapshot: Codable, Hashable, Sendable {
 /// What the Mac is doing: whether the user is at it, the screen is locked, which displays are up, power, and
 /// Focus. Reads only; nothing here prompts or needs a permission.
 public enum SystemState {
-    /// Seconds since the last keyboard, mouse or trackpad input at the hardware level. Input the host posts to
-    /// one process (MacInput's SkyLight path) does not reset it; input posted at the HID level does.
+    /// Seconds since the last keyboard, mouse or trackpad input, as the HID system state sees it. Whether the
+    /// host's own synthetic input resets it depends on how that input is posted; this has not been measured.
     public static func idleSeconds() -> Double {
         // kCGAnyInputEventType: every kind of input event.
         guard let anyInput = CGEventType(rawValue: ~0) else { return 0 }
