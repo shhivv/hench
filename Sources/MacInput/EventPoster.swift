@@ -10,6 +10,8 @@ struct FocusLoan: Equatable {
     let userWindow: UInt32?
     let targetPSN: PSN
     let targetWindow: UInt32
+    /// False when the user's front process is security UI (the lock screen): it is never sent focus records.
+    var touchesUser = true
 }
 
 /// Where a batch of input events goes. The mechanism is reported in `ChannelUse`.
@@ -44,10 +46,12 @@ final class SkyLightPoster: EventPoster {
         let refused = HostError(.unsupportedAction, "The target window could not take background key focus",
                                 details: ["window_id": .number(Double(window))])
         guard let user = try? SkyLight.frontProcess(), let target = try? SkyLight.process(owning: window, pid: pid) else { throw refused }
-        let previous = user != target ? SkyLight.pid(of: user).flatMap(userKeyWindow) : nil
-        if user != target { try SkyLight.send(SkyLight.focusRecord(window: window, focused: false), to: user) }
+        let userPID = SkyLight.pid(of: user)
+        let touchesUser = user != target && !(userPID.map(ProtectedProcesses.contains) ?? false)
+        let previous = touchesUser ? userPID.flatMap(userKeyWindow) : nil
+        if touchesUser { try SkyLight.send(SkyLight.focusRecord(window: window, focused: false), to: user) }
         guard try SkyLight.send(SkyLight.focusRecord(window: window, focused: true), to: target) else { throw refused }
-        return FocusLoan(userPSN: user, userWindow: previous, targetPSN: target, targetWindow: window)
+        return FocusLoan(userPSN: user, userWindow: previous, targetPSN: target, targetWindow: window, touchesUser: touchesUser)
     }
 
     /// Hands key focus back to the user's window; without this their app stays in front but silently stops
@@ -55,7 +59,7 @@ final class SkyLightPoster: EventPoster {
     func restore(_ loan: FocusLoan?) {
         guard let loan, loan.userPSN != loan.targetPSN else { return }
         _ = try? SkyLight.send(SkyLight.focusRecord(window: loan.targetWindow, focused: false), to: loan.targetPSN)
-        if let window = loan.userWindow {
+        if loan.touchesUser, let window = loan.userWindow {
             _ = try? SkyLight.send(SkyLight.focusRecord(window: window, focused: true), to: loan.userPSN)
         }
     }

@@ -36,10 +36,14 @@ public final class ActivationGuard: @unchecked Sendable {
         public var keyWindow: @Sendable (pid_t) -> UInt32?
         /// Brings the user's app back to the front with that key window; true when it is front again.
         public var restore: @Sendable (pid_t, UInt32?) -> Bool
+        /// Security UI in front (the lock screen) is never treated as the user's app to give the front back to.
+        public var isProtected: @Sendable (pid_t) -> Bool
 
         public init(now: @escaping @Sendable () -> Double, frontPID: @escaping @Sendable () -> pid_t?,
-                    keyWindow: @escaping @Sendable (pid_t) -> UInt32?, restore: @escaping @Sendable (pid_t, UInt32?) -> Bool) {
+                    keyWindow: @escaping @Sendable (pid_t) -> UInt32?, restore: @escaping @Sendable (pid_t, UInt32?) -> Bool,
+                    isProtected: @escaping @Sendable (pid_t) -> Bool = { _ in false }) {
             self.now = now; self.frontPID = frontPID; self.keyWindow = keyWindow; self.restore = restore
+            self.isProtected = isProtected
         }
 
         /// The window server's front process, accessibility's focused window, and FrontApp to restore.
@@ -47,7 +51,8 @@ public final class ActivationGuard: @unchecked Sendable {
             now: { HostClock.nowMs() },
             frontPID: { SkyLight.frontPID() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier },
             keyWindow: { LiveWindowDirectory().userKeyWindow(of: $0) },
-            restore: { FrontApp.bringBack($0, window: $1) }
+            restore: { FrontApp.bringBack($0, window: $1) },
+            isProtected: { ProtectedProcesses.contains($0) }
         )
     }
 
@@ -76,7 +81,7 @@ public final class ActivationGuard: @unchecked Sendable {
 
     /// Before an input to `pid`: remembers the user's front app and key window, when that is another app.
     public func begin(_ pid: pid_t) {
-        let front = environment.frontPID()
+        let front = environment.frontPID().flatMap { environment.isProtected($0) ? nil : $0 }
         let userWindow = front.flatMap { $0 != pid ? environment.keyWindow($0) : nil }
         let now = environment.now()
         lock.withLock {
@@ -84,8 +89,8 @@ public final class ActivationGuard: @unchecked Sendable {
             if let front, front != pid {
                 scope.userPID = front
                 scope.userWindow = userWindow
-            } else if front == pid {
-                // The user is in the target app themselves: there is no other app to keep in front.
+            } else {
+                // The user is in the target app themselves, or the screen is locked: no app to keep in front.
                 scope.userPID = nil
                 scope.userWindow = nil
             }

@@ -156,4 +156,15 @@ final class ActivationGuardTests: XCTestCase {
         usleep(50_000)
         XCTAssertTrue(desktop.restores.isEmpty)
     }
+
+    func testTheLockScreenIsNeverTreatedAsTheUsersApp() {
+        let desktop = FakeDesktop()
+        var environment = desktop.environment
+        environment.isProtected = { $0 == 7 }
+        let guarding = ActivationGuard(environment: environment, watchIntervalMs: nil)
+        guarding.begin(42)
+        desktop.front = 42
+        XCTAssertNil(guarding.end(42))
+        XCTAssertTrue(desktop.restores.isEmpty)
+    }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import HostKit
 import MacSystem
@@ -170,5 +171,14 @@ final class BackgroundInputTests: XCTestCase {
             XCTAssertEqual((error as? HostError)?.code, .privateAPIUnavailable)
         }
         XCTAssertEqual(try BackgroundInput.livePoster(.init(allowPublicPostToPid: true)).mechanism, "cgevent")
+    }
+
+    func testSecurityUIIsNeverATarget() throws {
+        let loginWindow = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first)
+        let target = InputTarget(pid: loginWindow.processIdentifier)
+        XCTAssertThrowsError(try makeInput().type(target, text: "x")) { error in
+            XCTAssertEqual((error as? HostError)?.code, .protectedTarget)
+        }
+        XCTAssertTrue(poster.posts.isEmpty)
     }
 }

@@ -150,7 +150,8 @@ public final class BackgroundInput: InputDelivering, @unchecked Sendable {
 
     /// One input at a time, inside the activation guard's scope.
     func scoped<T>(_ pid: pid_t, _ body: () throws -> T) throws -> T {
-        try InputLock.shared.withLock {
+        try ProtectedProcesses.refuse(pid)
+        return try InputLock.shared.withLock {
             activation.begin(pid)
             defer { activation.end(pid) }
             return try body()
