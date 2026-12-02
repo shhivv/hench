@@ -12,6 +12,9 @@ struct AeroApp: App {
                 Button("Settings…") { appDelegate.showSetup() }
                     .keyboardShortcut(",")
             }
+            CommandGroup(after: .appSettings) {
+                Button("Pair iPhone…") { PairPhoneWindow.shared.show() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Thread") {
                     appDelegate.chat.newThread()

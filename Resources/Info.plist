@@ -20,6 +20,12 @@
     <string>APPL</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Aero listens for your paired iPhone on this network, so you can send it tasks and approve them from your phone.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_aero-link._tcp</string>
+    </array>
     <key>NSAccessibilityUsageDescription</key>
     <string>Aero needs Accessibility access to read and control other applications on your behalf.</string>
     <key>NSAppleEventsUsageDescription</key>

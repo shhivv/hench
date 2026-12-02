@@ -1,0 +1,194 @@
+# Aero Link: the iPhone app and the Mac
+
+Aero Link is how the Aero iPhone app runs tasks on the user's Mac. The user types a request on the phone; the Mac
+plans it with Claude and carries it out through Aero SDK, in the user's own apps and browser, where the user is
+already signed in. The phone shows what is happening (each step, and a live picture of the window being worked
+in), and asks the user to approve anything risky.
+
+```
+iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
+                                        ├─ Link server (this protocol)
+                                        ├─ Planner: the user's own `claude` CLI, headless
+                                        │     └─ MCP ──► Aero SDK (the actions, policy, approvals, ledger)
+                                        └─ Live view: ScreenCaptureKit frames of the target window
+```
+
+This document is the contract between the Mac (`Sources/AeroLink`, `Sources/AeroPlanner`) and the app (`Mobile/`).
+Both sides follow it exactly; a change to it changes both.
+
+## Transport and security
+
+- The Mac listens on TCP port **47800** (the next free port up to 47809 if it is taken) on every interface, and
+  speaks **WebSocket over TLS** (TLS 1.2 minimum, 1.3 preferred) at path `/v1`. Text frames only; each frame is one
+  JSON object.
+- The Mac's TLS identity is a **self-signed ECDSA P-256 certificate**, made once and kept in the login keychain
+  (label `Aero Link`). Its **fingerprint** is the SHA-256 of the certificate's DER, encoded base64url without
+  padding. The phone **pins** it: a connection whose leaf certificate has another fingerprint is dropped before
+  anything is sent. No certificate authority is involved, and no other certificate is accepted.
+- The phone tries the addresses the QR code listed, in order, and remembers the last one that worked. The first is
+  the Mac's Bonjour host name (`name.local`), which follows the Mac when its IP address changes. Away from home it
+  reaches the Mac at any listed address that is reachable, for example a Tailscale address. There is no relay server.
+
+## Pairing
+
+1. On the Mac, Aero shows **Pair iPhone**: a QR code for
+
+   ```
+   aero://pair?v=1&id=<mac id>&n=<mac name>&h=<host>,<host>…&p=<port>&fp=<fingerprint>&c=<pairing code>
+   ```
+
+   Values are percent-encoded. `h` lists every address worth trying, best first: the Bonjour host name
+   (`name.local`), the LAN IPv4 addresses, then any Tailscale (`100.64.0.0/10`) address. The **pairing code** is
+   128 random bits, base64url, valid for **5 minutes** and **one use**. The Mac ID is a UUID made once per Mac.
+2. The phone scans it, connects to the first host that completes TLS with the pinned fingerprint, and sends
+   `pair` (below). The Mac checks the code, makes a **device token** (256 random bits, base64url), stores only its
+   SHA-256, and answers `paired` with the token. The phone keeps the Mac's record and the token in the iOS Keychain
+   (`expo-secure-store`). The connection is now authenticated.
+3. Every later connection starts with `hello`, carrying the device ID and token.
+4. The Mac lists paired devices and can revoke one; revoking closes its connections at once. Pairing and every
+   connection are recorded in the audit log, with the device name as the caller.
+
+Until a connection is authenticated, the Mac accepts only `pair` or `hello`, as the first message, within 10
+seconds; anything else closes it with `unauthorized`. Five failed attempts from one address in a minute block that
+address for a minute.
+
+## Messages
+
+Every message is a JSON object with a `type`. The phone's requests carry an `id` (a string it chooses); the Mac
+answers each with a `result` carrying the same `id`. Messages the Mac sends on its own (`event`, `frame`,
+`status`) carry no `id`. Field names are snake_case. Times are milliseconds since 1970 (`at`, `*_at`).
+
+### Authentication
+
+```jsonc
+// phone → Mac, first message on a new pairing
+{"type": "pair", "id": "1", "code": "<pairing code>", "protocol": 1,
+ "device": {"id": "<uuid made once per install>", "name": "Shiv's iPhone", "model": "iPhone17,1", "os": "iOS 27.2",
+            "app_version": "1.0.0"}}
+// Mac → phone
+{"type": "result", "id": "1", "ok": true,
+ "data": {"device_token": "<token>", "mac": {"id": "<mac id>", "name": "Shiv's MacBook Pro"}, "protocol": 1}}
+
+// phone → Mac, first message on every later connection
+{"type": "hello", "id": "1", "protocol": 1, "device_id": "<uuid>", "token": "<token>", "app_version": "1.0.0"}
+// Mac → phone
+{"type": "result", "id": "1", "ok": true, "data": {"mac": {"id": "…", "name": "…"}, "protocol": 1}}
+```
+
+### Results and errors
+
+```jsonc
+{"type": "result", "id": "7", "ok": true, "data": { … }}
+{"type": "result", "id": "7", "ok": false, "error": {"code": "busy", "message": "Aero is already working on a task"}}
+```
+
+Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, `busy`, `planner_unavailable`
+(the `claude` CLI is missing or signed out), `permission_missing` (the Mac lacks a macOS permission Aero needs),
+`internal`. `message` is a sentence fit to show the user.
+
+### Requests (phone → Mac)
+
+| `type` | Fields | `data` in the result |
+|---|---|---|
+| `status` | | `Status` |
+| `threads.list` | `limit?` (default 50) | `{"threads": [ThreadSummary]}`, newest first |
+| `thread.get` | `thread_id` | `Thread` |
+| `thread.delete` | `thread_id` | `{}` |
+| `task.start` | `text`, `thread_id?` (omit for a new thread) | `{"thread_id", "task_id"}`; `busy` while another task runs |
+| `task.stop` | `task_id` | `{}` |
+| `approval.respond` | `approval_id`, `decision`: `"approve"` or `"deny"` | `{}`; `not_found` when it was already decided or expired |
+| `live.watch` | `task_id?` | `{}`; frames follow (below) |
+| `live.unwatch` | | `{}` |
+| `ping` | | `{"at"}` |
+
+### Pushes (Mac → phone)
+
+```jsonc
+{"type": "event", "thread_id": "…", "event": Event}   // every event of every thread, as it happens
+{"type": "frame", "task_id": "…", "app": "Mail", "window": "New Message", "width": 900, "height": 640,
+ "format": "jpeg", "data": "<base64>", "seq": 12, "at": 1764671234000}
+{"type": "status", "status": Status}                   // whenever a field of Status changes
+```
+
+### Types
+
+```ts
+type Status = {
+  mac: {id: string, name: string},
+  version: string,                       // Aero's version
+  permissions: {accessibility: boolean, screen_recording: boolean, input_monitoring: boolean},
+  planner: {kind: "claude_code", available: boolean, signed_in: boolean, model: string,
+            detail?: string},              // why it is unavailable, in a sentence
+  busy: boolean,
+  running_task?: {task_id: string, thread_id: string},
+}
+
+type ThreadSummary = {id: string, title: string, created_at: number, updated_at: number,
+                      status: "idle" | "running" | "failed", preview: string}
+type Thread = ThreadSummary & {events: Event[]}
+
+// An event with an `id` already seen replaces the earlier one (steps, approvals, tasks and streamed text are
+// sent again as they change). `seq` increases with every send within a thread, updates included.
+type Event = {id: string, seq: number, at: number, task_id?: string} & (
+  | {kind: "user", text: string}
+  | {kind: "assistant", text: string, streaming: boolean}      // the planner's words to the user; text so far
+  | {kind: "step", tool: string, title: string, detail?: string,
+     app?: {name: string, bundle_id?: string, pid?: number}, window_id?: number,
+     status: "running" | "done" | "changed" | "failed", error?: string, elapsed_ms?: number}
+  | {kind: "approval", approval_id: string, title: string, detail?: string,
+     risks: ("send" | "purchase" | "delete" | "close")[], app?: {name: string, bundle_id?: string},
+     status: "pending" | "approved" | "denied" | "expired", expires_at: number,
+     image?: string}                                             // small JPEG of the window, base64
+  | {kind: "task", status: "running" | "done" | "failed" | "stopped", summary?: string, error?: string,
+     started_at: number, ended_at?: number}
+  | {kind: "notice", level: "info" | "warning" | "error", text: string,
+     action?: {kind: "open_settings_on_mac", pane: "accessibility" | "screen_recording" | "automation"}}
+)
+```
+
+Step titles are plain sentences a person reads at a glance: "Opening Mail", "Clicking “Send”", "Typing in
+“Subject”", "Reading Safari's page", "Running File › Save". Reading steps (observe, windows, apps) of the same app
+in a row are folded into one "Looking at Mail" step.
+
+## Live view
+
+After `live.watch`, while a task runs, the Mac sends `frame`s of the window the task last acted on, wherever it is
+(behind other windows, or parked out of sight): JPEG, at most **900 points** on the long side, quality 0.6, at most
+**3 per second**, and only when the picture changed. One frame is sent at once on `live.watch`. When no task runs,
+nothing is sent. Frames need Screen Recording; without it the Mac sends a `notice` instead.
+
+## The planner
+
+The Mac plans with the user's own **Claude Code** (`claude` CLI), signed in by the user through Claude Code's own
+login; Aero never sees or stores Claude credentials. Each task runs it headless:
+
+```
+claude -p --output-format stream-json --verbose --include-partial-messages \
+  --model claude-opus-5-5 --tools "" --strict-mcp-config --mcp-config '<aero server>' \
+  --permission-mode dontAsk --allowedTools <the Aero tools it may use> --disallowedTools <the rest> \
+  --append-system-prompt '<Aero instructions>' (--session-id | --resume) <the thread's Claude session>
+```
+
+with the request on standard input and a private working directory (`~/Library/Application Support/Aero/Planner`).
+Its only tools are Aero SDK's (`mcp__aero__*`, served by `Aero.app/Contents/MacOS/Aero mcp`), so every action passes
+Aero's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
+and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks
+(`session_allow_risks`). Follow-ups in a thread resume the same Claude session. Stopping a task ends its process
+group; Aero's session cleanup then puts back anything parked out of sight. Claude Code's own login (the user's
+Claude subscription) pays for it, or an Anthropic API key the user saved in Aero, passed as `ANTHROPIC_API_KEY`.
+
+## Approvals
+
+An action that would send, purchase, delete or close (judged by what it triggers: the control's label, the menu
+item, the key chord) is not refused in the Aero app: it waits for the user. Aero shows it on the Mac (a panel that
+takes no focus) and on every connected phone (an `approval` event), and the first answer wins. The planner can
+never answer. An approval unanswered after **5 minutes** expires and the action is refused.
+
+On the phone the `approval` event reads as a question about what will happen, not about the mechanism:
+
+| Field | Example |
+|---|---|
+| `title` | "Send in Mail?" ("Buy in Safari?", "Delete in Finder?", "Close in Pages?") |
+| `detail` | "Clicks “Send” in “Re: dinner Friday”" |
+| `risks` | `["send"]` |
+| `image` | the window as it is now, at most 480 points on the long side |

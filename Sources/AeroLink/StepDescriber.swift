@@ -1,0 +1,213 @@
+import Foundation
+import HostKit
+
+/// Turns the planner's Aero tool calls into steps a person reads at a glance ("Clicking “Send”", "Opening Mail"),
+/// and remembers enough of each snapshot (its app, window and element names) to name what an act touches.
+public struct StepDescriber: Sendable {
+    public struct Step: Equatable, Sendable {
+        public var title: String
+        public var detail: String?
+        public var app: LinkApp?
+        public var windowID: UInt32?
+        /// Steps with the same key in a row are shown as one ("Looking at Mail").
+        public var foldKey: String?
+    }
+
+    struct SnapshotInfo: Sendable {
+        var pid: Int32?
+        var windowID: UInt32?
+        var application: String?
+        var labels: [String: String]
+    }
+
+    private var snapshots: [String: SnapshotInfo] = [:]
+    private var snapshotOrder: [String] = []
+    /// App names by pid, learned from results (and looked up for pids never seen).
+    private var appNames: [Int32: String] = [:]
+    private let lookUpApp: @Sendable (Int32) -> (name: String, bundleID: String?)?
+
+    public init(lookUpApp: @escaping @Sendable (Int32) -> (name: String, bundleID: String?)? = { _ in nil }) {
+        self.lookUpApp = lookUpApp
+    }
+
+    /// The tool's own name, without Claude Code's `mcp__aero__` prefix.
+    public static func bareName(_ tool: String) -> String {
+        tool.hasPrefix("mcp__") ? String(tool.split(separator: "_", omittingEmptySubsequences: true).dropFirst(2).joined(separator: "_")) : tool
+    }
+
+    // MARK: Describing calls
+
+    public func describe(tool: String, input: JSONValue) -> Step {
+        let name = Self.bareName(tool)
+        let pid = input["pid"]?.intValue.map(Int32.init)
+        let snapshot = input["snapshot"]?.stringValue.flatMap { snapshots[$0] }
+        let appPID = pid ?? snapshot?.pid
+        let app = appPID.flatMap { self.app(pid: $0, fallback: snapshot?.application) }
+        let window = input["window_id"]?.intValue.map(UInt32.init) ?? snapshot?.windowID
+        let appName = app?.name ?? "the app"
+        func step(_ title: String, _ detail: String? = nil, fold: String? = nil) -> Step {
+            Step(title: title, detail: detail, app: app, windowID: window, foldKey: fold)
+        }
+        let look = appPID.map { "look:\($0)" } ?? "look"
+
+        switch name {
+        case "observe", "commands", "screenshot", "read_text", "settle", "wait":
+            return step("Looking at \(appName)", fold: look)
+        case "windows", "apps", "status", "host_status", "system_state":
+            return step("Checking what's open on the Mac", fold: "check")
+        case "app_profile", "script_commands":
+            return step("Learning how \(input["app"]?.stringValue ?? appName) works", fold: look)
+        case "app_open":
+            let target = input["app"]?.stringValue.map(Self.appDisplayName) ?? appName
+            return step("Opening \(target)")
+        case "app_quit": return step("Quitting \(appName)")
+        case "app_hide": return step("Hiding \(appName)")
+        case "app_unhide": return step("Showing \(appName)")
+        case "open_url", "browser_open_tab":
+            let url = input["url"]?.stringValue ?? ""
+            return step("Opening \(Self.host(of: url) ?? "a page")", Self.trim(url, 80))
+        case "browser_tabs": return step("Checking the browser's tabs", fold: "tabs")
+        case "act": return describeAct(input, step: step)
+        case "run_command":
+            let path: [String] = input["path"]?.arrayValue?.compactMap(\.stringValue)
+                ?? input["path"]?.stringValue.map { $0.components(separatedBy: ">").map { $0.trimmingCharacters(in: .whitespaces) } } ?? []
+            return step("Choosing \(path.joined(separator: " › "))")
+        case "click_at": return step("Clicking in \(appName)")
+        case "type_text":
+            return step("Typing in \(appName)", input["text"]?.stringValue.map { Self.trim($0, 60) })
+        case "press": return step("Pressing \(Self.chord(input["key"]?.stringValue ?? input["chord"]?.stringValue ?? "a key"))")
+        case "scroll_at": return step("Scrolling in \(appName)")
+        case "drag": return step("Dragging in \(appName)")
+        case "release": return step("Finishing up in \(appName)", fold: look)
+        case "file_read", "file_list", "file_stat":
+            return step("Reading \(Self.fileName(input["path"]?.stringValue) ?? "files")", fold: "files")
+        case "file_search":
+            let query = input["name"]?.stringValue ?? input["query"]?.stringValue ?? input["content"]?.stringValue
+            return step(query.map { "Searching files for “\(Self.trim($0, 40))”" } ?? "Searching files", fold: "files")
+        case "file_write": return step("Saving \(Self.fileName(input["path"]?.stringValue) ?? "a file")")
+        case "file_mkdir": return step("Making the folder \(Self.fileName(input["path"]?.stringValue) ?? "")")
+        case "clipboard_read": return step("Reading the clipboard")
+        case "clipboard_write": return step("Copying to the clipboard")
+        case "calendar_events": return step("Checking your calendar", fold: "calendar")
+        case "calendar_create_event":
+            return step("Adding “\(Self.trim(input["title"]?.stringValue ?? "an event", 50))” to your calendar")
+        case "reminders_list": return step("Checking your reminders", fold: "reminders")
+        case "reminders_create": return step("Adding the reminder “\(Self.trim(input["title"]?.stringValue ?? "", 50))”")
+        case "contacts_search":
+            let query = input["name"]?.stringValue ?? input["email"]?.stringValue ?? input["phone"]?.stringValue ?? ""
+            return step("Looking up \(query.isEmpty ? "a contact" : "“\(Self.trim(query, 40))”") in Contacts")
+        case "shortcuts_list": return step("Checking your shortcuts")
+        default:
+            return step(name.replacingOccurrences(of: "_", with: " ").capitalizedFirst)
+        }
+    }
+
+    private func describeAct(_ input: JSONValue, step: (String, String?, String?) -> Step) -> Step {
+        let snapshot = input["snapshot"]?.stringValue.flatMap { snapshots[$0] }
+        let element = input["element"]?.stringValue
+        let label = element.flatMap { snapshot?.labels[$0] }.map { "“\(Self.trim($0, 40))”" }
+        let target = label ?? "an item"
+        let fold = snapshot?.pid.map { "look:\($0)" }
+        switch (input["action"]?.stringValue ?? "").uppercased() {
+        case "CLICK": return step("Clicking \(target)", nil, nil)
+        case "DOUBLE_CLICK": return step("Opening \(target)", nil, nil)
+        case "RIGHT_CLICK": return step("Opening the menu for \(target)", nil, nil)
+        case "TYPE_TEXT", "SET_VALUE":
+            let text = input["value"]?.stringValue.map { Self.trim($0, 60) }
+            return step(label.map { "Typing in \($0)" } ?? "Typing", text, nil)
+        case "PRESS_KEY": return step("Pressing \(Self.chord(input["key"]?.stringValue ?? "a key"))", nil, nil)
+        case "HOTKEY": return step("Pressing \(Self.chord(input["hotkey"]?.stringValue ?? "a shortcut"))", nil, nil)
+        case "SCROLL": return step("Scrolling \(label ?? "the window")", nil, fold)
+        case "FOCUS": return step("Going to \(target)", nil, fold)
+        case "SELECT": return step("Choosing \(target)", nil, nil)
+        case "EXPAND", "COLLAPSE": return step("Opening \(target)", nil, fold)
+        case "DRAG_TO", "DRAG_BY": return step("Dragging \(target)", nil, nil)
+        case let action:
+            return step("\(action.lowercased().replacingOccurrences(of: "_", with: " ").capitalizedFirst) \(target)", nil, nil)
+        }
+    }
+
+    // MARK: Learning from results
+
+    /// Reads what a result says about a window (its snapshot, app, window and element names), for later steps.
+    public mutating func learn(tool: String, input: JSONValue, output: JSONValue?) {
+        guard let output else { return }
+        var results = [output]
+        if let fresh = output["snapshot_result"] ?? output["fresh"] { results.append(fresh) }
+        for result in results {
+            if let pid = result["pid"]?.intValue.map(Int32.init), let name = result["application"]?.stringValue, !name.isEmpty {
+                appNames[pid] = name
+            }
+            guard let id = result["snapshot"]?.stringValue, let elements = result["elements"]?.arrayValue else { continue }
+            var labels: [String: String] = [:]
+            for element in elements {
+                guard let elementID = element["id"]?.stringValue else { continue }
+                let name = element["name"]?.stringValue ?? ""
+                let value = element["value"]?.stringValue ?? ""
+                let label = name.isEmpty ? value : name
+                if !label.isEmpty { labels[elementID] = label }
+            }
+            if snapshots[id] == nil { snapshotOrder.append(id) }
+            snapshots[id] = SnapshotInfo(pid: result["pid"]?.intValue.map(Int32.init), windowID: result["window_id"]?.intValue.map(UInt32.init),
+                                         application: result["application"]?.stringValue, labels: labels)
+            if snapshotOrder.count > 12 { snapshots[snapshotOrder.removeFirst()] = nil }
+        }
+    }
+
+    /// The window a result is about, for the live view.
+    public func window(of input: JSONValue, output: JSONValue?) -> (pid: Int32?, windowID: UInt32?)? {
+        let snapshot = input["snapshot"]?.stringValue.flatMap { snapshots[$0] }
+        let pid = output?["pid"]?.intValue.map(Int32.init) ?? input["pid"]?.intValue.map(Int32.init) ?? snapshot?.pid
+        let window = output?["window_id"]?.intValue.map(UInt32.init) ?? input["window_id"]?.intValue.map(UInt32.init) ?? snapshot?.windowID
+        guard pid != nil || window != nil else { return nil }
+        return (pid, window)
+    }
+
+    func app(pid: Int32, fallback: String? = nil) -> LinkApp? {
+        if let found = lookUpApp(pid) { return LinkApp(name: found.name, bundleID: found.bundleID, pid: pid) }
+        if let name = appNames[pid] ?? fallback { return LinkApp(name: name, pid: pid) }
+        return nil
+    }
+
+    // MARK: Wording
+
+    static func trim(_ text: String, _ limit: Int) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return line.count > limit ? String(line.prefix(limit - 1)) + "…" : line
+    }
+
+    static func host(of url: String) -> String? {
+        guard let host = URL(string: url)?.host, !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    static func fileName(_ path: String?) -> String? {
+        guard let path, !path.isEmpty else { return nil }
+        return (path as NSString).lastPathComponent
+    }
+
+    /// "com.apple.mail" reads as "Mail"; a name stays as it is.
+    static func appDisplayName(_ app: String) -> String {
+        guard app.contains("."), !app.contains(" "), let last = app.split(separator: ".").last else { return app }
+        return String(last).capitalizedFirst
+    }
+
+    /// A key chord as the Mac shows it: "MOD+SHIFT+ENTER" reads "⇧⌘↩".
+    static func chord(_ text: String) -> String {
+        let parts = text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+        guard let key = parts.last else { return text }
+        let order = ["CTRL": "⌃", "ALT": "⌥", "OPTION": "⌥", "SHIFT": "⇧", "MOD": "⌘", "CMD": "⌘", "COMMAND": "⌘"]
+        let modifiers = ["CTRL", "ALT", "OPTION", "SHIFT", "MOD", "CMD", "COMMAND"].filter { parts.dropLast().contains($0) }.compactMap { order[$0] }
+        let keys = ["ENTER": "↩", "RETURN": "↩", "TAB": "⇥", "ESCAPE": "⎋", "ESC": "⎋", "BACKSPACE": "⌫", "DELETE": "⌦", "SPACE": "Space",
+                    "ARROW_UP": "↑", "ARROW_DOWN": "↓", "ARROW_LEFT": "←", "ARROW_RIGHT": "→", "UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→"]
+        let symbol = keys[key] ?? (key.count == 1 ? key : key.capitalizedFirst)
+        return Array(Set(modifiers)).sorted { "⌃⌥⇧⌘".firstIndex(of: Character($0))! < "⌃⌥⇧⌘".firstIndex(of: Character($1))! }.joined() + symbol
+    }
+}
+
+extension String {
+    var capitalizedFirst: String {
+        guard let first else { return self }
+        return first.uppercased() + dropFirst().lowercased()
+    }
+}

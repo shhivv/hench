@@ -1,3 +1,4 @@
+import AeroLink
 import Foundation
 import HostEngine
 import AeroSDK
@@ -17,6 +18,10 @@ final class HostRuntime {
 
     private(set) var server: AeroServer?
     private(set) var host: ActionHost?
+    /// The iPhone app's link to this Mac.
+    private(set) var link: LinkCoordinator?
+    /// Why the link is not running, when it failed to start.
+    private(set) var linkFailure: String?
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -42,10 +47,28 @@ final class HostRuntime {
                 self.failure = "\(error)"
                 Log.info("action host could not listen on \(UnixSocketServer.defaultPath): \(error)")
             }
+            await self.startLink(host)
+        }
+    }
+
+    /// Aero Link: paired iPhones send tasks, which Claude Code plans through this host's own MCP bridge.
+    private func startLink(_ host: ActionHost) async {
+        guard let executable = Bundle.main.executablePath else { return }
+        do {
+            let identity = try LinkIdentity.loadOrCreate()
+            let link = LinkCoordinator(host: host, identity: identity, directory: HostPaths.supportDirectory.appendingPathComponent("Link", isDirectory: true),
+                                       aeroExecutable: executable, version: AeroServer.version)
+            await link.start()
+            self.link = link
+            Log.info("Aero Link listening for iPhones")
+        } catch {
+            linkFailure = "\(error)"
+            Log.info("Aero Link could not start: \(error)")
         }
     }
 
     func stop() async {
+        await link?.stop()
         prompter?.stop()
         await server?.shutdown()
         server = nil

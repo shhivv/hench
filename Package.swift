@@ -17,6 +17,7 @@ import PackageDescription
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
 //   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use
+//   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the Claude Code planner, approvals, live view
 //   Aero          the Aero app: the personal assistant, and the signed process that hosts Aero SDK
 //   aero-sdk      command line: bridge to the running Aero, or serve in-process for development
 let package = Package(
@@ -41,8 +42,9 @@ let package = Package(
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
+        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "HostEngine"], path: "Sources/AeroLink"),
         .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
-        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "HostEngine", "MCP"], path: "Sources/Aero"),
+        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "HostEngine", "MCP"], path: "Sources/Aero"),
 
         .testTarget(name: "AeroTests", dependencies: ["Aero"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
@@ -55,5 +57,6 @@ let package = Package(
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
         .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK", "HostEngine", "HostKit", "MCP"]),
+        .testTarget(name: "AeroLinkTests", dependencies: ["AeroLink", "HostEngine", "HostKit"]),
     ]
 )
