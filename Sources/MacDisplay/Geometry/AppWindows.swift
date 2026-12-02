@@ -43,7 +43,7 @@ public enum AppWindows {
             default: continue
             }
         }
-        guard !unidentified.isEmpty, let known = WindowServer.window(windowID), let bounds = known.bounds else { return nil }
+        guard !unidentified.isEmpty, let known = known(windowID), let bounds = known.bounds else { return nil }
         return unidentified.first { window in
             guard let frame = window.frame, sameFrame(frame, bounds) else { return false }
             let title = window.title ?? ""
@@ -73,6 +73,12 @@ public enum AppWindows {
         })
         guard !attached.isEmpty else { return [] }
         return onScreen(pid: pid).map(\.windowID).filter(attached.contains)
+    }
+
+    /// The window server's record of a window, on screen or not. On macOS 27 `WindowServer.window` (a list
+    /// relative to the id) omits minimized windows and a hidden app's windows; the full list still has them.
+    static func known(_ id: UInt32) -> WindowInfo? {
+        WindowServer.window(id) ?? WindowServer.allWindows().first { $0.windowID == id }
     }
 
     static func sameFrame(_ a: Rect, _ b: Rect) -> Bool {

@@ -56,7 +56,7 @@ final class ShareableContent: @unchecked Sendable {
     }
 
     static func unavailable(_ id: UInt32) -> HostError {
-        guard let info = WindowServer.window(id) else {
+        guard let info = AppWindows.known(id) else {
             return HostError(.windowNotFound, "Window \(id) no longer exists", details: ["window_id": .number(Double(id))])
         }
         if !info.onScreen {

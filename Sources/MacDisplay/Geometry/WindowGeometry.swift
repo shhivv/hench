@@ -96,7 +96,7 @@ public struct WindowGeometry: Sendable {
         }
         let subject = entry(.other, pid, windowID, window, ["change": "closed"], undo: nil, cleanup: false)
         try perform(button, kAXPressAction)
-        let closed = Poll.until(timeout: 1) { WindowServer.window(windowID) == nil || AppWindows.axWindow(pid: pid, windowID: windowID) == nil }
+        let closed = Poll.until(timeout: 1) { AppWindows.known(windowID) == nil || AppWindows.axWindow(pid: pid, windowID: windowID) == nil }
         if closed { return [subject] }
         if window.children.contains(where: { $0.role == "AXSheet" }) {
             throw HostError(.closeBlocked, "Closing window \(windowID) asked a question first (unsaved changes?); it is still open",
