@@ -41,6 +41,12 @@ public struct PolicyEngine: Sendable {
         return riskDecision(request)
     }
 
+    /// The target with its bundle id and name read from its pid, when the pid is running; otherwise as given.
+    public func resolvedTarget(_ target: PolicyTarget) -> PolicyTarget {
+        if case .resolved(let resolved) = resolve(target) { return resolved }
+        return target
+    }
+
     // MARK: Rules
 
     private enum Resolution {
@@ -114,11 +120,18 @@ public struct PolicyEngine: Sendable {
         return nil
     }
 
-    private func riskDecision(_ request: PolicyRequest) -> PolicyDecision {
-        guard request.opClass != .observe && request.opClass != .fileRead else { return .allow }
+    /// Every risk the request carries: from the router, the op's name, the element's label and the chord.
+    /// Reading carries none.
+    public func risks(of request: PolicyRequest) -> Set<RiskCategory> {
+        guard request.opClass != .observe && request.opClass != .fileRead else { return [] }
         var risks = request.risks.union(RiskHints.of(op: request.op))
         if let label = request.elementLabel { risks.formUnion(RiskCategory.of(label: label)) }
         if let chord = request.chord { risks.formUnion(RiskHints.of(chord: chord)) }
+        return risks
+    }
+
+    private func riskDecision(_ request: PolicyRequest) -> PolicyDecision {
+        let risks = self.risks(of: request)
         var needingApproval: [RiskCategory] = []
         // The label is screen content, so reasons name the risk, never the label.
         for risk in risks.sorted(by: { $0.rawValue < $1.rawValue }) {

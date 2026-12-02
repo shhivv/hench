@@ -18,4 +18,8 @@ public extension HostError.Code {
     static let configLocked: Self = "config_locked"
     /// A secret input could not be read (Keychain item missing or locked).
     static let secretUnavailable: Self = "secret_unavailable"
+    /// The task's verification checks did not all pass.
+    static let checkFailed: Self = "check_failed"
+    /// Too many tasks are waiting to run.
+    static let busy: Self = "busy"
 }
