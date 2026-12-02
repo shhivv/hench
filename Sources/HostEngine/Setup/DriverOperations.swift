@@ -94,11 +94,31 @@ enum DriverOperations {
 
     static func authorize(
         _ context: OperationContext, _ op: String, _ opClass: OpClass, _ args: Arguments, pid: Int32?, window: UInt32? = nil,
-        label: String? = nil
+        label: String? = nil, chord: KeyChord? = nil
     ) async throws {
-        let risks = label.map(RiskCategory.of(label:)) ?? []
-        try await context.authorize(PolicyRequest(op: op, opClass: opClass, args: args.values, target: try pid.map { try target($0, window: window) },
-                                                  risks: risks))
+        try await context.authorize(request(op, opClass, args, target: try pid.map { try target($0, window: window) }, label: label, chord: chord))
+    }
+
+    /// What policy judges: the label of the element the action triggers, and the chord it presses (⌘⏎ sends).
+    static func request(_ op: String, _ opClass: OpClass, _ args: Arguments, target: PolicyTarget?, label: String?, chord: KeyChord?) -> PolicyRequest {
+        PolicyRequest(op: op, opClass: opClass, args: args.values, target: target, chord: chord, risks: label.map(RiskCategory.of(label:)) ?? [])
+    }
+
+    /// Roles whose click changes a setting or a value, never commits anything, whatever the label says: ticking
+    /// "Subscribe" or "Send me updates" neither buys nor sends. Any other role, unknown ones too, keeps its label's risk.
+    static let inertRoles: Set<String> = [
+        "checkbox", "radiobutton", "switch", "toggle", "textfield", "textarea", "securetextfield", "searchfield", "combobox",
+        "popupbutton", "slider", "incrementor", "stepper", "tab", "radiogroup", "statictext", "row", "cell", "image", "group",
+        "disclosuretriangle", "scrollarea", "list", "table", "outline", "colorwell", "datefield", "levelindicator",
+    ]
+
+    /// The label whose risk an action carries: the element's, when the action presses it (a click), and the element
+    /// is something a press commits (a button, link or menu item), not a box, field or choice.
+    static func triggeredLabel(_ element: Element?, _ kind: ActionKind) -> String? {
+        guard let element, kind == .click || kind == .doubleClick else { return nil }
+        let role = element.role.lowercased()
+        let bare = role.hasPrefix("ax") ? String(role.dropFirst(2)) : role
+        return inertRoles.contains(bare) ? nil : element.name
     }
 
     static func pid(_ args: Arguments) throws -> Int32 { Int32(try args.int("pid")) }
@@ -274,9 +294,9 @@ enum DriverOperations {
                 throw HostError.invalidArguments("Unknown action \(try args.string("action")); use one of \(actions.joined(separator: ", "))")
             }
             let element = try args.optionalString("element")
-            let label = element.flatMap { id in snapshot.elements.first { $0.id == id }?.name }
-            try await authorize(context, "act", .act, args, pid: snapshot.pid, window: snapshot.windowID, label: label)
+            let label = triggeredLabel(element.flatMap { id in snapshot.elements.first { $0.id == id } }, kind)
             let chord = try (args.optionalString("hotkey") ?? args.optionalString("key")).map { try KeyChord(parsing: $0) }
+            try await authorize(context, "act", .act, args, pid: snapshot.pid, window: snapshot.windowID, label: label, chord: chord)
             let modifiers = try args.optionalString("modifier").map { try KeyModifiers(names: [$0]) } ?? []
             let drag = DesktopDriver.Drag(to: try args.optionalString("to"), dx: try args.optionalDouble("dx"), dy: try args.optionalDouble("dy"))
             let value = args["value"], direction = try args.optionalString("direction"), settle = try args.bool("settle")
@@ -361,12 +381,12 @@ enum DriverOperations {
 
         /// Shared by the raw input tools: authorize, then send through the driver to the right window.
         @Sendable func raw(
-            _ op: String, _ args: Arguments, _ context: OperationContext,
+            _ op: String, _ args: Arguments, _ context: OperationContext, chord: KeyChord? = nil,
             send: @escaping @Sendable (InputDelivering, InputTarget) throws -> ChannelUse
         ) async throws -> OperationResult {
             let pid = try pid(args), window = try window(args)
             let snapshot = try args.optionalString("snapshot").map(driver.snapshots.snapshot)
-            try await authorize(context, op, .rawInput, args, pid: pid, window: window ?? snapshot?.windowID)
+            try await authorize(context, op, .rawInput, args, pid: pid, window: window ?? snapshot?.windowID, chord: chord)
             let settle = try args.bool("settle")
             let input = input(context), ledger = context.ledger
             let outcome = try await Blocking.run {
@@ -445,7 +465,7 @@ enum DriverOperations {
             opClass: .rawInput, group: .driver, destructive: true
         )) { args, context in
             let chord = try KeyChord(parsing: try args.string("keys"))
-            return try await raw("press", args, context) { input, target in try input.press(target, chord: chord) }
+            return try await raw("press", args, context, chord: chord) { input, target in try input.press(target, chord: chord) }
         }
 
         registry.register(OperationSpec(

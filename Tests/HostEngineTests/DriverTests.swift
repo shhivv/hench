@@ -141,6 +141,32 @@ final class DriverTests: XCTestCase {
         }
     }
 
+    // MARK: Risk of an action
+
+    func testOnlyAPressedButtonLinkOrMenuItemCarriesItsLabelsRisk() {
+        let subscribe = Element(id: "e1", role: "CheckBox", name: "Subscribe")
+        let updates = Element(id: "e2", role: "AXCheckBox", name: "Send me product updates")
+        let buy = Element(id: "e3", role: "Button", name: "Buy now")
+        let link = Element(id: "e4", role: "Link", name: "Delete account")
+        let odd = Element(id: "e5", role: "SomethingNew", name: "Send")
+        XCTAssertNil(DriverOperations.triggeredLabel(subscribe, .click))
+        XCTAssertNil(DriverOperations.triggeredLabel(updates, .click))
+        XCTAssertEqual(DriverOperations.triggeredLabel(buy, .click), "Buy now")
+        XCTAssertEqual(DriverOperations.triggeredLabel(link, .doubleClick), "Delete account")
+        XCTAssertEqual(DriverOperations.triggeredLabel(odd, .click), "Send", "unknown roles keep their risk")
+        XCTAssertNil(DriverOperations.triggeredLabel(buy, .setValue), "only a press triggers")
+        XCTAssertNil(DriverOperations.triggeredLabel(nil, .click))
+    }
+
+    func testChordsReachPolicy() {
+        let host = ActionHost(options: .init(supportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                                             loadSettings: false, startKillSwitch: false, persistTasks: false))
+        let send = DriverOperations.request("press", .rawInput, Arguments([:]), target: nil, label: nil, chord: try? KeyChord(parsing: "MOD+ENTER"))
+        XCTAssertEqual(host.policy.risks(of: send), [.send])
+        let buy = DriverOperations.request("act", .act, Arguments([:]), target: nil, label: "Place order", chord: nil)
+        XCTAssertEqual(host.policy.risks(of: buy), [.purchase])
+    }
+
     // MARK: Scripting cleanup and checks
 
     func testTabsCompareWithoutSchemeFragmentOrTrailingSlash() {
