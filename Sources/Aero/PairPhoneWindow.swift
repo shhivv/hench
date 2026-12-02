@@ -1,6 +1,7 @@
 import AeroLink
 import AppKit
 import CoreImage.CIFilterBuiltins
+import ServiceManagement
 import SwiftUI
 
 /// What the Pair iPhone window shows: the pairing code, the phones paired, and whether the planner is ready.
@@ -12,6 +13,8 @@ final class PairPhoneModel: ObservableObject {
     @Published var connected: Set<String> = []
     @Published var planner: LinkPlannerStatus?
     @Published var now = Date()
+    @Published var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @Published var loginItemError: String?
 
     private var timer: Timer?
 
@@ -50,6 +53,17 @@ final class PairPhoneModel: ObservableObject {
         Task { planner = await coordinator.plannerStatus }
     }
 
+    /// Your phone can only reach the Mac while Aero runs, so it should start with the Mac.
+    func setOpensAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginItemError = nil
+        } catch {
+            loginItemError = error.localizedDescription
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
     func remove(_ device: PairedDevice) {
         coordinator?.revoke(deviceID: device.id)
         refresh()
@@ -71,6 +85,14 @@ struct PairPhoneView: View {
             devices
             Divider()
             plannerRow
+            Toggle(isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Open Aero when you log in").font(.callout)
+                    Text(model.loginItemError ?? "Your iPhone can reach this Mac only while Aero is open.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch)
         }
         .padding(24)
         .frame(width: 420)

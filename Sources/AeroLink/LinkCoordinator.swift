@@ -43,6 +43,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         var finalResult: String?
         var finalError: String?
         var toldScreenRecording = false
+        /// Keeps the Mac from idle sleep while the task runs.
+        let activity: NSObjectProtocol
     }
 
     /// `directory` keeps paired phones, threads and the planner's working folder.
@@ -256,8 +258,12 @@ public actor LinkCoordinator: LinkServerDelegate {
         thread.status = "running"
         threads[thread.id] = thread
         let now = LinkClock.nowMs()
+        // The person is away from the Mac: it must not fall asleep halfway through their task.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                             reason: "Running a task sent from Aero on iPhone")
         running = RunningTask(taskID: taskID, threadID: thread.id, process: process, startedAt: now,
-                              describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }))
+                              describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }),
+                              activity: activity)
         emit(.user(text, taskID: taskID), in: thread.id)
         var task = LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.status = "running"
@@ -368,6 +374,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     private func finish(_ taskID: String, exit: Int32) {
         guard let run = running, run.taskID == taskID else { return }
         running = nil
+        ProcessInfo.processInfo.endActivity(run.activity)
         var task = threads[run.threadID]?.event("\(taskID)-task") ?? LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.endedAt = LinkClock.nowMs()
         task.at = task.endedAt ?? task.at
