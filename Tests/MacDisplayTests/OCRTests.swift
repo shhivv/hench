@@ -152,6 +152,18 @@ final class OCRBuilderTests: XCTestCase {
 final class OCRFindTests: XCTestCase {
     let window = Rect(x: 0, y: 0, width: 1000, height: 500)
 
+    func testVisionReadsARenderedLineIntoGlobalPoints() throws {
+        // Real Vision on a rendered image (no app or permission needed), as if it were a 120x24 pt window at 2x.
+        let image = try XCTUnwrap(OCR.sampleLine())
+        let window = Rect(x: -500, y: 300, width: 120, height: 24)
+        let result = try OCR.recognize(image, windowID: 5, windowBounds: window)
+        let match = try XCTUnwrap(OCR.find("third hand", in: result).first, "Read: \(result.elements.map(\.name))")
+        XCTAssertEqual(match.matched, "Third Hand")
+        XCTAssertTrue(window.contains(match.bounds.center))
+        XCTAssertLessThan(match.bounds.width, match.lineBounds.width)
+        XCTAssertEqual(result.elements.first?.source, "ocr")
+    }
+
     func testFindsAWordInsideALineAndPlacesIt() {
         // "Open Recent File" across the whole width of the window, at the top.
         let line = FakeLine(text: "Open Recent File", confidence: 0.8, boundingBox: CGRect(x: 0, y: 0.875, width: 1, height: 0.125))
