@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import HostKit
 
@@ -6,10 +7,26 @@ import HostKit
 /// never runs one sees a stale list, so the host's process keeps a main run loop going.
 public enum RunningApps {
     /// Apps with a user interface (regular and accessory), the front one marked.
+    ///
+    /// NSWorkspace learns that an app quit, or that another became active, a moment after it happens, so an app
+    /// whose process is gone is left out, and when no app reads as active the owner of the front window is marked.
     public static func list(includeAccessory: Bool = false) -> [AppInfo] {
-        NSWorkspace.shared.runningApplications
+        var apps = NSWorkspace.shared.runningApplications
             .filter { includeAccessory ? $0.activationPolicy != .prohibited : $0.activationPolicy == .regular }
             .compactMap(info)
+        if !apps.contains(where: \.frontmost), let front = WindowServer.frontWindow()?.pid,
+           let index = apps.firstIndex(where: { $0.pid == front }) {
+            apps[index].frontmost = true
+        }
+        return apps
+    }
+
+    /// Whether the process exists and has not exited (an exited process waiting to be reaped does not count).
+    public static func isAlive(_ pid: pid_t) -> Bool {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
+        return info.pbi_status != 5  // SZOMB
     }
 
     public static func app(_ pid: pid_t) -> NSRunningApplication? {
@@ -21,7 +38,7 @@ public enum RunningApps {
     }
 
     public static func info(_ app: NSRunningApplication) -> AppInfo? {
-        guard !app.isTerminated else { return nil }
+        guard !app.isTerminated, isAlive(app.processIdentifier) else { return nil }
         let policy: String
         switch app.activationPolicy {
         case .regular: policy = "regular"

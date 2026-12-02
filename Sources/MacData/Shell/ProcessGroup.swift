@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import MacSystem
 
 /// Signals and inspects a process group the host started. The group id is the leader's pid; callers keep the
 /// leader unreaped while they signal, so the id cannot be reused by an unrelated group meanwhile.
@@ -13,12 +14,7 @@ enum ProcessGroup {
     }
 
     /// Whether a process exists and is not a zombie. `proc_pidinfo` fails for zombies, which is what we want.
-    static func isLive(_ pid: pid_t) -> Bool {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
-        return info.pbi_status != 5  // SZOMB
-    }
+    static func isLive(_ pid: pid_t) -> Bool { RunningApps.isAlive(pid) }
 
     static func signal(_ pgid: pid_t, _ signal: Int32) {
         _ = killpg(pgid, signal)
