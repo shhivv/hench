@@ -48,8 +48,9 @@ public struct HostConfig: Equatable, Sendable {
     public var tracesEnabled = false
     /// Send anonymous usage telemetry. Off by default.
     public var telemetryEnabled = false
-    /// Stop running tasks when the user touches the keyboard or mouse.
-    public var killSwitchOnUserInput = true
+    /// Stop running tasks when anyone touches the keyboard or mouse. Off by default: on a person's own Mac the
+    /// host works in the background while they keep working. Turn it on for dedicated, unattended agent Macs.
+    public var killSwitchOnUserInput = false
     /// The global chord that stops every running task.
     public var killSwitchHotkey = KeyChord(key: "PERIOD", modifiers: [.control, .option, .command])
     /// Tasks allowed to run at once; the rest wait in QUEUED.

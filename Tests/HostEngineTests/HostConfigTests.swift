@@ -20,7 +20,7 @@ final class HostConfigTests: XCTestCase {
         XCTAssertEqual(config, HostConfig.defaults)
         XCTAssertFalse(config.tracesEnabled)
         XCTAssertFalse(config.telemetryEnabled)
-        XCTAssertTrue(config.killSwitchOnUserInput)
+        XCTAssertFalse(config.killSwitchOnUserInput)
         XCTAssertTrue(config.rawInputToolsEnabled.allows(.local))
         XCTAssertFalse(config.rawInputToolsEnabled.allows(.remote))
         XCTAssertEqual(config.killSwitchHotkey.description, "CTRL+ALT+MOD+PERIOD")
