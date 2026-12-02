@@ -87,7 +87,7 @@ public final class ActionHost: @unchecked Sendable {
 
     /// A context for a direct tool call (outside a task): the session's ledger, approvals out of band.
     public func context(caller: Caller, session: String, allowedRisks: Set<RiskCategory> = [], cancelled: @escaping @Sendable () -> Bool = { false }) -> OperationContext {
-        OperationContext(caller: caller, ledger: sessions.ledger(for: session), allowedRisks: allowedRisks, policy: policy,
+        OperationContext(caller: caller, scope: "session-\(session)", ledger: sessions.ledger(for: session), allowedRisks: allowedRisks, policy: policy,
                          approvals: approvals, cancelled: cancelled)
     }
 

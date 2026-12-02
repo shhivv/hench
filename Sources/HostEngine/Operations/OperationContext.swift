@@ -6,6 +6,8 @@ import HostKit
 /// as evidence); for a direct tool call it carries the session's ledger and asks for approval out of band.
 public final class OperationContext: @unchecked Sendable {
     public let caller: Caller
+    /// The task id, or "session-<id>" for direct calls: names per-run storage such as file backups.
+    public let scope: String
     public let ledger: LedgerRecorder
     public let task: TaskContext?
     public let allowedRisks: Set<RiskCategory>
@@ -15,17 +17,17 @@ public final class OperationContext: @unchecked Sendable {
     private let cancelled: @Sendable () -> Bool
 
     public init(
-        caller: Caller, ledger: LedgerRecorder, task: TaskContext? = nil, allowedRisks: Set<RiskCategory> = [],
+        caller: Caller, scope: String, ledger: LedgerRecorder, task: TaskContext? = nil, allowedRisks: Set<RiskCategory> = [],
         policy: PolicyEngine, approvals: ApprovalCenter? = nil, approvalTimeout: TimeInterval = 120,
         cancelled: @escaping @Sendable () -> Bool = { false }
     ) {
-        self.caller = caller; self.ledger = ledger; self.task = task; self.allowedRisks = allowedRisks
+        self.caller = caller; self.scope = scope; self.ledger = ledger; self.task = task; self.allowedRisks = allowedRisks
         self.policy = policy; self.approvals = approvals; self.approvalTimeout = approvalTimeout; self.cancelled = cancelled
     }
 
     /// A context for one step of a task.
     public static func forTask(_ task: TaskContext, policy: PolicyEngine) -> OperationContext {
-        OperationContext(caller: task.caller, ledger: task.ledger, task: task, allowedRisks: Set(task.spec.allowedRisks),
+        OperationContext(caller: task.caller, scope: task.taskID, ledger: task.ledger, task: task, allowedRisks: Set(task.spec.allowedRisks),
                          policy: policy, cancelled: { task.cancellation.isCancelled })
     }
 

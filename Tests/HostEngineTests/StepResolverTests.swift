@@ -140,3 +140,17 @@ final class KeychainSecretsLiveTests: XCTestCase {
         }
     }
 }
+
+final class StepExpectationReferenceTests: XCTestCase {
+    func testExpectMayCheckItsOwnStep() {
+        let spec = TaskSpec(goal: "g", steps: [
+            StepSpec(id: "sh", op: "shell_run", expect: [CheckSpec(kind: "equals", args: ["actual": ["$step": "sh", "path": "exit_code"], "expected": 0])]),
+        ])
+        XCTAssertEqual(StepResolver.problems(in: spec), [])
+    }
+
+    func testArgsMayNotUseTheirOwnStep() {
+        let spec = TaskSpec(goal: "g", steps: [StepSpec(id: "a", op: "x", args: ["v": ["$step": "a"]])])
+        XCTAssertEqual(StepResolver.problems(in: spec).count, 1)
+    }
+}

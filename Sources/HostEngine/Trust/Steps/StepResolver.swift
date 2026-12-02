@@ -120,8 +120,9 @@ public struct StepResolver: Sendable {
         }
         for (index, step) in spec.steps.enumerated() {
             walk(.object(step.args), "steps[\(index)]")
-            for check in step.expect { walk(.object(check.args), "steps[\(index)].expect") }
+            // A step's expectations run after it, so they may check its own result.
             if let id = step.id { earlier.insert(id) }
+            for check in step.expect { walk(.object(check.args), "steps[\(index)].expect") }
         }
         for check in spec.verification { walk(.object(check.args), "verification") }
         return problems
