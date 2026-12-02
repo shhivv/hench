@@ -246,3 +246,10 @@ public enum HostHash {
         return String(digest.prefix(length))
     }
 }
+
+/// Marks the host's own synthetic input, so the kill switch can tell it from the user's.
+/// MacInput sets `eventSourceUserData` to `userData` on every event it posts; anything else is the user.
+public enum InputMarker {
+    /// "THND".
+    public static let userData: Int64 = 0x5448_4E44
+}
