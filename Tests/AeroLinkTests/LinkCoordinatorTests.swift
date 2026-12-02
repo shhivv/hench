@@ -178,6 +178,13 @@ final class LinkCoordinatorTests: XCTestCase {
         _ = try await push(where: taskEvent("done"))
     }
 
+    func testAPhoneThatUnpairsIsForgottenOnTheMac() async throws {
+        XCTAssertTrue(link.pairing.isPaired("phone-1"))
+        let answer = try await request(["type": "device.unpair"])
+        XCTAssertEqual(answer["ok"] as? Bool, true, "\(answer)")
+        XCTAssertFalse(link.pairing.isPaired("phone-1"), "the Mac no longer lists it, and its token stops working")
+    }
+
     func testStoppingATaskEndsItAsStopped() async throws {
         FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
         let started = try await request(["type": "task.start", "text": "Take your time"])

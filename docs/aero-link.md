@@ -101,6 +101,7 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `live.watch` | `task_id?` | `{}`; frames follow (below) |
 | `live.unwatch` | | `{}` |
 | `ping` | | `{"at"}` |
+| `device.unpair` | | `{}`; the Mac forgets this iPhone (its token stops working) and closes the connection |
 
 ### Pushes (Mac → phone)
 

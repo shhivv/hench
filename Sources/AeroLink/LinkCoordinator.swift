@@ -184,6 +184,16 @@ public actor LinkCoordinator: LinkServerDelegate {
         case "live.unwatch":
             server.setWatching(connection, false)
             return [:]
+        case "device.unpair":
+            // The phone is forgetting this Mac: forget it here too, so it leaves the Mac's list of paired iPhones and
+            // its token stops working. The connection closes once this answer has had time to reach it.
+            pairing.revoke(device.id)
+            let server = server
+            Task {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                server.disconnect(deviceID: device.id)
+            }
+            return [:]
         default:
             throw LinkError.invalid("Unknown request \(type)")
         }
