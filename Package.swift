@@ -54,6 +54,6 @@ let package = Package(
         .testTarget(name: "MacDataTests", dependencies: ["MacData"]),
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
-        .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK"]),
+        .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK", "HostEngine", "HostKit", "MCP"]),
     ]
 )
