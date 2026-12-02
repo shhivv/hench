@@ -44,7 +44,17 @@ public struct ContactInfo: Codable, Hashable, Sendable {
 
 /// Contacts search. Read-only, and never prompts except in `requestAccess`.
 public final class ContactsStore: @unchecked Sendable {
-    private let store = CNContactStore()
+    // Created on first use: a CNContactStore connects to the address book as soon as it exists, and checking
+    // arguments or authorization should not.
+    private let lock = NSLock()
+    private var created: CNContactStore?
+    private var store: CNContactStore {
+        lock.withLock {
+            let store = created ?? CNContactStore()
+            created = store
+            return store
+        }
+    }
 
     public init() {}
 
