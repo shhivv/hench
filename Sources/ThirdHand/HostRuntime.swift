@@ -22,6 +22,7 @@ final class HostRuntime {
 
     func start() {
         guard server == nil, host == nil else { return }
+        HostSetup.prepareMainThread()
         let host = ActionHost()
         HostSetup.install(on: host)
         self.host = host

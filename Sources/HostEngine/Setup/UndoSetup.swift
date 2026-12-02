@@ -14,6 +14,7 @@ enum UndoSetup {
         registerData(host.undo)
         registerFocus(host.undo)
         registerWindows(host.undo)
+        ScriptingOperations.registerUndo(host.undo)
     }
 
     static func registerData(_ registry: UndoRegistry) {

@@ -270,6 +270,15 @@ public final class DesktopDriver: @unchecked Sendable {
         }
     }
 
+    /// The text Vision reads in the window, with the window parked first when it is off every display.
+    public func readText(pid: Int32, windowID: UInt32?, snapshot: Snapshot?, fast: Bool, ledger: LedgerRecorder?) async throws -> OCRResult {
+        let window = try inputWindow(pid: pid, windowID: windowID, snapshot: snapshot)
+        _ = try onDisplay(try app(pid), pid: pid, window: window, ledger: ledger)
+        var options = OCROptions()
+        if fast { options.level = .fast }
+        return try await OCR.observe(windowID: window, options: options)
+    }
+
     // MARK: Releasing
 
     /// Stop working with an app, or every app, and put back windows parked to work in them. Their snapshots expire.

@@ -330,8 +330,37 @@ enum DriverOperations {
             return OperationResult(["screenshot": summary], images: [png], channel: ChannelUse(.vision, "screencapturekit"))
         }
 
+        registry.register(OperationSpec(
+            name: "read_text", title: "Read a window's text with Vision",
+            description: "The text in the app's window as Vision reads it from pixels, for what observe does not expose (canvases, images, custom-drawn UI). Each line has its text, confidence and bounds in points from the window's top-left corner, the coordinates click_at takes. find keeps lines containing it, whole-line matches first; fast trades accuracy for speed.",
+            inputSchema: schema(["pid": ["type": "integer"], "find": ["type": "string"], "fast": ["type": "boolean"]].merging(rawCommon) { a, _ in a },
+                                required: ["pid"]),
+            opClass: .observe, group: .driver, readOnly: true
+        )) { args, context in
+            let pid = try pid(args)
+            let snapshot = try args.optionalString("snapshot").map(driver.snapshots.snapshot)
+            try await authorize(context, "read_text", .observe, args, pid: pid, window: try window(args) ?? snapshot?.windowID)
+            let read = try await driver.readText(pid: pid, windowID: try window(args), snapshot: snapshot, fast: try args.bool("fast"),
+                                                 ledger: context.ledger)
+            var lines = read.lines
+            if let find = try args.optionalString("find")?.lowercased(), !find.isEmpty {
+                lines = lines.filter { $0.text.lowercased().contains(find) }
+                    .sorted { ($0.text.lowercased() == find ? 1 : 0, $0.confidence) > ($1.text.lowercased() == find ? 1 : 0, $1.confidence) }
+            }
+            let origin = read.windowBounds
+            return OperationResult([
+                "window_id": .number(Double(read.windowID)),
+                "lines": .array(lines.map { line in
+                    ["text": .string(line.text), "confidence": .number((line.confidence * 100).rounded() / 100),
+                     "x": .number(line.bounds.x - origin.x), "y": .number(line.bounds.y - origin.y),
+                     "width": .number(line.bounds.width), "height": .number(line.bounds.height)]
+                }),
+                "elapsed_ms": .number((read.elapsedMs * 10).rounded() / 10),
+            ], channel: ChannelUse(.vision, "vision.ocr"), summary: ["window_id": .number(Double(read.windowID)), "lines": .number(Double(lines.count))])
+        }
+
         /// Shared by the raw input tools: authorize, then send through the driver to the right window.
-        func raw(
+        @Sendable func raw(
             _ op: String, _ args: Arguments, _ context: OperationContext,
             send: @escaping @Sendable (InputDelivering, InputTarget) throws -> ChannelUse
         ) async throws -> OperationResult {
@@ -347,7 +376,7 @@ enum DriverOperations {
             return result(outcome, driver)
         }
 
-        func global(_ target: InputTarget, _ x: Double, _ y: Double) -> Point {
+        @Sendable func global(_ target: InputTarget, _ x: Double, _ y: Double) -> Point {
             Point(x: (target.windowBounds?.x ?? 0) + x, y: (target.windowBounds?.y ?? 0) + y)
         }
 

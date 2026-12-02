@@ -35,6 +35,7 @@ func makeHost() -> ActionHost {
 func runWithMainLoop(_ body: @escaping @Sendable () async -> Int32) -> Never {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
+    MainActor.assumeIsolated { HostSetup.prepareMainThread() }
     Task.detached {
         let status = await body()
         exit(status)
