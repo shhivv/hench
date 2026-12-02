@@ -1,5 +1,6 @@
 // Three of Notes' App Intents actions from Metadata.appintents/extract.actionsdata (macOS 27.2):
-// AddFileAttachmentLinkAction, AddOrRemoveNoteLockLinkAction, ApplyFormattingLinkAction.
+// AddFileAttachmentLinkAction, AddOrRemoveNoteLockLinkAction, ApplyFormattingLinkAction, and the
+// LockOperation enumeration one of them uses.
 
 enum AppIntentsFixtures {
     static let notes = ##"""
@@ -680,6 +681,17 @@ enum AppIntentsFixtures {
   "name": "xcode-tools",
   "version": "27A225b"
  },
+ "enums": [
+  {
+   "identifier": "LockOperation",
+   "cases": [
+    {"identifier": "add", "displayRepresentation": {"title": {"alternatives": [], "key": "Add"}}},
+    {"identifier": "remove", "displayRepresentation": {"title": {"alternatives": [], "key": "Remove"}}},
+    {"identifier": "toggle", "displayRepresentation": {"title": {"alternatives": [], "key": "Toggle"}}}
+   ],
+   "displayTypeName": {"alternatives": [], "key": "Operation"}
+  }
+ ],
  "version": 1
 }
 """##
