@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import HostKit
+import MacSystem
 import MacDisplay
 import MacScripting
 
@@ -12,6 +14,13 @@ public enum HostSetup {
         DataOperations.register(on: host)
         ScriptingOperations.register(on: host)
         UndoSetup.register(on: host)
+        MacChecks.register(on: host)
+        // What cleanup puts back: the app and window the user had in front. The clipboard is not read here (macOS
+        // asks the user before an app reads it); steps that change it save it first and restore it themselves.
+        host.startState = {
+            guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return (nil, nil, nil) }
+            return (front, WindowServer.windows(of: front).first?.windowID, nil)
+        }
     }
 
     /// Startup work for the main thread, before the host serves: scripting additions must first load there, or

@@ -64,10 +64,15 @@ enum UndoSetup {
         }
     }
 
+    /// Focus goes back to the app the user had in front when the task started, unless the user has used the Mac
+    /// since: then what is in front is their own choice, and taking it from them would be worse than leaving it.
     static func registerFocus(_ registry: UndoRegistry) {
-        registry.register(.restoreFocus) { undo, _ in
+        registry.register(.restoreFocus) { undo, entry in
             guard case .restoreFocus(let pid, let window) = undo else { return }
             guard NSRunningApplication(processIdentifier: pid) != nil else { return }  // The user's app has quit since.
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return }
+            let sinceStart = Double(HostClock.epochMs() - entry.atMs) / 1000
+            if SystemState.idleSeconds() < sinceStart { return }
             let restored = await MainActor.run { FrontApp.bringBack(pid, window: window) }
             guard restored else { throw HostError(.commandFailed, "Could not bring pid \(pid) back to the front") }
         }
