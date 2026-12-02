@@ -64,7 +64,7 @@ Settings shows current permission status. If macOS asks you to quit and reopen a
 
 To test a local arc-cua checkout instead of the bundled one, run `defaults write com.aero.app ArcPackage -string 'arc-cua[macos] @ file:///path/to/arc-cua'` (uses uv); `defaults delete com.thirdhand.app ArcPackage` goes back to the bundled runtime.
 
-Diagnostic logs are written to `~/Desktop/aero.log`, and arc-cua's to `~/Library/Logs/Aero arc-cua.log`. They include action status, timing, and bounded API rejection messages. Review logs before sharing: service error messages can contain request details. API keys are redacted from those messages.
+Diagnostic logs are written to `~/Library/Logs/Aero/aero.log`, and arc-cua's to `~/Library/Logs/Aero/arc-cua.log`. They include action status, timing, and bounded API rejection messages. Review logs before sharing: service error messages can contain request details. API keys are redacted from those messages.
 
 In terminals, the planner can write and run shell commands. Aero types each command once and won't enter another until the pending one is submitted. Stay nearby: commands run with your user's permissions.
 

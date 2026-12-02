@@ -1,10 +1,14 @@
 import Foundation
 
 enum Log {
-    /// Test runs log to a temporary file so they don't mix into the app's log.
-    private static let path = NSClassFromString("XCTestCase") == nil
-        ? NSHomeDirectory() + "/Desktop/aero.log"
-        : NSTemporaryDirectory() + "aero-tests.log"
+    /// ~/Library/Logs/Aero, which needs no consent: a file in a protected folder such as Desktop would block launch
+    /// on a privacy prompt. Test runs log to a temporary file so they don't mix into the app's log.
+    static let directory = NSHomeDirectory() + "/Library/Logs/Aero"
+    private static let path: String = {
+        guard NSClassFromString("XCTestCase") == nil else { return NSTemporaryDirectory() + "aero-tests.log" }
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        return directory + "/aero.log"
+    }()
 
     static func info(_ msg: String) {
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(msg)\n"

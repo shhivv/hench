@@ -14,7 +14,7 @@ final class ArcDriver: @unchecked Sendable {
     /// Off with `defaults write com.aero.app ArcSettle -bool NO`: input returns at once and the screen is
     /// watched instead (needed for arc-cua versions before settling).
     static var settles: Bool { UserDefaults.standard.object(forKey: "ArcSettle") as? Bool ?? true }
-    static let logPath = NSHomeDirectory() + "/Library/Logs/Aero arc-cua.log"
+    static let logPath = Log.directory + "/arc-cua.log"
 
     static let shared = ArcDriver()
 
@@ -121,6 +121,7 @@ final class ArcDriver: @unchecked Sendable {
         let input = Pipe(), output = Pipe()
         process.standardInput = input
         process.standardOutput = output
+        try? FileManager.default.createDirectory(atPath: Log.directory, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: Self.logPath, contents: nil)
         process.standardError = FileHandle(forWritingAtPath: Self.logPath) ?? FileHandle.nullDevice
         process.terminationHandler = { [weak self] process in

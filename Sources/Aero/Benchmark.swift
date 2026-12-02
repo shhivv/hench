@@ -18,7 +18,7 @@ final class Benchmark {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Aero/benchmark.json")
     }
-    static let resultsURL = URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/aero-bench.jsonl")
+    static let resultsURL = URL(fileURLWithPath: Log.directory + "/bench.jsonl")
 
     static let sample = Spec(tasks: [
         .init(app: "Spotify", prompt: "search for Daft Punk"),
