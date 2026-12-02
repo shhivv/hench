@@ -30,7 +30,7 @@ accessibility action), it takes a `HostKit` protocol (`InputDelivering`, `Ledger
 
 The host always runs inside the signed app, where macOS has granted Accessibility, Screen Recording and the rest
 to Third Hand. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
-standard input and output and the app's socket (`~/Library/Application Support/Third Hand/host.sock`), and
+standard input and output and the app's socket (`~/Library/Application Support/Third Hand/Host/mcp.sock`, mode 0600), and
 starts the app with `--host` (no windows, no Dock icon) when it is not running. The socket accepts only processes
 of the same user signed by the app's own team.
 
