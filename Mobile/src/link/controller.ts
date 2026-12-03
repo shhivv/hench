@@ -5,6 +5,7 @@ import { refreshAccess } from '@/device/access';
 import { answerAction } from '@/device/actions';
 import { startCloudActions } from '@/device/cloudActions';
 import { applyEvent, mergeSnapshot, sortThreads, summarize } from '@/state/events';
+import type { SignInValues } from '@/state/signIn';
 import { initialData, macNow, useLink, type OutboxMessage } from '@/state/store';
 import { applyToTasks, sortTasks } from '@/state/tasks';
 
@@ -308,6 +309,18 @@ class LinkController {
       }
       throw error;
     }
+  }
+
+  /**
+   * Sends what they entered to sign in, for the card's `attempt`, straight to the Mac: nothing here keeps it. Rejects
+   * with a `LinkError`; `not_found` when the sign-in is over or this attempt was already sent.
+   */
+  signIn(signInId: string, attempt: number, values: SignInValues) {
+    return this.request('sign_in.respond', { sign_in_id: signInId, attempt, ...values });
+  }
+
+  cancelSignIn(signInId: string) {
+    return this.request('sign_in.cancel', { sign_in_id: signInId });
   }
 
   /** Stops asking about an approval on this phone (it expired here). */

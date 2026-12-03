@@ -1,4 +1,4 @@
-import type { Event, StepEvent, TaskEvent } from '@/link/protocol';
+import type { Event, SignInEvent, StepEvent, TaskEvent } from '@/link/protocol';
 
 import {
   foldThread,
@@ -589,5 +589,66 @@ describe('helpers', () => {
   it('keeps a work item’s type for callers', () => {
     const work = find(foldThread([step('s', 'T', 'done')]), 'work') as WorkItem;
     expect(work.type).toBe('work');
+  });
+});
+
+describe('signing in', () => {
+  const signIn = (status: SignInEvent['status'], extra: Partial<SignInEvent> = {}): SignInEvent => ({
+    id: 'T1-signin-1',
+    seq: next(),
+    at: T0 + seq,
+    task_id: 'T1',
+    kind: 'sign_in',
+    sign_in_id: '1',
+    site: 'github.com',
+    title: 'Sign in to github.com',
+    detail: 'To check your notifications',
+    fields: ['username', 'password'],
+    attempt: 1,
+    status,
+    expires_at: T0 + 300_000,
+    ...extra,
+  });
+  const asking = (): StepEvent => ({
+    ...step('ask', 'T1', 'running'),
+    tool: 'request_sign_in',
+    title: 'Waiting for you to sign in',
+  });
+
+  it('asks with a card where Aero asked, not as a step, and shows no typing dots while it waits', () => {
+    const items = foldThread([
+      user('u1', 'Check my GitHub notifications', { task_id: 'T1' }),
+      task('T1', 'running'),
+      asking(),
+      signIn('pending'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'sign_in']);
+    expect(find(items, 'sign_in').event.site).toBe('github.com');
+  });
+
+  it('types again once they signed in, with the card where it asked', () => {
+    const items = foldThread([
+      user('u1', 'Check my GitHub notifications', { task_id: 'T1' }),
+      task('T1', 'running'),
+      said('a1', 'T1', 'Opening GitHub.'),
+      asking(),
+      signIn('signed_in'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'sign_in', 'typing']);
+  });
+
+  it('counts as Aero’s reply, so the message above shows no receipt', () => {
+    const items = foldThread([user('u1', 'Check GitHub', { task_id: 'T1' }), task('T1', 'running'), signIn('pending')]);
+    expect(find(items, 'mine').receipt).toBeUndefined();
+  });
+
+  it('shows a new card for the code the site asks for next', () => {
+    const items = foldThread([
+      user('u1', 'Check GitHub', { task_id: 'T1' }),
+      task('T1', 'running'),
+      signIn('sent'),
+      signIn('pending', { id: 'T1-signin-2', sign_in_id: '2', fields: ['code'], title: 'Enter the code for github.com' }),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'sign_in', 'sign_in']);
   });
 });

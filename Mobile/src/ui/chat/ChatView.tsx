@@ -44,6 +44,7 @@ import {
 } from './Bubbles';
 import { Appear, arrive, NO_ARRIVALS, rowKey, type Arrivals } from './Appear';
 import { MessageMenu, type MenuAction, type MenuTarget } from './MessageMenu';
+import { SignInCard } from './SignInCard';
 import { WorkBubble } from './WorkBubble';
 
 type Row = ChatItem | { type: 'greeting'; key: string; text: string; position: GroupPosition };
@@ -420,6 +421,13 @@ export function ChatView({
             <Appear enter={enter} kind="lift" style={styles.block}>
               <ApprovalLine event={item.event} />
             </Appear>
+          );
+        case 'sign_in':
+          // How it comes in is left to the chat's motion.
+          return (
+            <View style={styles.block}>
+              <SignInCard event={item.event} />
+            </View>
           );
         case 'time':
           return (

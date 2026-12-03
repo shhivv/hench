@@ -1,12 +1,14 @@
 import {
   isQuietStep,
   isWebStep,
+  SIGN_IN_TOOL,
   type ApprovalEvent,
   type AssistantEvent,
   type BranchEvent,
   type Event,
   type MemoryEvent,
   type NoticeEvent,
+  type SignInEvent,
   type StepEvent,
   type TaskEvent,
   type TaskStatus,
@@ -131,6 +133,8 @@ export type ChatItem =
   | { type: 'branch'; key: string; event: BranchEvent }
   | { type: 'notice'; key: string; event: NoticeEvent }
   | { type: 'approval'; key: string; event: ApprovalEvent }
+  /** Aero asks them to sign in to a site: a card in the conversation, where it asked. */
+  | { type: 'sign_in'; key: string; event: SignInEvent }
   | { type: 'time'; key: string; at: number };
 
 /** A gap this long between two messages shows the time between them, as Messages does. */
@@ -146,6 +150,8 @@ type TaskInfo = {
   hasWords: boolean;
   streaming: boolean;
   memories: MemoryEvent[];
+  /** A sign-in waits for them (or is being entered): Aero isn't typing. */
+  asking: boolean;
   /** Index in `items` just after this task's last words or work (or where its task event appeared). */
   endIndex?: number;
   /** What Aero said after its latest step, while the task runs: shown on the work, not as a message. */
@@ -160,7 +166,7 @@ function workSpans(ordered: readonly Event[]): Map<string, { first: number; last
   const spans = new Map<string, { first: number; last: number; running: boolean }>();
   ordered.forEach((event, index) => {
     if (!event.task_id) return;
-    if ((event.kind === 'step' && !isQuietStep(event)) || event.kind === 'approval') {
+    if ((event.kind === 'step' && !isQuietStep(event) && !isSignInStep(event)) || event.kind === 'approval') {
       const span = spans.get(event.task_id);
       if (span) span.last = index;
       else spans.set(event.task_id, { first: index, last: index, running: false });
@@ -195,7 +201,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
   const info = (taskId: string) => {
     let entry = tasks.get(taskId);
     if (!entry) {
-      entry = { onMac: false, hasWords: false, streaming: false, memories: [] };
+      entry = { onMac: false, hasWords: false, streaming: false, memories: [], asking: false };
       tasks.set(taskId, entry);
     }
     return entry;
@@ -237,7 +243,8 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
           if (event.kind === 'approval') items.push({ type: 'approval', key: event.id, event });
           break;
         }
-        if (event.kind === 'step' && isQuietStep(event)) break;
+        // Asking them to sign in shows as its card, not as a step.
+        if (event.kind === 'step' && (isQuietStep(event) || isSignInStep(event))) break;
         const task = info(event.task_id);
         if (!task.work) {
           task.work = emptyWork(event.task_id, event.at);
@@ -255,6 +262,14 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
         break;
       case 'notice':
         items.push({ type: 'notice', key: event.id, event });
+        break;
+      case 'sign_in':
+        items.push({ type: 'sign_in', key: event.id, event });
+        if (event.task_id) {
+          const task = info(event.task_id);
+          task.asking = event.status === 'pending' || event.status === 'signing_in';
+          task.endIndex = items.length;
+        }
         break;
       case 'task': {
         const taskId = event.task_id ?? event.id;
@@ -292,7 +307,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
       inserts.push({ index: end, order: 1, item: { type: 'ended', key: `ended:${taskId}`, task: task.task } });
     }
     const remembering = task.memories.some((memory) => memory.status === 'running');
-    if (state === 'running' && !task.onMac && !task.streaming && !searching && !remembering) {
+    if (state === 'running' && !task.onMac && !task.streaming && !searching && !remembering && !task.asking) {
       typing = {
         type: 'typing',
         key: 'typing',
@@ -328,7 +343,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
 }
 
 /** What counts as Aero answering, once it shows: anything from its side but the typing dots. */
-const REPLIES = new Set<ChatItem['type']>(['aero', 'work', 'web', 'memory', 'ended', 'notice', 'approval']);
+const REPLIES = new Set<ChatItem['type']>(['aero', 'work', 'web', 'memory', 'ended', 'notice', 'approval', 'sign_in']);
 
 /**
  * Marks your newest message "Delivered" (the Mac has it) or "Read" (Aero has started on it: its task began, or Aero is
@@ -389,6 +404,10 @@ export function inTurn(events: readonly Event[]): { ordered: Event[]; waiting: U
     if (!moved.has(event.id)) ordered.push(event);
   });
   return { ordered, waiting };
+}
+
+function isSignInStep(step: Pick<StepEvent, 'tool'>): boolean {
+  return step.tool === SIGN_IN_TOOL;
 }
 
 function webItem(work: WorkItem, task?: TaskEvent): WebItem {
@@ -480,6 +499,7 @@ function itemTime(item: ChatItem): number | undefined {
     case 'branch':
     case 'notice':
     case 'approval':
+    case 'sign_in':
       return item.event.at;
     case 'work':
       return item.startedAt ?? item.at;
