@@ -335,6 +335,16 @@ describe('memory and the web', () => {
     ]);
   });
 
+  it('shows no work for a reminder being set, only what Aero says about it', () => {
+    const items = foldThread([
+      user('u1', 'Remind me Friday at 9 to call Sam', { task_id: 'T1' }),
+      task('T1', 'done', { ended_at: T0 + 2000 }),
+      { ...step('f1', 'T1', 'done', 'Aero', 'Reminder set for Friday 9:00'), tool: 'follow_up' },
+      said('a1', 'T1', 'Will do, Friday at 9.'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero']);
+  });
+
   it('shows the dots again after a search finishes, until Aero answers', () => {
     const items = foldThread([
       user('u1', 'Weather in SF?', { task_id: 'T1' }),

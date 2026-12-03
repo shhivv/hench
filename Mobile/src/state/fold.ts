@@ -1,4 +1,5 @@
 import {
+  isQuietStep,
   isWebStep,
   type ApprovalEvent,
   type AssistantEvent,
@@ -159,7 +160,7 @@ function workSpans(ordered: readonly Event[]): Map<string, { first: number; last
   const spans = new Map<string, { first: number; last: number; running: boolean }>();
   ordered.forEach((event, index) => {
     if (!event.task_id) return;
-    if (event.kind === 'step' || event.kind === 'approval') {
+    if ((event.kind === 'step' && !isQuietStep(event)) || event.kind === 'approval') {
       const span = spans.get(event.task_id);
       if (span) span.last = index;
       else spans.set(event.task_id, { first: index, last: index, running: false });
@@ -236,6 +237,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
           if (event.kind === 'approval') items.push({ type: 'approval', key: event.id, event });
           break;
         }
+        if (event.kind === 'step' && isQuietStep(event)) break;
         const task = info(event.task_id);
         if (!task.work) {
           task.work = emptyWork(event.task_id, event.at);

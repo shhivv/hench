@@ -90,6 +90,13 @@ export type StepEvent = EventBase & {
 /** Steps that search or read the web: shown, but not work on the Mac. */
 export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
 
+/** Tools whose steps the chat doesn't show: setting a reminder is said in Aero's reply, not shown as work. */
+export const QUIET_TOOLS: readonly string[] = ['follow_up'];
+
+export function isQuietStep(step: Pick<StepEvent, 'tool'>): boolean {
+  return QUIET_TOOLS.includes(step.tool);
+}
+
 export function isWebStep(step: Pick<StepEvent, 'tool'>): boolean {
   return WEB_TOOLS.includes(step.tool);
 }
