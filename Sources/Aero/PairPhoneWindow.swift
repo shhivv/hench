@@ -85,6 +85,7 @@ struct PairPhoneView: View {
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             code
+                .animation(Motion.fade, value: model.link)
             Divider()
             devices
             Divider()
@@ -110,6 +111,8 @@ struct PairPhoneView: View {
                 Image(nsImage: image)
                     .interpolation(.none).resizable().frame(width: 220, height: 220)
                     .padding(12).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .id(link)
+                    .transition(.opacity)
                 HStack(spacing: 10) {
                     Text(expiry).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                     Button("New Code") { model.newCode() }.controlSize(.small)
@@ -160,9 +163,12 @@ struct PairPhoneView: View {
                     }
                     Button("Remove") { model.remove(device) }.controlSize(.small)
                 }
+                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(Motion.fade, value: model.devices.map(\.id))
+        .animation(Motion.fade, value: model.connected)
     }
 
     private func status(of device: PairedDevice) -> String {

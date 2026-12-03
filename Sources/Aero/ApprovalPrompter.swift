@@ -100,6 +100,8 @@ final class ApprovalPrompter {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        // Fades in when it asks and out when it's answered, as a utility panel does.
+        panel.animationBehavior = .utilityWindow
 
         let summary = NSTextField(wrappingLabelWithString: request.summary)
         summary.font = .systemFont(ofSize: 13, weight: .semibold)
