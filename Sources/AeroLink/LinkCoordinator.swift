@@ -121,7 +121,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             URLQueryItem(name: "p", value: "\(port)"),
             URLQueryItem(name: "fp", value: server.identity.fingerprint),
             URLQueryItem(name: "c", value: code),
-        ]
+        ] + server.relayPairingItems
         guard let url = components.url?.absoluteString else { return nil }
         return (url, expires)
     }

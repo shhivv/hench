@@ -51,7 +51,7 @@ export class Connection {
   private listeners: ConnectionListeners | null = null;
 
   constructor(
-    private readonly socket: PinnedSocket,
+    private readonly socket: Pick<PinnedSocket, 'send' | 'close'>,
     readonly host: string,
   ) {}
 

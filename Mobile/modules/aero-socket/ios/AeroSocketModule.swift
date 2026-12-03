@@ -3,11 +3,13 @@ import ExpoModulesCore
 import Foundation
 import Security
 
-/// A WebSocket over TLS that trusts exactly one certificate: the one whose SHA-256 (of its DER, base64url without
-/// padding) equals the fingerprint it was given. No certificate authority is consulted; any other certificate, and any
-/// other kind of authentication challenge, is refused before anything is sent.
+/// Connections to the Mac, two kinds with the same events:
+/// - `connect`: a WebSocket over TLS that trusts exactly one certificate: the one whose SHA-256 (of its DER, base64url
+///   without padding) equals the fingerprint it was given. No certificate authority is consulted; any other
+///   certificate, and any other kind of authentication challenge, is refused before anything is sent.
+/// - `connectRelay`: through the relay, end-to-end encrypted to the Mac's pinned key (RelayChannel.swift).
 public class AeroSocketModule: Module {
-  private var sockets: [String: PinnedSocket] = [:]
+  private var sockets: [String: AeroSocketChannel] = [:]
   private let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
@@ -19,16 +21,58 @@ public class AeroSocketModule: Module {
       guard let target = URL(string: url), target.scheme == "wss" else {
         throw InvalidSocketURLException(url)
       }
+      weak var made: PinnedSocket?
       let socket = PinnedSocket(
         id: id,
         url: target,
         fingerprint: fingerprint,
         emit: { [weak self] name, body in self?.sendEvent(name, body) },
-        finished: { [weak self] id in self?.forget(id) }
+        finished: { [weak self] id in if let made { self?.forget(id, made) } }
       )
+      made = socket
       let previous = self.store(socket, for: id)
       previous?.close(code: .goingAway, emitClose: false)
       socket.start()
+    }
+
+    /// Opens a connection through the relay at `url` (its base, wss://) to the Mac `macId`, whose X25519 public key is
+    /// `macKey` (base64url). Authorized with `credential` (from the Mac's pair or hello result) or, to pair,
+    /// `pairingCode` (from the QR code).
+    Function("connectRelay") {
+      (id: String, url: String, macId: String, macKey: String, credential: String?, pairingCode: String?) throws in
+      guard let relay = URL(string: url), relay.scheme == "wss" || relay.scheme == "ws" else {
+        throw InvalidSocketURLException(url)
+      }
+      guard let key = RelayE2E.base64urlDecode(macKey), key.count == 32 else {
+        throw InvalidRelayKeyException(macKey)
+      }
+      let authorization: RelayChannel.Authorization
+      if let credential, !credential.isEmpty {
+        authorization = .credential(credential)
+      } else if let pairingCode, !pairingCode.isEmpty {
+        authorization = .pairingCode(pairingCode)
+      } else {
+        throw InvalidRelayKeyException("no credential")
+      }
+      weak var made: RelayChannel?
+      let events = RelayChannel.Events(
+        open: { [weak self] in self?.sendEvent("onOpen", ["id": id]) },
+        message: { [weak self] text in self?.sendEvent("onMessage", ["id": id, "text": text]) },
+        error: { [weak self] kind, message, status in
+          var body: [String: Any] = ["id": id, "kind": kind, "message": message]
+          if let status { body["status"] = status }
+          self?.sendEvent("onError", body)
+        },
+        close: { [weak self] code, reason, byClient in
+          self?.sendEvent("onClose", ["id": id, "code": code, "reason": reason, "byClient": byClient])
+          if let made { self?.forget(id, made) }
+        }
+      )
+      let channel = try RelayChannel(relay: relay, macID: macId, macKey: key, authorization: authorization, events: events)
+      made = channel
+      let previous = self.store(channel, for: id)
+      previous?.close(code: .goingAway, emitClose: false)
+      channel.start()
     }
 
     Function("send") { (id: String, text: String) throws in
@@ -51,7 +95,7 @@ public class AeroSocketModule: Module {
     }
   }
 
-  private func store(_ socket: PinnedSocket, for id: String) -> PinnedSocket? {
+  private func store(_ socket: AeroSocketChannel, for id: String) -> AeroSocketChannel? {
     lock.lock()
     defer { lock.unlock() }
     let previous = sockets[id]
@@ -59,17 +103,31 @@ public class AeroSocketModule: Module {
     return previous
   }
 
-  private func socket(_ id: String) -> PinnedSocket? {
+  private func socket(_ id: String) -> AeroSocketChannel? {
     lock.lock()
     defer { lock.unlock() }
     return sockets[id]
   }
 
-  private func forget(_ id: String) {
+  /// Forgets `socket`, unless another connection has taken its id since.
+  private func forget(_ id: String, _ socket: AeroSocketChannel) {
     lock.lock()
-    sockets.removeValue(forKey: id)
+    if sockets[id] === socket { sockets.removeValue(forKey: id) }
     lock.unlock()
   }
+}
+
+/// What the module asks of a connection, of either kind.
+protocol AeroSocketChannel: AnyObject {
+  func send(_ text: String)
+  func close(code: URLSessionWebSocketTask.CloseCode, emitClose: Bool)
+}
+
+extension PinnedSocket: AeroSocketChannel {}
+extension RelayChannel: AeroSocketChannel {}
+
+final class InvalidRelayKeyException: GenericException<String> {
+  override var reason: String { "Not a Mac key (32 bytes, base64url): \(param)" }
 }
 
 final class InvalidSocketURLException: GenericException<String> {

@@ -1,6 +1,6 @@
 import { DEFAULT_PORT, LINK_PATH, PROTOCOL_VERSION } from './protocol';
 
-/** What the Mac's QR code offers: `aero://pair?v=1&id=…&n=…&h=…&p=…&fp=…&c=…`. */
+/** What the Mac's QR code offers: `aero://pair?v=1&id=…&n=…&h=…&p=…&fp=…&c=…[&k=…&r=…]`. */
 export type PairingOffer = {
   version: number;
   macId: string;
@@ -10,6 +10,10 @@ export type PairingOffer = {
   port: number;
   fingerprint: string;
   code: string;
+  /** `k`: the Mac's X25519 public key, base64url (32 bytes), pinned for the end-to-end encryption through the relay. */
+  macKey?: string;
+  /** `r`: the relay's base URL (`wss://…`), for reaching the Mac away from its network. Present only with `macKey`. */
+  relay?: string;
 };
 
 export type PairingParseResult =
@@ -64,10 +68,33 @@ export function parsePairingLink(text: string): PairingParseResult {
   if (fingerprint.length !== FINGERPRINT_LENGTH || !BASE64URL.test(fingerprint)) return invalid();
   if (!code || !BASE64URL.test(code)) return invalid();
 
+  // The relay is optional: a Mac without one leaves `k` and `r` out, and a malformed pair is ignored (the local network
+  // still works), never half-used.
+  const macKey = params.get('k') ?? '';
+  const relay = (params.get('r') ?? '').trim();
+  const relayOffered = macKey.length === KEY_LENGTH && BASE64URL.test(macKey) && isRelayURL(relay);
+
   return {
     ok: true,
-    offer: { version, macId, macName: macName || 'your Mac', hosts: unique(hosts), port, fingerprint, code },
+    offer: {
+      version,
+      macId,
+      macName: macName || 'your Mac',
+      hosts: unique(hosts),
+      port,
+      fingerprint,
+      code,
+      ...(relayOffered ? { macKey, relay } : {}),
+    },
   };
+}
+
+/** An X25519 public key is 32 bytes: 43 base64url characters without padding. */
+const KEY_LENGTH = 43;
+
+/** wss://host[:port][/path]; ws:// too, for a relay running on a developer's machine. */
+function isRelayURL(text: string): boolean {
+  return /^wss?:\/\/[A-Za-z0-9.\-:[\]_]+(\/[A-Za-z0-9._~\-/]*)?$/.test(text);
 }
 
 /** The WebSocket URL for one host of a pairing. IPv6 literals are bracketed. */
