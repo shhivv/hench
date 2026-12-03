@@ -58,5 +58,8 @@ if launchArguments.first == "claude-key" {
     exit(0)
 }
 
+// "Erase everything" (Settings) erased Aero's copy in iCloud and left the rest to the app's next launch, before
+// anything opens a file. Only the app does it: the bridge and claude-key never touch Aero's data.
+if HostRuntime.finishErase() { Log.info("Erased everything") }
 HostLaunch.headless = launchArguments.contains("--host")
 AeroApp.main()

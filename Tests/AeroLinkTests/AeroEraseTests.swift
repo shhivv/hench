@@ -55,6 +55,29 @@ final class AeroEraseTests: XCTestCase {
                                             kCFPreferencesCurrentUser, kCFPreferencesAnyHost))
     }
 
+    func testARequestedEraseHappensOnceAtTheNextLaunch() throws {
+        let fm = FileManager.default
+        let support = root.appendingPathComponent("Application Support/Aero", isDirectory: true)
+        let home = root.appendingPathComponent("Aero", isDirectory: true)
+        try fm.createDirectory(at: support.appendingPathComponent("Link"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: home, withIntermediateDirectories: true)
+        let finish = { AeroErase.finishIfRequested(support: support, home: home, plannerDirectories: [], defaultsDomains: [self.domain],
+                                                   claudeHome: self.root.appendingPathComponent(".claude")) }
+
+        XCTAssertFalse(finish(), "nothing is erased unless asked")
+        XCTAssertTrue(fm.fileExists(atPath: support.path))
+
+        try AeroErase.request(support: support)
+        XCTAssertTrue(finish())
+        XCTAssertFalse(fm.fileExists(atPath: support.path))
+        XCTAssertFalse(fm.fileExists(atPath: home.path))
+        XCTAssertFalse(fm.fileExists(atPath: AeroErase.marker(support: support).path), "the request is done with")
+
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        XCTAssertFalse(finish(), "and isn't done again")
+        XCTAssertTrue(fm.fileExists(atPath: support.path))
+    }
+
     func testErasingTwiceIsFine() {
         let missing = root.appendingPathComponent("missing", isDirectory: true)
         XCTAssertEqual(AeroErase.local(support: missing, home: missing, plannerDirectories: [missing], defaultsDomains: [domain],

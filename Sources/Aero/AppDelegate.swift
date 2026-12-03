@@ -99,6 +99,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    /// Aero is erasing what it keeps; the app relaunches when it's done.
+    @Published var erasing = false
+
+    /// "Erase everything" (Settings), once the person confirms: Aero's copy in iCloud goes first, and if that fails
+    /// nothing is erased; the rest is erased by the launch that follows straight away.
+    func confirmErase() {
+        let alert = NSAlert()
+        alert.messageText = "Erase everything Aero keeps?"
+        alert.informativeText = "Your conversation with Aero, what it remembers about you, the files it saved, your paired iPhones and Aero's settings are deleted from this Mac and from your iCloud. Aero then starts again as new. This can't be undone."
+        alert.alertStyle = .critical
+        let erase = alert.addButton(withTitle: "Erase Everything")
+        erase.hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        erasing = true
+        Task { @MainActor in
+            do {
+                try await HostRuntime.shared.eraseEverything()
+                relaunch()
+            } catch {
+                erasing = false
+                work.problem = "Aero couldn't erase its copy in iCloud, so nothing was erased. Check that this Mac is online and signed in to iCloud, then try again."
+                Log.info("Erase failed: \(error)")
+            }
+        }
+    }
+
+    /// Opens this copy of Aero again once this one has quit.
+    private func relaunch() {
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+        reopen.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
+                            Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
+        do { try reopen.run() } catch { Log.info("Could not reopen Aero: \(error)") }
+        NSApp.terminate(nil)
+    }
+
     var textsFirstLine: String {
         textsFirst ? "Aero texts you when something needs you, like an email" : "Off: Aero texts first only for reminders you ask for"
     }

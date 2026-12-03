@@ -21,7 +21,7 @@ layer that works in apps in the background. Other apps and planners can use Aero
 
 ## Build from source
 
-You’ll need **Xcode 15 or newer**, an Apple Development or Developer ID signing certificate, [uv](https://docs.astral.sh/uv/) (the build script still bundles arc-cua's Python runtime into the app, though the app no longer runs it), and [Claude Code](https://claude.com/claude-code) signed in on the Mac.
+You’ll need **Xcode 15 or newer**, an Apple Development or Developer ID signing certificate, and [Claude Code](https://claude.com/claude-code) signed in on the Mac.
 
 ```sh
 git clone git@github.com:shhivv/third-hand.git
@@ -39,6 +39,11 @@ In **Settings** (the gear at the bottom of the sidebar, or ⌘,):
 
 Then pair your iPhone (**Aero › Pair iPhone…**) and text Aero from it, or let iPhones on your Apple ID reach it through
 iCloud.
+
+**Erase everything** (Settings › Your Data) deletes what Aero keeps: the conversation and its history, what it
+remembers about you and the files it saved, paired iPhones, Claude Code's transcripts of Aero's sessions, and Aero's
+settings, on the Mac and in your iCloud. Aero's copy in iCloud goes first; if iCloud can't be reached, nothing is
+erased. Aero then reopens as new, and an iPhone on your Apple ID drops its copy when it sees the iCloud one gone.
 
 To think with the Claude API instead of Claude Code (for development), save a key with
 `Aero.app/Contents/MacOS/Aero claude-key set` (the key on standard input; kept in the Keychain) and restart Aero.

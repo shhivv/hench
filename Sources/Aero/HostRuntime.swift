@@ -115,10 +115,10 @@ final class HostRuntime {
         Log.info("Aero Cloud is on: iPhones on this Apple ID can reach Aero through iCloud")
     }
 
-    /// "Erase everything": deletes Aero's copy in this iCloud first (phones drop theirs when they see it gone), then,
-    /// with Aero stopped, the conversation and its history, paired phones, what Aero remembers and the files it saved,
-    /// Claude Code's transcripts of Aero's sessions, and Aero's settings. When iCloud can't be reached it throws and
-    /// changes nothing. The caller relaunches the app afterwards: every part of Aero starts again empty.
+    /// "Erase everything": deletes Aero's copy in this iCloud first (phones drop theirs when they see it gone), stops
+    /// Aero, and asks the next launch to erase the rest (`finishErase`): the conversation and its history, paired
+    /// phones, what Aero remembers and the files it saved, Claude Code's transcripts of Aero's sessions, and Aero's
+    /// settings. When iCloud can't be reached it throws and changes nothing. The caller then relaunches the app.
     func eraseEverything() async throws {
         if let cloud {
             do {
@@ -129,11 +129,16 @@ final class HostRuntime {
             }
         }
         await stop()
+        try AeroErase.request(support: HostPaths.supportDirectory)
+        Log.info("Erased Aero's copy in iCloud; the rest goes at the next launch")
+    }
+
+    /// Carries out an erase the last run asked for. Called first thing at launch, before anything opens a file.
+    nonisolated static func finishErase() -> Bool {
         let linkDirectory = HostPaths.supportDirectory.appendingPathComponent("Link", isDirectory: true)
-        let failed = AeroErase.local(support: HostPaths.supportDirectory, home: AeroHome().root,
-                                     plannerDirectories: [linkDirectory.appendingPathComponent("planner", isDirectory: true)],
-                                     defaultsDomains: [HostConfig.domain] + HostConfig.legacyDomains)
-        Log.info(failed.isEmpty ? "Erased everything" : "Erased everything but \(failed.joined(separator: ", "))")
+        return AeroErase.finishIfRequested(support: HostPaths.supportDirectory, home: AeroHome().root,
+                                           plannerDirectories: [linkDirectory.appendingPathComponent("planner", isDirectory: true)],
+                                           defaultsDomains: [HostConfig.domain] + HostConfig.legacyDomains)
     }
 
     func stop() async {

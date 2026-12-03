@@ -174,6 +174,22 @@ private struct SettingsView: View {
                     }
                 }
 
+                section("Your Data") {
+                    HStack(spacing: 12) {
+                        Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(Theme.failure).frame(width: 16)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Erase everything").font(.system(size: 13, weight: .medium))
+                            Text(setup.erasing ? "Erasing…" : "Your conversation, what Aero remembers and its settings, here and in iCloud")
+                                .font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Erase…") { setup.confirmErase() }
+                            .buttonStyle(PillButtonStyle()).disabled(setup.erasing)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 11)
+                }
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Aero thinks with Claude: what you text it, and what it sees on this computer while it helps, is sent to Anthropic.")
                     Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of Aero.")

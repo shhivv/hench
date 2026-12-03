@@ -105,6 +105,13 @@ content of its own, only `title` "Aero", `alertBody` "New message", `shouldSendM
 Its notification service extension fetches the `Alert`, decrypts it and shows the real title and body (or leaves
 "New message" if it can't in time). When the app is in front and showing the conversation, it shows none.
 
+## Erasing
+
+**Erase everything** on the Mac (Settings › Your Data) deletes the zone `Aero`, and with it every record above. The
+Mac does this first and erases nothing on its own disk if it fails, so the two copies never disagree. An iPhone sees the
+zone deleted in its next fetch, resets its local CloudKit state (keeping only commands it hasn't sent yet) and
+reconnects; the Mac recreates the zone, empty, when it starts again.
+
 ## What CloudKit can't do here
 
 - **The live picture.** Screenshots every 3 seconds instead; live only on the same network.

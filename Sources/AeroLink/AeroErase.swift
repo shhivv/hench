@@ -1,8 +1,33 @@
 import Foundation
 
 /// "Erase everything": the part on this Mac. Aero's copy in iCloud goes first (`CloudSync.eraseAll`), so a failure
-/// there leaves everything as it was; this runs after, with Aero stopped, and the app starts again empty.
+/// there leaves everything as it was. The running app then asks for the rest (`request`) and relaunches; the next
+/// launch erases it (`finishIfRequested`) before anything opens a file, so nothing the last run still held, such as
+/// work that was ending, can be written back.
 public enum AeroErase {
+    /// The request, beside Aero's state folder rather than in it, so erasing that folder can't lose it first.
+    public static func marker(support: URL) -> URL {
+        support.deletingLastPathComponent().appendingPathComponent("Aero.erase")
+    }
+
+    public static func request(support: URL) throws {
+        try Data().write(to: marker(support: support))
+    }
+
+    /// Erases (`local`) when asked to by the last run, and then forgets the request. Returns whether it erased.
+    @discardableResult
+    public static func finishIfRequested(support: URL, home: URL, plannerDirectories: [URL], defaultsDomains: [String],
+                                         claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser
+                                             .appendingPathComponent(".claude", isDirectory: true),
+                                         fileManager: FileManager = .default) -> Bool {
+        let marker = marker(support: support)
+        guard fileManager.fileExists(atPath: marker.path) else { return false }
+        local(support: support, home: home, plannerDirectories: plannerDirectories, defaultsDomains: defaultsDomains,
+              claudeHome: claudeHome, fileManager: fileManager)
+        try? fileManager.removeItem(at: marker)
+        return true
+    }
+
     /// Where Claude Code keeps the transcripts of the sessions it ran in `directory`: under `~/.claude/projects/`, in a
     /// folder named after the directory's path with every character but a letter or digit made `-`
     /// (`/Users/a/Library/Application Support/Aero/Link/planner` → `-Users-a-Library-Application-Support-Aero-Link-planner`).
