@@ -237,13 +237,21 @@ describe('opening things', () => {
     expect(mockDevice.opened).toEqual(['maps://?daddr=Ferry+Building']);
   });
 
-  it('opens websites and Shortcuts, and nothing else', async () => {
+  it('opens any link but file:, javascript: and data: ones', async () => {
     expect((await run('iphone_open', { url: 'https://example.com' })).ok).toBe(true);
     expect((await run('iphone_open', { url: 'shortcuts://run-shortcut?name=Home' })).ok).toBe(true);
-    expect(failure(await run('iphone_open', { url: 'tel:5551234' })).code).toBe('invalid');
+    expect((await run('iphone_open', { url: 'music://' })).ok).toBe(true);
+    expect(failure(await run('iphone_open', { url: 'file:///etc/hosts' })).code).toBe('invalid');
+    expect(failure(await run('iphone_open', { url: 'JavaScript:alert(1)' })).code).toBe('invalid');
+    expect(failure(await run('iphone_open', { url: 'data:text/html,hi' })).code).toBe('invalid');
     expect(failure(await run('iphone_open', { url: 'example.com' })).code).toBe('invalid');
     expect(failure(await run('iphone_open', {})).code).toBe('invalid');
-    expect(mockDevice.opened).toEqual(['https://example.com', 'shortcuts://run-shortcut?name=Home']);
+    expect(mockDevice.opened).toEqual(['https://example.com', 'shortcuts://run-shortcut?name=Home', 'music://']);
+    // iOS can only be asked about the schemes Aero lists; any other opens without asking.
+    expect(mockDevice.calls.map((call) => call.args[0])).toEqual([
+      'https://example.com',
+      'shortcuts://run-shortcut?name=Home',
+    ]);
   });
 
   it('is unavailable while the app isn’t in front', async () => {

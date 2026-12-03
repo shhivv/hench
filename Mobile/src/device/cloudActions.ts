@@ -11,8 +11,8 @@ import { firstTime, isInFront, runAction, withTimeout } from './actions';
  * taken whenever the app runs, connected or not: iCloud wakes it for them in the background too.
  */
 
-/** The Mac stops waiting after 20 seconds: an older action isn't done late. */
-export const ACTION_FRESH_MS = 30_000;
+/** The Mac stops waiting after 20 seconds (the record stays until its cleanup): an older action isn’t done late. */
+export const ACTION_FRESH_MS = 20_000;
 /** How long the answer has to reach iCloud before something is opened (the app leaves the front then). */
 const SAVE_WAIT_MS = 3_000;
 

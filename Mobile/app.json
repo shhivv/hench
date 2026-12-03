@@ -20,7 +20,8 @@
         "NSLocationWhenInUseUsageDescription": "Aero uses your location when you ask about what’s near you or how long it takes to get somewhere.",
         "LSApplicationQueriesSchemes": [
           "maps",
-          "shortcuts"
+          "shortcuts",
+          "workflow"
         ],
         "NSBonjourServices": [
           "_aero-link._tcp"

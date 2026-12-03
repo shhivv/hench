@@ -17,9 +17,14 @@ export const LOCATION_TIMEOUT_MS = 10_000;
 /** How long an answer may take to reach the Mac before something is opened (the app leaves the front then). */
 export const ANSWER_WAIT_MS = 2_000;
 const MAX_TIMER_SECONDS = 24 * 60 * 60;
-const MAX_LABEL = 60;
-/** What `iphone_open` opens: websites, Maps and Shortcuts. */
-const OPENABLE = ['http', 'https', 'maps', 'shortcuts'];
+const MAX_LABEL = 100;
+/** What `iphone_open` never opens. */
+const REFUSED = ['file', 'javascript', 'data'];
+/**
+ * Schemes iOS lets Aero ask about first (LSApplicationQueriesSchemes in app.json): a link with one nothing opens fails.
+ * Any other is opened without asking.
+ */
+const CHECKED = ['http', 'https', 'maps', 'shortcuts', 'workflow'];
 
 const NOT_ASKED: Record<Capability, string> = {
   alarms:
@@ -188,12 +193,12 @@ async function open(args: Record<string, unknown>, inFront: boolean): Promise<Do
   const device = native();
   const url = typeof args.url === 'string' ? args.url.trim() : '';
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();
-  if (!scheme || !OPENABLE.includes(scheme)) {
-    throw new ActionError('invalid', 'Aero opens websites, Maps (maps://) and Shortcuts (shortcuts://) on the iPhone.');
-  }
-  if (!inFront)
+  if (!scheme) throw new ActionError('invalid', '`url` is a link with its scheme, like https://… or maps://….');
+  if (REFUSED.includes(scheme)) throw new ActionError('invalid', `Aero doesn’t open ${scheme}: links on the iPhone.`);
+  if (!inFront) {
     throw new ActionError('unavailable', 'Aero can open things on their iPhone only while it’s open there.');
-  if (!(await call(() => device.canOpenURL(url)))) {
+  }
+  if (CHECKED.includes(scheme) && !(await call(() => device.canOpenURL(url)))) {
     throw new ActionError('failed', 'Nothing on their iPhone opens that link.');
   }
   return {

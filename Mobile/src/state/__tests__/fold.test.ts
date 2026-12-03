@@ -345,7 +345,16 @@ describe('memory and the web', () => {
     expect(shape(items)).toEqual(['mine', 'aero']);
   });
 
-  it.each(['iphone_timer', 'iphone_alarm', 'iphone_location', 'iphone_open', 'maps_search', 'maps_directions', 'weather'])(
+  it.each([
+    'iphone_timer',
+    'iphone_alarm',
+    'iphone_location',
+    'iphone_open',
+    'reminders_create',
+    'maps_search',
+    'maps_directions',
+    'weather',
+  ])(
     'shows no work for %s, only what Aero says about it',
     (tool) => {
       const items = foldThread([

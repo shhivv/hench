@@ -91,11 +91,13 @@ export type StepEvent = EventBase & {
 export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
 
 /**
- * Tools whose steps the chat doesn't show: setting a reminder, a timer or an alarm, opening something on the iPhone,
- * and finding the location, places, travel times or the weather are said in Aero's reply, not shown as work.
+ * Tools whose steps the chat doesn't show (docs/aero-device.md): setting a reminder, a timer or an alarm, opening
+ * something on the iPhone, and finding the location, places, travel times or the weather are said in Aero's reply, not
+ * shown as work.
  */
 export const QUIET_TOOLS: readonly string[] = [
   'follow_up',
+  'reminders_create',
   'iphone_timer',
   'iphone_alarm',
   'iphone_location',
