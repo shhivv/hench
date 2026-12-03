@@ -109,6 +109,8 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `tasks.list` | `limit?` (default 50) | `{"tasks": [TaskSummary]}`: Aero's work on the Mac, across threads, newest first |
 | `task.stop` | `task_id` | `{}` |
 | `approval.respond` | `approval_id`, `decision`: `"approve"` or `"deny"` | `{}`; `not_found` when it was already decided or expired |
+| `sign_in.respond` | `sign_in_id`, `attempt` (the event's), and the fields it asks for: `username?`, `password?`, `code?` | `{}`; `not_found` when it isn't waiting for that answer (over, expired, already sent), `invalid_request` when a field is missing. See Signing in from the iPhone |
+| `sign_in.cancel` | `sign_in_id` | `{}`; `not_found` when it isn't waiting |
 | `live.watch` | `task_id?` | `{}`; frames follow (below) |
 | `live.unwatch` | | `{}` |
 | `ping` | | `{"at"}` |
@@ -214,6 +216,11 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
      risks: ("send" | "purchase" | "delete" | "close")[], app?: {name: string, bundle_id?: string},
      status: "pending" | "approved" | "denied" | "expired", expires_at: number,
      image?: string}                                             // small JPEG of the window, base64
+  | {kind: "sign_in", sign_in_id: string, site: string,          // Aero asks them to sign in to a site
+     title: string, detail?: string,                             //   "Sign in to github.com"; detail: why
+     fields: ("username" | "password" | "code")[], attempt: number,
+     status: "pending" | "signing_in" | "signed_in" | "sent" | "failed" | "cancelled" | "expired",
+     note?: string, expires_at: number}                          // note: "Didn't work, try again"
   | {kind: "task", status: "running" | "waiting" | "done" | "failed" | "stopped",  // waiting: for an unlock
      summary?: string, error?: string, started_at: number, ended_at?: number}
   | {kind: "notice", level: "info" | "warning" | "error", text: string,
@@ -230,6 +237,37 @@ never for a task that is only words. A locked screen isn't a notice: see "When t
 Step titles are plain sentences a person reads at a glance: "Opening Mail", "Clicking “Send”", "Typing in
 “Subject”", "Reading Safari's page", "Running File › Save". Reading steps (observe, windows, apps) of the same app
 in a row are folded into one "Looking at Mail" step.
+
+## Signing in from the iPhone
+
+When a page in the browser Aero works in needs the person to sign in, the planner calls `request_sign_in` with a
+reason ("To check your GitHub notifications"). Aero reads the sign-in form on the page (its host, and whether it has a
+username, a password or a one-time code field) and asks in the conversation with a `sign_in` event: "Sign in to
+github.com", the reason, and the fields. The planner's call waits for the answer, as an approval does, costing no
+planner turns. It ends after **5 minutes** (`expired`), when the person cancels, or when the task is stopped or ends
+(`cancelled`).
+
+The phone shows a card with native fields that iOS AutoFill fills from Apple Passwords (content types `username`,
+`password`, `oneTimeCode`), and Sign In and Cancel. Sign In sends `sign_in.respond` with the values and the event's
+`attempt`. The Mac types them into the page and submits it, then reads the page again:
+
+| The page after | `status` | The planner hears |
+|---|---|---|
+| no sign-in form | `signed_in` | "Signed in to github.com." |
+| another form (a code, the password on its own page) | `sent` | that the site asks for more: it calls `request_sign_in` again, and the new card asks only for that (one `code` field: "Enter the code for github.com") |
+| the same form again | `pending`, `note` "Didn't work, try again", `attempt` + 1 | nothing yet: the person tries again, up to 3 times (`failed` after) |
+
+The planner never sees what the person enters, only how it ended (`{signed_in, site, message}`). A site that offers
+only a passkey has no form to fill: the call says so, and Aero tells them it can't be done from the phone. Signing in
+is offered only while a task of the person's runs (the card needs a conversation), and only when this Mac has a
+browser to sign in to: without one the tool isn't offered.
+
+What the person enters is never kept. It travels only in `sign_in.respond`: on the local network inside the TLS
+socket, and through iCloud only in an encrypted field of a `Command` that the Mac deletes as soon as it reads it
+(aero-cloud.md). The Mac holds it in memory only while it fills the page. It is in no event, thread, notification,
+log, ledger, tool result or planner transcript. An answer must name the waiting request and its `attempt`: a
+repeated, old or late answer is refused with `not_found`. On the Mac, the step that asked reads "Waiting for you to
+sign in to github.com on your iPhone", then "Signed in to github.com".
 
 ## Live view
 
