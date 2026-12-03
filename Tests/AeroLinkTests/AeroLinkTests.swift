@@ -174,11 +174,24 @@ final class StepDescriberTests: XCTestCase {
         XCTAssertEqual(click.windowID, 77)
         XCTAssertNil(click.foldKey)
 
-        let search = describer.describe(tool: "mcp__aero__email_search", input: ["query": "from:sam"])
-        XCTAssertEqual(search.title, "Searching your email for “from:sam”")
-        XCTAssertEqual(search.app, LinkApp(name: "Gmail"))
+        let mail = LinkApp(name: "Mail", bundleID: "com.apple.mail")
+        let search = describer.describe(tool: "mcp__aero__email_search", input: ["query": "sam"])
+        XCTAssertEqual(search.title, "Searching your email for “sam”")
+        XCTAssertEqual(search.app, mail)
+        XCTAssertEqual(search.foldKey, "email")
+        XCTAssertEqual(describer.describe(tool: "email_search", input: [:]).title, "Checking your email")
         XCTAssertEqual(describer.describe(tool: "email_send", input: ["to": ["sam@example.com"], "subject": "Lunch"]),
-                       StepDescriber.Step(title: "Sending an email to sam@example.com", detail: "Lunch", app: LinkApp(name: "Gmail"), windowID: nil, foldKey: nil))
+                       StepDescriber.Step(title: "Sending to sam@example.com", detail: "Lunch", app: mail, windowID: nil, foldKey: nil))
+        XCTAssertEqual(describer.describe(tool: "email_read", input: ["id": "m1.abc"]).title, "Reading an email")
+        describer.learn(tool: "mcp__aero__email_search", input: ["query": "sam"], output: [
+            "messages": [["id": "m1.abc", "from": "Sam Lee <sam@example.com>", "to": ["Robin <me@gmail.com>"], "subject": "Lunch?"]], "more": false,
+        ])
+        XCTAssertEqual(describer.describe(tool: "email_read", input: ["id": "m1.abc"]).title, "Reading “Lunch?”")
+        XCTAssertEqual(describer.describe(tool: "email_reply", input: ["id": "m1.abc", "body": "Sure"]),
+                       StepDescriber.Step(title: "Replying to Sam Lee", detail: "Lunch?", app: mail, windowID: nil, foldKey: nil))
+        XCTAssertEqual(describer.describe(tool: "email_send", input: ["to": ["sam@example.com", "Kim <kim@example.com>"]]).title,
+                       "Sending to Sam Lee and 1 more", "names learned from earlier results")
+        XCTAssertEqual(describer.describe(tool: "email_draft", input: ["reply_to": "m1.abc", "body": "Maybe"]).title, "Drafting a reply to Sam Lee")
         XCTAssertEqual(describer.describe(tool: "web_search", input: ["query": "weather in Lisbon"]).title, "Searching the web for “weather in Lisbon”")
         let type = describer.describe(tool: "mcp__aero__act", input: ["snapshot": "s3", "action": "TYPE_TEXT", "element": "ax_2", "value": "Dinner Friday"])
         XCTAssertEqual(type.title, "Typing in “Subject”")
