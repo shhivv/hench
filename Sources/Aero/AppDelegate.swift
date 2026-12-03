@@ -16,6 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var accessibilityReady = false
     @Published var shortcutReady = false
     @Published var screenReady = false
+    /// Every installed browser lets Aero send it Apple Events, and how that stands, in a line.
+    @Published var browsersReady = false
+    @Published var browsersLine = ""
+    @Published var askingBrowsers = false
+    private var browsersCheckedAt = Date.distantPast
     @Published var keyReady = false
     @Published var codexAccount: String?
     @Published var codexSigningIn = false
@@ -107,6 +112,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if accessibilityReady && hotkeyManager?.isRunning == false { hotkeyManager?.start() }
         if !accessibilityReady && hotkeyManager?.isRunning == true { hotkeyManager?.stop() }
         shortcutReady = hotkeyManager?.isRunning == true
+        // The browsers' consent changes only when someone answers, so it is read every few seconds, not every one.
+        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers {
+            browsersCheckedAt = Date()
+            (browsersReady, browsersLine) = BrowserAccess.summary()
+        }
+    }
+
+    /// Asks macOS, once per browser, to let Aero use it.
+    func requestBrowserAccess() {
+        guard !askingBrowsers else { return }
+        askingBrowsers = true
+        Task {
+            await BrowserAccess.request()
+            askingBrowsers = false
+            browsersCheckedAt = .distantPast
+            refreshPermissions()
+        }
     }
 
     func openPrivacySettings(_ section: String) {

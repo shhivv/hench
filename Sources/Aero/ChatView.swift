@@ -109,6 +109,15 @@ private struct SettingsView: View {
                         }.buttonStyle(PillButtonStyle(prominent: !setup.screenReady))
                     }
                     divider
+                    row(setup.browsersReady, "Browsers", setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
+                        if setup.browsersLine.contains("refused") {
+                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                        } else if !setup.browsersReady {
+                            Button("Allow") { setup.requestBrowserAccess() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingBrowsers)
+                        }
+                    }
+                    divider
                     row(setup.shortcutReady, "Control–Space", setup.shortcutReady ? "Starts a thread with the app in front" : "Waiting for Accessibility access") {
                         EmptyView()
                     }

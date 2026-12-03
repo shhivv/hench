@@ -44,7 +44,7 @@ let package = Package(
         .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
         .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "HostEngine", "MCP"], path: "Sources/AeroLink"),
         .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
-        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "HostEngine", "MCP"], path: "Sources/Aero"),
+        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "HostEngine", "MacScripting", "MCP"], path: "Sources/Aero"),
 
         .testTarget(name: "AeroTests", dependencies: ["Aero"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
