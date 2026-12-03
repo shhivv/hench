@@ -36,9 +36,9 @@ final class HostRuntime {
     private let phone = PhoneActions()
     /// Keeps this computer awake for Aero: plugged in, always ("Stay awake while plugged in"); on battery, while it works.
     let stayAwake = StayAwake()
-    /// Signing in to sites from the iPhone (the `request_sign_in` operation): offered only with a browser to fill, which
-    /// `SignInRelay(filling:)` takes (a `SignInFilling` over Aero's background browser).
-    private let signIns = SignInRelay(filling: nil)
+    /// Signing in to sites in Aero's browser from the iPhone (the `request_sign_in` operation), while the person's work
+    /// runs; the browser needs no screen, so it works while the computer is locked.
+    private let signIns = SignInRelay(filling: BrowserSignIn())
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -57,7 +57,7 @@ final class HostRuntime {
         PhoneOperations.register(host.operations, actions: phone)
         UnlockOperation.register(host.operations, screen: host.screen)
         // Aero's own browser, made on first use: the web with no screen and nobody looking.
-        BrowserOperations.register(host.operations)
+        BrowserOperations.register(host.operations, phoneSignIn: signIns.offered)
         SignInOperation.register(host.operations, relay: signIns)
         self.host = host
         Task {

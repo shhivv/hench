@@ -6,7 +6,8 @@ import HostKit
 /// The `web_*` operations: Claude uses Aero's own browser (`AeroBrowser`), which needs no screen, so they work while
 /// the computer is locked and never touch what the person sees. Reading carries no risk; a click or Return that
 /// submits a form, or a control whose label sends, buys, books or deletes, asks the person first, as other risky
-/// actions do. Passwords are never read and never typed: the person signs in themselves.
+/// actions do. Passwords are never read, and Claude never types one: the person signs in from their iPhone
+/// (`request_sign_in`, when `phoneSignIn`) or in the browser on the computer.
 public enum BrowserOperations {
     public static let open = "web_open", read = "web_read", click = "web_click", type = "web_type", select = "web_select",
                       scroll = "web_scroll", back = "web_back", forward = "web_forward", snapshot = "web_snapshot"
@@ -16,7 +17,9 @@ public enum BrowserOperations {
     static let target = PolicyTarget(name: "Aero's browser")
     static let channel = ChannelUse(.data, "aero_browser")
 
-    public static func register(_ registry: OperationRegistry, browser: @escaping @Sendable @MainActor () -> AeroBrowser = { AeroBrowser.shared }) {
+    /// `phoneSignIn`: `request_sign_in` is offered, so a sign-in is asked of the person's iPhone first.
+    public static func register(_ registry: OperationRegistry, phoneSignIn: Bool = false,
+                                browser: @escaping @Sendable @MainActor () -> AeroBrowser = { AeroBrowser.shared }) {
         let readArgument: [String: JSONValue] = ["read": Schema.boolean("Include the page as it is afterwards (default true)")]
 
         registry.register(OperationSpec(
@@ -35,7 +38,7 @@ public enum BrowserOperations {
             }
             try await context.authorize(PolicyRequest(op: open, opClass: .data, args: args.values, target: target))
             _ = try await browser().open(url)
-            return try await result(browser(), read: args.bool("read", default: true))
+            return try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: true))
         }
 
         registry.register(OperationSpec(
@@ -51,7 +54,7 @@ public enum BrowserOperations {
         )) { args, context in
             try await context.authorize(PolicyRequest(op: read, opClass: .observe, args: args.values, target: target))
             let page = try await browser().read(from: try args.optionalInt("from") ?? 0, limit: try args.optionalInt("max_chars") ?? 8000)
-            return OperationResult(.object(pageJSON(page, dialogs: await browser().takeDialogs())), channel: channel)
+            return OperationResult(.object(pageJSON(page, dialogs: await browser().takeDialogs(), phoneSignIn: phoneSignIn)), channel: channel)
         }
 
         registry.register(OperationSpec(
@@ -72,7 +75,7 @@ public enum BrowserOperations {
             request.action = "Click “\(String(control.name.prefix(80)))” on \(host)"
             try await context.authorize(request)
             try await browser().click(ref)
-            return try await result(browser(), read: args.bool("read", default: true))
+            return try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: true))
         }
 
         registry.register(OperationSpec(
@@ -92,7 +95,11 @@ public enum BrowserOperations {
             let control = try await browser().inspect(ref)
             let host = await browser().host
             if control.role == "password" {
-                throw HostError(.policyDenied, """
+                throw HostError(.policyDenied, phoneSignIn ? """
+                That's a password field. You never type passwords: call request_sign_in, and they sign in to \(host) \
+                from their iPhone. Only if no iPhone can answer, or the site only offers a passkey, ask them to sign in \
+                in Aero's browser (on their computer, in Aero: Window › Aero's Browser), then to text you again.
+                """ : """
                 That's a password field. Aero never types passwords: ask them to sign in to \(host) in Aero's browser \
                 (on their computer, in Aero: Window › Aero's Browser), then to text you again.
                 """)
@@ -103,7 +110,7 @@ public enum BrowserOperations {
             if submit { request.action = "Submit “\(String(control.name.prefix(80)))” on \(host)" }
             try await context.authorize(request)
             try await browser().type(ref, text: text, clear: try args.bool("clear", default: true), submit: submit)
-            return try await result(browser(), read: args.bool("read", default: submit))
+            return try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: submit))
         }
 
         registry.register(OperationSpec(
@@ -121,7 +128,7 @@ public enum BrowserOperations {
             let control = try await browser().inspect(ref)
             try await context.authorize(PolicyRequest(op: select, opClass: .act, args: args.values, target: target, elementLabel: control.name))
             let chosen = try await browser().select(ref, wanted)
-            var output = try await result(browser(), read: args.bool("read", default: false))
+            var output = try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: false))
             output.structured = merge(output.structured, ["chosen": .array(chosen.map(JSONValue.string))])
             return output
         }
@@ -138,7 +145,7 @@ public enum BrowserOperations {
             try await context.authorize(PolicyRequest(op: scroll, opClass: .act, args: args.values, target: target))
             let position = try await browser().scroll(ref: try args.optionalString("ref"), up: try args.optionalString("direction") == "up",
                                                       pages: try args.optionalDouble("pages") ?? 1)
-            var output = try await result(browser(), read: args.bool("read", default: true))
+            var output = try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: true))
             output.structured = merge(output.structured, ["scroll_y": .number(Double(position.y)), "page_height": .number(Double(position.height))])
             return output
         }
@@ -152,7 +159,7 @@ public enum BrowserOperations {
                 try await context.authorize(PolicyRequest(op: name, opClass: .act, args: args.values, target: target))
                 let moved = forward ? try await browser().forward() : try await browser().back()
                 guard moved else { throw HostError(.invalidArguments, "There's no page to go \(forward ? "forward" : "back") to") }
-                return try await result(browser(), read: args.bool("read", default: true))
+                return try await result(browser(), phoneSignIn: phoneSignIn, read: args.bool("read", default: true))
             }
         }
 
@@ -195,17 +202,17 @@ public enum BrowserOperations {
     // MARK: Results
 
     @MainActor
-    static func result(_ browser: AeroBrowser, read: Bool) async throws -> OperationResult {
+    static func result(_ browser: AeroBrowser, phoneSignIn: Bool = false, read: Bool) async throws -> OperationResult {
         var output: [String: JSONValue] = ["url": .string(browser.url), "title": .string(browser.title)]
         if read {
-            output = pageJSON(try await browser.read(limit: 6000), dialogs: [])
+            output = pageJSON(try await browser.read(limit: 6000), dialogs: [], phoneSignIn: phoneSignIn)
         }
         let dialogs = browser.takeDialogs()
         if !dialogs.isEmpty { output["dialogs"] = .array(dialogs.map(JSONValue.string)) }
         return OperationResult(.object(output), channel: channel)
     }
 
-    static func pageJSON(_ page: AeroBrowser.Page, dialogs: [String]) -> [String: JSONValue] {
+    static func pageJSON(_ page: AeroBrowser.Page, dialogs: [String], phoneSignIn: Bool = false) -> [String: JSONValue] {
         var output: [String: JSONValue] = [
             "url": .string(page.url), "title": .string(page.title), "page": .string(page.text),
             "scroll": .string("\(page.scrollY) of \(max(page.height - page.viewport, 0)) px scrolled"),
@@ -213,7 +220,13 @@ public enum BrowserOperations {
         if let next = page.next { output["next"] = .number(Double(next)) }
         if !dialogs.isEmpty { output["dialogs"] = .array(dialogs.map(JSONValue.string)) }
         if let site = page.signIn {
-            output["sign_in"] = .string("""
+            output["sign_in"] = .string(phoneSignIn ? """
+            This page asks to sign in to \(site). If the task needs it, don't type in the form: call request_sign_in \
+            with why, and they sign in from their iPhone (even while their computer is locked); you hear only whether \
+            it worked. Only if no iPhone can answer, or the site only offers a passkey: ask them to sign in to \(site) \
+            in Aero's browser (on their computer, in Aero: Window › Aero's Browser) and to text you when they have, or, \
+            while their computer is unlocked, use their own browser if they're signed in there.
+            """ : """
             This page asks to sign in to \(site). If the task needs it, don't try: ask them to sign in to \(site) in \
             Aero's browser (on their computer, in Aero: Window › Aero's Browser) and to text you when they have. While \
             their computer is unlocked you may instead use their own browser, if they're signed in there.

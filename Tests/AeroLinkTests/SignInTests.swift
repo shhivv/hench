@@ -4,7 +4,9 @@ import HostKit
 import OSLog
 import XCTest
 @testable import AeroLink
+import AeroBrowser
 import AeroSDK
+import AppKit
 
 // MARK: Stand-ins
 
@@ -816,5 +818,132 @@ final class SignInRedactionTests: XCTestCase {
         let logs = try OSLogStore(scope: .currentProcessIdentifier)
         let lines = try logs.getEntries(at: logs.position(date: started)).compactMap { $0 as? OSLogEntryLog }.map(\.composedMessage)
         XCTAssertEqual(leaks(lines.joined(separator: "\n")), [], "log lines")
+    }
+}
+
+// MARK: In Aero's browser
+
+/// The adapter over Aero's real browser (WebKit, off screen): a site that asks for a password and then a one-time
+/// code, signed in to from the phone while the computer is locked.
+@MainActor
+final class BrowserSignInTests: XCTestCase {
+    /// A site's sign-in: the password, then a code, then the dashboard. A wrong password leaves the same form.
+    static let site = """
+    <!doctype html><html><head><title>Sign in to Example</title></head><body>
+    <form id="login" action="/session">
+      <input id="user" name="login" type="text" autocomplete="username">
+      <input id="pw" name="password" type="password">
+      <input type="submit" value="Sign in">
+    </form>
+    <script>
+      document.getElementById('login').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (document.getElementById('pw').value !== 'correct horse') return;
+        document.title = 'Two-factor';
+        document.body.innerHTML = '<form id="otp"><input id="code" name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6"><input type="submit" value="Verify"></form>';
+        document.getElementById('otp').addEventListener('submit', (again) => {
+          again.preventDefault();
+          if (document.getElementById('code').value !== '731905') return;
+          document.title = 'Dashboard';
+          document.body.innerHTML = '<h1>Welcome back</h1><input type="search" placeholder="Search">';
+        });
+      });
+    </script>
+    </body></html>
+    """
+
+    func testTheAdapterReadsTheFormAsFieldsAndFillsIt() async throws {
+        _ = NSApplication.shared
+        let browser = AeroBrowser(persistent: false)
+        try await browser.load(html: Self.site, baseURL: URL(string: "https://www.example.com/login"))
+        let adapter = BrowserSignIn { browser }
+        let form = await adapter.signInFields()
+        XCTAssertEqual(form?.host, "www.example.com")
+        XCTAssertEqual(form?.username, true)
+        XCTAssertEqual(form?.password, true)
+        XCTAssertEqual(form?.code, false)
+        let after = try await adapter.fillSignIn(username: "sam@example.com", password: "correct horse", code: nil)
+        XCTAssertEqual(after.title, "Two-factor")
+        let code = await adapter.signInFields()
+        XCTAssertEqual(code.map { [$0.username, $0.password, $0.code] }, [false, false, true])
+    }
+
+    func testThePageTellsClaudeToAskThePhoneAndTheComputerOnlyAsAFallback() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aero-browser-hint-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let browser = AeroBrowser(persistent: false)
+        try await browser.load(html: Self.site, baseURL: URL(string: "https://www.example.com/login"))
+        var hints: [String] = []
+        for phoneSignIn in [true, false] {
+            let host = ActionHost(options: .init(supportDirectory: root.appendingPathComponent("support-\(phoneSignIn)"), loadSettings: false,
+                                                 startKillSwitch: false, persistTasks: false))
+            BrowserOperations.register(host.operations, phoneSignIn: phoneSignIn) { browser }
+            let read = try XCTUnwrap(host.operations.operation(named: BrowserOperations.read))
+            let context = host.context(caller: Caller(.local, name: "test"), session: "s", asksForRisks: false, approvalTimeout: 5)
+            hints.append(try await read.handler(Arguments([:]), context).structured["sign_in"]?.stringValue ?? "")
+        }
+        XCTAssertTrue(hints[0].contains("request_sign_in"), hints[0])
+        XCTAssertTrue(hints[0].contains("passkey") && hints[0].contains("Window › Aero's Browser"), "the computer, as the fallback")
+        XCTAssertFalse(hints[1].contains("request_sign_in"), "no phone to ask: the computer")
+    }
+
+    func testSigningInFromThePhoneWorksWhileTheComputerIsLocked() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aero-browser-signin-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let browser = AeroBrowser(persistent: false)
+        try await browser.load(html: Self.site, baseURL: URL(string: "https://www.example.com/login"))
+        let relay = SignInRelay(filling: BrowserSignIn { browser }, settle: 0.2)
+        let host = ActionHost(options: .init(supportDirectory: root.appendingPathComponent("support"), loadSettings: false, startKillSwitch: false,
+                                             persistTasks: false))
+        SignInOperation.register(host.operations, relay: relay)
+        let screen = TestScreen(locked: true)
+        let harness = ScriptedHarness()
+        let link = LinkCoordinator(host: host, identity: try LinkTestSupport.ephemeralIdentity(), directory: root.appendingPathComponent("link"),
+                                   version: "test", harness: harness, home: AeroHome(root: root.appendingPathComponent("home")),
+                                   screen: screen, signIns: relay)
+        await link.start()
+        let phone = try await TestPhone(link)
+        defer { phone.close() }
+
+        harness.then(.init(updates: [.toolStarted(id: "c1", name: "mcp__aero__request_sign_in", input: ["reason": "To check your orders"])],
+                           waits: true))
+        _ = try await phone.request(["type": "message.send", "text": "Did my order ship?"])
+        XCTAssertTrue(harness.started.first?.request.contains("locked") == true, "the planner was told the computer is locked")
+        let operation = try XCTUnwrap(host.operations.operation(named: SignInOperation.name))
+        XCTAssertFalse(operation.spec.needsScreen, "signing in needs no screen")
+        let context = OperationContext(caller: Caller(.local, name: "mcp:test"), scope: "session-s", ledger: NoLedger(),
+                                       policy: PolicyEngine(config: HostConfig()) { _ in nil })
+        let call = { (reason: String) in
+            Task { try await operation.handler(Arguments(["reason": .string(reason)]), context).structured }
+        }
+
+        // The password, then the code the site asks for next.
+        let first = call("To check your orders")
+        let card = try await phone.event(where: kind("sign_in", "pending"))
+        XCTAssertEqual(card["title"] as? String, "Sign in to example.com")
+        XCTAssertEqual(card["fields"] as? [String], ["username", "password"])
+        _ = try await phone.request(["type": "sign_in.respond", "sign_in_id": card["sign_in_id"] as? String ?? "", "attempt": 1,
+                                     "username": "sam@example.com", "password": "correct horse"])
+        let sent = try await first.value
+        XCTAssertEqual(sent["signed_in"], false)
+        XCTAssertTrue(sent["message"]?.stringValue?.contains("one-time code") == true, "\(sent)")
+
+        let second = call("Example wants the code from your app")
+        let codeCard = try await phone.event { $0["kind"] as? String == "sign_in" && $0["status"] as? String == "pending"
+            && ($0["fields"] as? [String]) == ["code"] }
+        XCTAssertEqual(codeCard["title"] as? String, "Enter the code for example.com")
+        _ = try await phone.request(["type": "sign_in.respond", "sign_in_id": codeCard["sign_in_id"] as? String ?? "", "attempt": 1,
+                                     "code": "731 905"])
+        let signedIn = try await second.value
+        XCTAssertEqual(signedIn, ["signed_in": true, "site": "example.com", "message": "Signed in to example.com."])
+        XCTAssertEqual(browser.title, "Dashboard")
+        XCTAssertTrue(screen.isLocked)
+        let waiting = phone.received.contains("\"waiting\"")
+        XCTAssertFalse(waiting, "nothing waited for an unlock")
+
+        harness.current?.release()
+        await link.stop()
     }
 }
