@@ -14,7 +14,8 @@
 // it's busy waits (`queued: true`) and is sent again with its task when its turn comes, together with any other message
 // waiting in the same thread. Most replies are only words. "Email Sam…", "order…" and "clean up/delete…" work in Mail,
 // Safari and Finder (with an approval each; the order retries one step); the weather or "look up…" searches the web;
-// "remember…" saves to memory. "Set a timer for 10 minutes", "wake me at 7:30", "where am I?" and "directions to the
+// "remember…" saves to memory; "check my GitHub notifications" asks them to sign in from the iPhone, then for a code
+// (a password "wrong" or the code 000000 doesn't work). "Set a timer for 10 minutes", "wake me at 7:30", "where am I?" and "directions to the
 // Ferry Building" ask the iPhone (docs/aero-device.md), as quiet steps. Only work in the apps is in `tasks.list`.
 
 import { execFileSync } from 'node:child_process';
@@ -89,6 +90,7 @@ for (const thread of Object.values(state.threads)) {
     if (event.kind === 'step' && event.status === 'running') Object.assign(event, { status: 'failed', error: 'Stopped.' });
     if (event.kind === 'memory' && event.status === 'running') event.status = 'failed';
     if (event.kind === 'approval' && event.status === 'pending') event.status = 'expired';
+    if (event.kind === 'sign_in' && (event.status === 'pending' || event.status === 'signing_in')) event.status = 'cancelled';
     if (event.kind === 'assistant') event.streaming = false;
   }
   if (thread.status === 'running') thread.status = 'idle';
@@ -422,6 +424,23 @@ async function handle(conn, message) {
       running.stop();
       return ok(conn, rid);
     }
+    case 'sign_in.respond':
+    case 'sign_in.cancel': {
+      const signIn = signIns.get(message.sign_in_id);
+      if (!signIn) return fail(conn, rid, 'not_found', 'This sign-in is over.');
+      if (message.type === 'sign_in.cancel') {
+        signIn.resolve({ cancelled: true });
+        console.log(`  ${conn.device.name}: cancelled signing in to ${signIn.site}`);
+        return ok(conn, rid);
+      }
+      if (message.attempt !== signIn.attempt || signIn.busy) return fail(conn, rid, 'not_found', 'This was already sent.');
+      const missing = signIn.fields.filter((field) => !message[field]);
+      if (missing.length > 0) return fail(conn, rid, 'invalid_request', `Fill in ${missing.join(' and ')} first.`);
+      // Only whether it was right: what they entered is never printed or kept.
+      signIn.resolve({ right: message.password !== 'wrong' && message.code !== '000000' });
+      console.log(`  ${conn.device.name}: sent a sign-in to ${signIn.site}`);
+      return ok(conn, rid);
+    }
     case 'approval.respond': {
       const approval = approvals.get(message.approval_id);
       if (!approval) return fail(conn, rid, 'not_found', 'That was already answered, or it expired.');
@@ -579,6 +598,7 @@ function branch(conn, message) {
 
 let running = null; // { taskId, thread, stopped, stop(), frame, frameSeq, sleepers }
 const approvals = new Map(); // approval_id -> { resolve }
+const signIns = new Map(); // sign_in_id -> { site, fields, attempt, busy, resolve }
 
 class Stopped extends Error {}
 /** The task can't go on: it ends `failed` with this message. */
@@ -754,6 +774,72 @@ async function run(thread, taskId, texts) {
       currentStep = null;
       return true;
     },
+    /**
+     * Asks them to sign in to `site` from the iPhone (`request_sign_in`, a step the phone doesn't show, and a `sign_in`
+     * card). A password "wrong" or the code 000000 doesn't work, up to 3 tries. Resolves `signed_in`, `sent` (the site
+     * asks for more), `failed`, `cancelled` or `expired`.
+     */
+    async signIn({ site, reason, fields, next = false }) {
+      const began = Date.now();
+      const title = fields.includes('password') ? `Sign in to ${site}` : `Enter the code for ${site}`;
+      const step = emit(thread, { id: id('ev'), kind: 'step', task_id: taskId, tool: 'request_sign_in', title: `Waiting for you to sign in to ${site} on your iPhone`, detail: reason, status: 'running' });
+      currentStep = step;
+      const signInId = id('si');
+      const event = emit(thread, {
+        id: `${taskId}-signin-${signInId}`,
+        kind: 'sign_in',
+        task_id: taskId,
+        sign_in_id: signInId,
+        site,
+        title,
+        detail: reason,
+        fields,
+        attempt: 1,
+        status: 'pending',
+        expires_at: Date.now() + APPROVAL_MS,
+      });
+      console.log(`  Waiting for a sign-in to ${site}`);
+      const entry = { site, fields, attempt: 1, busy: false, resolve: () => {} };
+      signIns.set(signInId, entry);
+      const answer = () =>
+        new Promise((resolve) => {
+          const timer = setTimeout(() => finish({ expired: true }), event.expires_at - Date.now());
+          const wake = () => finish({ stopped: true });
+          ctx.sleepers.add(wake);
+          function finish(result) {
+            clearTimeout(timer);
+            ctx.sleepers.delete(wake);
+            entry.resolve = () => {};
+            resolve(result);
+          }
+          entry.resolve = finish;
+        });
+      let status = 'failed';
+      for (;;) {
+        const result = await answer();
+        if (result.expired) status = 'expired';
+        else if (result.cancelled || result.stopped) status = 'cancelled';
+        if (!('right' in result)) break;
+        entry.busy = true;
+        entry.attempt += 1;
+        update(thread, event.id, { status: 'signing_in', attempt: entry.attempt, note: undefined });
+        await new Promise((resolve) => setTimeout(resolve, 1200 * PACE));
+        entry.busy = false;
+        if (result.right) {
+          status = next ? 'sent' : 'signed_in';
+          break;
+        }
+        if (entry.attempt > 3) break;
+        update(thread, event.id, { status: 'pending', note: 'Didn’t work, try again' });
+      }
+      signIns.delete(signInId);
+      update(thread, event.id, { status });
+      const words = { signed_in: `Signed in to ${site}`, sent: `Signed in to ${site}`, failed: `Couldn’t sign in to ${site}`, cancelled: `Didn’t sign in to ${site}`, expired: `No sign-in to ${site} in time` };
+      update(thread, step.id, { status: status === 'signed_in' || status === 'sent' ? 'done' : 'failed', title: words[status], elapsed_ms: Date.now() - began });
+      currentStep = null;
+      if (ctx.stopped) throw new Stopped();
+      return status;
+    },
     frame: (app, window, name) => showFrame(ctx, app, window, name),
   };
 
@@ -815,6 +901,7 @@ function sendFrame(conn, ctx) {
 
 function pick(text) {
   const t = text.toLowerCase();
+  if (/\b(github|sign in|log in|login)\b/.test(t)) return signInScenario;
   if (/\b(timer|alarm|wake me|where am i|where i am|directions|navigate|take me to)\b/.test(t)) return phoneScenario;
   if (/\b(buy|order|purchase|checkout)\b/.test(t)) return safariScenario;
   if (/\b(delete|trash|clean|clear out|tidy)\b/.test(t)) return finderScenario;
@@ -880,6 +967,29 @@ async function webScenario(s, text) {
   await s.web('web_search', `Searching the web for “${query}”`);
   await s.think(300);
   await s.say(`I looked up “${query}”, but I’m the mock Aero, so I can only pretend. The real one would tell you what it found.`);
+}
+
+/** A site Aero's browser isn't signed in to: they sign in from the phone, then enter the code it asks for. */
+async function signInScenario(s) {
+  await s.think(400);
+  await s.say('Checking GitHub.');
+  await s.web('web_open', 'Opening github.com/notifications', 900);
+  await s.web('web_read', 'Reading the page', 600);
+  const reason = 'To check your GitHub notifications';
+  const first = await s.signIn({ site: 'github.com', reason, fields: ['username', 'password'], next: true });
+  const second = first === 'sent' ? await s.signIn({ site: 'github.com', reason, fields: ['code'] }) : first;
+  if (second !== 'signed_in') {
+    await s.say(
+      second === 'expired'
+        ? 'You didn’t get to sign in to GitHub, so I stopped there. Ask me again when you have a sec.'
+        : 'Okay, I didn’t sign in to GitHub.',
+    );
+    return { status: 'done', summary: 'Didn’t sign in to GitHub' };
+  }
+  await s.web('web_read', 'Reading your notifications', 900);
+  await s.think(300);
+  await s.say('You have 3: Priya asked for your review on “Fix sync on wake”, CI failed on main, and Sam mentioned you in #412.');
+  return { status: 'done', summary: 'Checked GitHub notifications' };
 }
 
 /** What only the iPhone can do: a timer or an alarm, where they are, directions in Maps. */
