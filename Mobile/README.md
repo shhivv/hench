@@ -18,14 +18,21 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
   Aero's reply to what came before, until its turn. Times show between messages after a gap of 15 minutes. A reply
   that only needs words is only words. Work on the computer shows as one compact bubble ("Working in Mail", the
   current step, the time, Stop) that opens to the steps and a live picture, and folds to one line when it's done
-  ("Done in Mail · 4 steps"). Searching the web and saving to memory are quiet lines under the reply.
+  ("Done in Mail · 4 steps"). Searching the web and saving to memory are quiet lines under the reply; setting a
+  timer, an alarm or a reminder, opening something, finding places, directions, the location or the weather show
+  nothing at all (Aero's reply says what it did).
 - **Replies**, as inline replies in Messages: touch and hold a message and choose Reply. The message then shows "1
   Reply" / "3 Replies" under it, which opens the replies (their own thread, starting with the message they reply to).
   A reply thread left without a reply in it is deleted, as a reply in Messages exists only once it's sent.
 - **Aero's details** (tap Aero's name at the top), like a contact's: Access (the computer, with Connected, Working now
   or Offline, which opens the **computer**: what Aero is doing there now with its live picture, its permissions there,
-  everything it has done by day, and the Mac's Aero version and address), Threads, Memory, Planner, and Forget This
-  iPhone.
+  everything it has done by day, and the Mac's Aero version and address; then Timers & Alarms and Location on this
+  iPhone, each with its state and Allow or Settings), Threads, Memory, Planner, and Forget This iPhone.
+- **On this iPhone** (`../docs/aero-device.md`), Aero sets timers and alarms (AlarmKit, iOS 26: a timer counts down
+  on the Lock Screen and in the Dynamic Island), finds where you are, and opens links, Maps directions and Shortcuts,
+  when the Mac's Aero asks: on the local network, or through iCloud even with the app closed. Each asks with Apple's
+  prompt the first time, while the app is open; asked while it's closed, it fails, and the conversation offers a
+  one-tap Allow next time you open it. Finding where you are and opening things work only while the app is open.
 - Approvals come up as a sheet over any screen, Aero's details and the live picture included.
 
 ## Aero Cloud
@@ -64,10 +71,13 @@ It behaves like the Mac: one main thread that is always there, side threads bran
 time across threads, and messages sent while it's busy waiting their turn (those waiting in one thread are answered
 together). Most replies are only words: try "hey", "what can you do?" or "thanks". "Email Sam that I'm running late"
 works in Mail, "order The Overstory" in Safari (one step fails and is retried), "clean up my Downloads" in Finder, each
-with an approval; "what's the weather?" searches the web; "remember that Sam is vegetarian" saves to memory.
+with an approval; "what's the weather?" searches the web; "remember that Sam is vegetarian" saves to memory. "Set a
+timer for 10 minutes", "wake me at 7:30", "where am I?" and "directions to the Ferry Building" ask the phone, as quiet
+steps (`xcrun simctl location <UDID> set 37.7955,-122.3937` gives the simulator a place).
 
-Type `help` in its terminal for commands: a new pairing code, `say <words>` (Aero texts first), the planner signed out,
-a permission missing, dropped connections. `MOCK_PACE=3 npm run mock-mac` runs three times slower (handy for watching
+Type `help` in its terminal for commands: a new pairing code, `say <words>` (Aero texts first), `action <name> [json]`
+(asks the phone, e.g. `action iphone_timer {"action":"set","seconds":60}`), the planner signed out, a permission
+missing, dropped connections. `MOCK_PACE=3 npm run mock-mac` runs three times slower (handy for watching
 or screenshots), `MOCK_READ_SECONDS` sets how long a message is only "Delivered" before Aero starts on it (0.6 by
 default), and `APPROVAL_SECONDS=15` makes approvals expire sooner. Its state is in `tools/.mock-mac/`; delete
 `state.json` there to start the conversation over (then pair again).
@@ -104,6 +114,8 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
   client and the connection controller (sending, queueing, branching, the Mac's work, `device.link`). `cloud.ts` mirrors
   the synced copy, `cloudSocket.ts` is the connection through iCloud, `discovery.ts` what Set Up offers from it, and
   `notifications.ts` when to ask for notifications and where a tap goes.
+- `src/device/`: what Aero does on this iPhone: running an `action` and answering it (`actions.ts`), taking `Action`
+  records from iCloud (`cloudActions.ts`), and what Aero may use here, with the Allow offer (`access.ts`).
 - `src/state/`: the store, applying events by id and `seq` and counting replies (`events.ts`), folding a thread into
   chat items with times and receipts (`fold.ts`), and the list of work on the computer (`tasks.ts`).
 - `src/ui/`: shared views. `chat/` is the conversation (bubbles, the work bubble, the message menu); `work.tsx` the
@@ -112,6 +124,10 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
   and the end-to-end encrypted relay channel.
 - `modules/aero-cloud/`: a local Expo module: a `CKSyncEngine` on the private database with its copy in SQLite, the
   records the phone writes, notification permission, the `Alert` subscription and taps.
+- `modules/aero-device/`: a local Expo module: AlarmKit timers and alarms, one location fix with its place, opening
+  links, and each one's permission.
 - `plugins/withAeroCloud.js`: adds the notification service extension (`plugins/aero-notifications/`) to the generated
-  project, with the app's iCloud entitlements. The app's own entitlements and iOS 17 are in `app.json`.
+  project, with the app's iCloud entitlements; `plugins/withAeroAlarms.js` the widget extension with a timer's
+  countdown (`plugins/aero-alarms/`). Both use `plugins/extensionTarget.js`. The app's own entitlements, usage
+  descriptions and iOS 17 are in `app.json`.
 - `tools/mock-mac.mjs`: a stand-in for the Mac side; `tools/frames/` holds the window pictures it sends.
