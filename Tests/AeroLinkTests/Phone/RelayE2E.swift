@@ -1,1 +1,0 @@
-../../../Mobile/modules/aero-socket/ios/RelayE2E.swift

@@ -24,8 +24,6 @@ public final class PairingStore: @unchecked Sendable {
     /// Failed attempts from one address allowed per minute.
     static let failureLimit = 5
 
-    /// Where the store keeps its files; the relay's pending revocations live here too.
-    let directory: URL
     private let url: URL
     private let lock = NSLock()
     private var devicesByID: [String: PairedDevice]
@@ -34,7 +32,6 @@ public final class PairingStore: @unchecked Sendable {
     private let now: () -> Date
 
     public init(directory: URL, now: @escaping () -> Date = Date.init) {
-        self.directory = directory
         url = directory.appendingPathComponent("devices.json")
         self.now = now
         let saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([PairedDevice].self, from: $0) } ?? []
@@ -47,13 +44,11 @@ public final class PairingStore: @unchecked Sendable {
 
     /// A new pairing code, replacing any open one. It works once, for `codeLifetime`.
     public func newCode() -> (code: String, expires: Date) {
-        let made = lock.withLock { () -> (code: String, expires: Date) in
+        lock.withLock { () -> (code: String, expires: Date) in
             let made = (value: Base64URL.random(bytes: 16), expires: now().addingTimeInterval(Self.codeLifetime))
             code = made
             return (made.value, made.expires)
         }
-        tell(.codeIssued(code: made.code, expires: made.expires))
-        return made
     }
 
     /// The open code, while it works.
@@ -67,7 +62,7 @@ public final class PairingStore: @unchecked Sendable {
     /// Pairs a phone that presented the open code: the code is used up, and the phone's token is returned. A phone
     /// that pairs again (same device id) gets a new token; its old one stops working.
     public func pair(code presented: String, device: [String: Any], address: String) throws -> (PairedDevice, token: String) {
-        let paired = try lock.withLock { () -> (PairedDevice, token: String) in
+        try lock.withLock { () -> (PairedDevice, token: String) in
             try checkNotBlocked(address)
             guard let open = code, open.expires > now() else {
                 recordFailure(address)
@@ -81,8 +76,6 @@ public final class PairingStore: @unchecked Sendable {
             code = nil
             return issue(id: id, device: device)
         }
-        tell(.codeUsed)
-        return paired
     }
 
     /// A token for a phone that is already trusted another way, with no pairing code: an iPhone on the person's own
@@ -127,28 +120,6 @@ public final class PairingStore: @unchecked Sendable {
             devicesByID[deviceID] = nil
             save()
         }
-        tell(.revoked(deviceID: deviceID))
-    }
-
-    // MARK: Changes
-
-    /// What the link server keeps the relay in step with.
-    enum Change {
-        case codeIssued(code: String, expires: Date)
-        case codeUsed
-        case revoked(deviceID: String)
-    }
-
-    private var observer: (@Sendable (Change) -> Void)?
-
-    /// Told of each change, after the store's lock is released.
-    var onChange: (@Sendable (Change) -> Void)? {
-        get { lock.withLock { observer } }
-        set { lock.withLock { observer = newValue } }
-    }
-
-    private func tell(_ change: Change) {
-        onChange?(change)
     }
 
     private func checkNotBlocked(_ address: String) throws {

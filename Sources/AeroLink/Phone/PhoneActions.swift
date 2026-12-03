@@ -1,7 +1,7 @@
 import Foundation
 import HostKit
 
-/// How the Mac reaches phones on the local network (and through the relay): the link server.
+/// How the Mac reaches phones on the local network: the link server.
 public protocol PhoneLocalLink: AnyObject, Sendable {
     /// The phones connected now, by device id.
     var connectedDeviceIDs: Set<String> { get }
