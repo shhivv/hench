@@ -72,13 +72,15 @@ if $INSTALL; then
     ditto "$APP" "$STAGE/$NAME.app"
     # Finish copying and validation before stopping the running app.
     codesign --verify --strict "$STAGE/$NAME.app"
-    pkill -x Aero || true
-    pkill -x ThirdHand || true
+    # Matched by the Mac bundle's executable path, not the bare process name: the iPhone app in the Simulator is
+    # also a process named Aero (Aero.app/Aero), and must be left alone.
+    MAC_APPS='(Aero\.app/Contents/MacOS/Aero|ThirdHand\.app/Contents/MacOS/ThirdHand)( |$)'
+    pkill -f "$MAC_APPS" || true
     for ((attempt=0; attempt<50; attempt++)); do
-        if ! pgrep -x Aero >/dev/null && ! pgrep -x ThirdHand >/dev/null; then break; fi
+        if ! pgrep -f "$MAC_APPS" >/dev/null; then break; fi
         sleep 0.1
     done
-    if pgrep -x Aero >/dev/null || pgrep -x ThirdHand >/dev/null; then
+    if pgrep -f "$MAC_APPS" >/dev/null; then
         echo "Aero did not quit; installation stopped without replacing it." >&2
         exit 1
     fi
