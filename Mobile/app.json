@@ -82,7 +82,8 @@
           }
         }
       ],
-      "./plugins/withAeroCloud"
+      "./plugins/withAeroCloud",
+      "./plugins/withAeroAlarms"
     ],
     "experiments": {
       "typedRoutes": true,
