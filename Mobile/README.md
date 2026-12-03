@@ -27,7 +27,7 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
 - **Aero's details** (tap Aero's name at the top), like a contact's: Access (the computer, with Connected, Working now
   or Offline, which opens the **computer**: what Aero is doing there now with its live picture, its permissions there,
   everything it has done by day, and the Mac's Aero version and address; then Timers & Alarms and Location on this
-  iPhone, each with its state and Allow or Settings), Threads, Memory, Planner, and Forget This iPhone.
+  iPhone, each with its state and Allow or Settings), Threads, Memory, Thinking, and Forget This iPhone.
 - **On this iPhone** (`../docs/aero-device.md`), Aero sets timers and alarms (AlarmKit, iOS 26: a timer counts down
   on the Lock Screen and in the Dynamic Island), finds where you are, and opens links, Maps directions and Shortcuts,
   when the Mac's Aero asks: on the local network, or through iCloud even with the app closed. Each asks with Apple's
@@ -39,7 +39,8 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
 
 Away from the Mac's network the app reaches it through CloudKit, in the person's private iCloud database (container
 `iCloud.com.getaero.app`, zone `Aero`, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
-Macs with Aero on it and, with one, just connects (with more, you pick); then it asks the Mac for a local-network
+Macs with Aero on it and, with one, just connects (with more, you pick; with none yet, it looks again every 5 seconds
+and connects once Aero opens on one); then it asks the Mac for a local-network
 credential (`device.link`), so the phone goes straight to the Mac whenever they share a network. The QR code stays for
 iCloud signed out or another Apple ID.
 

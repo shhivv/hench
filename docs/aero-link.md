@@ -255,7 +255,7 @@ claude -p --output-format stream-json --verbose --include-partial-messages \
   (--session-id | --resume) <the thread's Claude session>
 ```
 
-with the request on standard input and a private working directory (`~/Library/Application Support/Aero/Planner`).
+with the request on standard input and a private working directory (`~/Library/Application Support/Aero/Link/planner`).
 Its only tools are Aero SDK's (`mcp__aero__*`, served by `Aero.app/Contents/MacOS/Aero mcp`), so every action passes
 Aero's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
 and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks

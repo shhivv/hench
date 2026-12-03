@@ -37,15 +37,15 @@ In **Settings** (the gear at the bottom of the sidebar, or ⌘,):
 3. Allow your **browsers** and **Mail**, so Aero can use them while you're away.
 4. Check that **Claude** is ready: Claude Code installed, and signed in (`claude`, then `/login`).
 
-Then pair your iPhone (**Aero › Pair iPhone…**) and text Aero from it, or let iPhones on your Apple ID reach it through
-iCloud.
+Then open Aero on your iPhone and text it. An iPhone on the same Apple ID finds Aero through iCloud and connects by
+itself; for one on another Apple ID, or without iCloud, scan the code in **Aero › Pair iPhone…**.
 
 **Erase everything** (Settings › Your Data) deletes what Aero keeps: the conversation and its history, what it
 remembers about you and the files it saved, paired iPhones, Claude Code's transcripts of Aero's sessions, and Aero's
 settings, on the Mac and in your iCloud. Aero's copy in iCloud goes first; if iCloud can't be reached, nothing is
 erased. Aero then reopens as new, and an iPhone on your Apple ID drops its copy when it sees the iCloud one gone.
 
-To think with the Claude API instead of Claude Code (for development), save a key with
+To think with the Claude API and your own Anthropic API key instead of Claude Code, save the key with
 `Aero.app/Contents/MacOS/Aero claude-key set` (the key on standard input; kept in the Keychain) and restart Aero.
 
 The app runs on macOS 14+. Apple Intelligence is not required.

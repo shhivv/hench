@@ -1,7 +1,7 @@
 # Aero SDK
 
 Aero SDK is the action layer under Aero, and the way other apps act on the Mac through it: any planner or app
-(Claude, ChatGPT, Codex, a phone app, later an on-device model) hands it bounded tasks. It does each step through
+(Claude, a phone app, later an on-device model) hands it bounded tasks. It does each step through
 the most semantic channel the Mac offers, checks the end state itself, and records what it changed so the run
 can be cleaned up and undone. It is not a planner and not a chat app: Aero, the personal assistant, is one of its
 clients. In these docs, "the host" means Aero SDK running in a process.
@@ -21,7 +21,7 @@ clients. In these docs, "the host" means Aero SDK running in a process.
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `AeroSDK` | The MCP server other apps connect to (`AeroServer`): every operation and the task tools, wired to the engine. |
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
-| `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, the Claude Code planner, approvals relayed to the phone, the live view. |
+| `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, Aero Cloud through the person's iCloud, Claude (through Claude Code or the Claude API), approvals relayed to the phone, the live view, texting first. |
 | `Aero` | The app: the personal assistant's Mac side. It runs Aero Link and hosts Aero SDK, so the SDK runs under the app's permissions; its window shows what Aero did on the Mac (following the conversation in-process); `Aero mcp` is the bridge other apps start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Aero`.
