@@ -11,6 +11,8 @@ import MacSystem
 public actor LinkCoordinator: LinkServerDelegate {
     public nonisolated let server: LinkServer
     public nonisolated let pairing: PairingStore
+    /// What Aero asks of the person's iPhone (timers, where it is, opening a link): which phone, and its answers.
+    public nonisolated let phone: PhoneActions
     private let host: ActionHost
     private let threadsDirectory: URL
     /// Aero's version, as `status` gives it.
@@ -72,16 +74,19 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// The planner is the person's Claude Code (`plannerOverride`: an executable to use instead, for tests).
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
-                home: AeroHome = AeroHome()) {
+                home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions()) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
-        self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home)
+        self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
+                  phone: phone)
     }
 
+    /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts.
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
-                model: String = "claude-opus-5-5", home: AeroHome = AeroHome()) {
+                model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions()) {
         self.host = host
+        self.phone = phone
         self.version = version
         self.harness = harness
         self.home = home
@@ -94,10 +99,11 @@ public actor LinkCoordinator: LinkServerDelegate {
         if threads[LinkThread.mainID] == nil { threads[LinkThread.mainID] = .main() }
     }
 
-    public func start() {
+    public func start() async {
         home.prepare()
         server.delegate = self
         server.start()
+        await phone.attach(local: server)
         loops = [
             repeating(every: 0.4) { await $0.watchApprovals() },
             repeating(every: 1.0 / 3.0) { await $0.sendLiveFrame() },
@@ -272,6 +278,7 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     public nonisolated func linkServer(_ server: LinkServer, connected device: PairedDevice, connection: UUID) {
         Task { await self.greet(connection) }
+        Task { await self.phone.heard(from: device.id) }
     }
 
     public nonisolated func linkServer(_ server: LinkServer, closed connection: UUID) {}
@@ -282,6 +289,8 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// One request from a phone. `connection` is its connection to the link server; nil when it came through iCloud.
     private func handle(_ type: String, _ body: JSONValue, device: PairedDevice, connection: UUID?) async throws -> JSONValue {
+        // The phone texted from last, and reachable, is the one Aero's iPhone tools ask.
+        await phone.heard(from: device.id, texted: type == "message.send" || type == "task.start")
         switch type {
         case "ping":
             return ["at": .number(Double(LinkClock.nowMs()))]
@@ -353,6 +362,12 @@ public actor LinkCoordinator: LinkServerDelegate {
             Task {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 server.disconnect(deviceID: phoneID)
+            }
+            return [:]
+        case "action.result":
+            // A phone's answer to something Aero asked of it (docs/aero-device.md).
+            guard await phone.answer(body, from: device.id) else {
+                throw LinkError.notFound("Aero is no longer waiting for that.")
             }
             return [:]
         case "device.link":
@@ -773,7 +788,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         var event = LinkEvent(id: eventID, kind: "approval", taskID: taskID)
         event.approvalID = request.id
         event.risks = risks
-        event.title = ApprovalText.title(risks: risks, app: appName)
+        event.title = ApprovalText.title(risks: risks, app: appName, op: request.op)
         event.detail = ApprovalText.detail(subject: subject, op: request.op, windowTitle: windowTitle)
         event.app = appName.map { LinkApp(name: $0, bundleID: subject?.bundleID ?? found?.bundleID, pid: pid) }
         event.windowID = windowID

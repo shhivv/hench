@@ -68,7 +68,7 @@ address for a minute.
 
 Every message is a JSON object with a `type`. The phone's requests carry an `id` (a string it chooses); the Mac
 answers each with a `result` carrying the same `id`. Messages the Mac sends on its own (`event`, `frame`,
-`status`) carry no `id`. Field names are snake_case. Times are milliseconds since 1970 (`at`, `*_at`).
+`status`) carry no `id`; an `action` carries the id its `action.result` answers with. Field names are snake_case. Times are milliseconds since 1970 (`at`, `*_at`).
 
 ### Authentication
 
@@ -119,6 +119,7 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `live.unwatch` | | `{}` |
 | `ping` | | `{"at"}` |
 | `device.unpair` | | `{}`; the Mac forgets this iPhone (its token stops working) and closes the connection |
+| `action.result` | `id` (the `action`'s), `ok`, `data` or `error` | `{}`; `not_found` when the Mac no longer waits for it. The answer to an `action` push (`aero-device.md`) |
 
 ### Conversation
 
@@ -152,6 +153,7 @@ it has (the result has no `task_id`).
 {"type": "frame", "task_id": "…", "app": "Mail", "window": "New Message", "width": 900, "height": 640,
  "format": "jpeg", "data": "<base64>", "seq": 12, "at": 1764671234000}
 {"type": "status", "status": Status}                   // whenever a field of Status changes
+{"type": "action", "id": "<uuid>", "name": "iphone_timer", "args": {…}}  // Aero asks this phone something (aero-device.md)
 ```
 
 ### Types

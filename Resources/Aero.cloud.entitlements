@@ -3,7 +3,8 @@
 <plist version="1.0">
 <dict>
     <!-- Aero.entitlements, plus Aero Cloud's (docs/aero-cloud.md): iCloud's CloudKit in container iCloud.com.aero.app,
-         in Production as a Developer ID app always is, and CloudKit's pushes. Scripts/build.sh signs with this file only
+         in Production as a Developer ID app always is, and CloudKit's pushes; and WeatherKit, for the weather tool
+         (docs/aero-device.md). Scripts/build.sh signs with this file only
          when it embeds a Developer ID provisioning profile that grants all of these: without one, macOS won't launch
          an app that claims them. Keep the first three in step with Aero.entitlements. -->
     <key>com.apple.security.automation.apple-events</key>
@@ -28,5 +29,7 @@
     <string>Production</string>
     <key>com.apple.developer.aps-environment</key>
     <string>production</string>
+    <key>com.apple.developer.weatherkit</key>
+    <true/>
 </dict>
 </plist>

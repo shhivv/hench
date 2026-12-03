@@ -21,10 +21,12 @@ public struct CloudDevice: Hashable, Sendable, Identifiable {
 /// - the `Mac` record: who this Mac is, its status, how to reach it on the local network, renewed every 5 minutes;
 /// - `Reply` records: each `Command` handled once, in `at` order, as a request from device `icloud:<device id>`;
 /// - `Frame` records: the live picture, at most every 3 seconds, while a phone watches through iCloud;
-/// - `Alert` records: what the person should be told now, which the phone shows as a notification.
+/// - `Alert` records: what the person should be told now, which the phone shows as a notification;
+/// - `Action` records: what Aero asks of an iPhone reached through iCloud (docs/aero-device.md), deleted once answered
+///   or after two minutes.
 ///
 /// "Allow iPhones on my Apple ID" off: commands are ignored and nothing is written but the `Mac` record, which says so.
-public actor CloudSync {
+public actor CloudSync: PhoneActionMailbox {
     public struct Timing: Sendable {
         /// How long changes gather before they are saved together.
         public var window: TimeInterval = 0.3
@@ -32,9 +34,12 @@ public actor CloudSync {
         public var fetchEvery: TimeInterval = 10
         /// How often the `Mac` record's `seenAt` is renewed and old replies and alerts are deleted.
         public var renewEvery: TimeInterval = 5 * 60
+        /// How long an action for an iPhone stays in iCloud unanswered.
+        public var actionLifetime: TimeInterval = 2 * 60
 
-        public init(window: TimeInterval = 0.3, fetchEvery: TimeInterval = 10, renewEvery: TimeInterval = 5 * 60) {
-            self.window = window; self.fetchEvery = fetchEvery; self.renewEvery = renewEvery
+        public init(window: TimeInterval = 0.3, fetchEvery: TimeInterval = 10, renewEvery: TimeInterval = 5 * 60,
+                    actionLifetime: TimeInterval = 2 * 60) {
+            self.window = window; self.fetchEvery = fetchEvery; self.renewEvery = renewEvery; self.actionLifetime = actionLifetime
         }
     }
 
@@ -106,6 +111,7 @@ public actor CloudSync {
         changes = continuation
         await coordinator.observe { continuation.yield($0) }
         await store.start { [weak self] event in await self?.received(event) }
+        await coordinator.phone.attach(cloud: self)
         status = await coordinator.status()
         lan = currentLAN()
         // Pictures left from the last run: nothing is uploading them now.
@@ -133,6 +139,7 @@ public actor CloudSync {
         changes?.finish()
         changes = nil
         await coordinator.observe { _ in }
+        await coordinator.phone.detach(cloud: self)
         await flush()
         await store.stop()
         saveState()
@@ -470,7 +477,10 @@ public actor CloudSync {
                 case "Command" where record.name.hasPrefix(commandPrefix) && record.plain["mac"]?.string == macID:
                     if !commands.contains(where: { $0.name == record.name }) { commands.append(record) }
                 case "Device":
-                    if let device = Self.device(record) { devices[device.id] = device }
+                    if let device = Self.device(record) {
+                        devices[device.id] = device
+                        if allows, let seen = device.seenAt { await coordinator.phone.seen(throughCloud: device.id, at: seen) }
+                    }
                 default:
                     break
                 }
@@ -480,6 +490,7 @@ public actor CloudSync {
                 case "Command": commands.removeAll { $0.name == name }
                 case "Reply": state.replies[name] = nil
                 case "Alert": state.alerts[name] = nil
+                case "Action": state.actions[name] = nil
                 case "Device": devices[String(name.dropFirst("device.".count))] = nil
                 default: break
                 }
@@ -493,6 +504,7 @@ public actor CloudSync {
                 state.mirrored[name] = nil
                 state.replies[name] = nil
                 state.alerts[name] = nil
+                state.actions[name] = nil
                 state.frames.removeAll { $0 == name }
             }
             saveStateSoon()
@@ -502,6 +514,7 @@ public actor CloudSync {
             state.mirrored = [:]
             state.replies = [:]
             state.alerts = [:]
+            state.actions = [:]
             state.frames = []
             saveState()
             if allows { await reconcile() }
@@ -587,10 +600,45 @@ public actor CloudSync {
         saveStateSoon()
     }
 
+    // MARK: Actions for an iPhone
+
+    private func actionName(_ id: String) -> String { "action.\(macID).\(id)" }
+
+    /// Saves an action for an iPhone reached through iCloud: the `action` push as an `Action` record, sent at once. It
+    /// is deleted when answered (`remove`), or after two minutes if it never is.
+    public func post(_ action: JSONValue, id: String, phone: String) async -> Bool {
+        guard allows else { return false }
+        let name = actionName(id)
+        state.actions[name] = Self.ms(Date())
+        saveStateSoon()
+        enqueue(CloudRecord(type: "Action", name: name, plain: ["mac": .string(macID), "device": .string(phone), "at": .date(Date())],
+                            encrypted: ["json": action.jsonString()]))
+        await flush()
+        let lifetime = timing.actionLifetime
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
+            await self?.expireAction(name)
+        }
+        return true
+    }
+
+    public func remove(actionID: String) async {
+        let name = actionName(actionID)
+        guard state.actions[name] != nil || saves[name] != nil else { return }
+        enqueueDelete(name)
+        await flush()
+    }
+
+    private func expireAction(_ name: String) async {
+        guard allows, state.actions[name] != nil else { return }
+        enqueueDelete(name)
+        await flush()
+    }
+
     // MARK: Cleaning up
 
-    /// Deletes replies older than an hour (the phone deletes those it read) and alerts older than a day, and forgets
-    /// what no longer needs remembering.
+    /// Deletes replies older than an hour (the phone deletes those it read), alerts older than a day and actions no
+    /// phone answered, and forgets what no longer needs remembering.
     func cleanUp(now: Date) async {
         let ms = Self.ms(now)
         state.handled = state.handled.filter { Double(ms - $0.value) < Self.handledLifetime * 1000 }
@@ -598,6 +646,7 @@ public actor CloudSync {
         guard allows else { return }
         for (name, at) in state.replies where Double(ms - at) >= Self.replyLifetime * 1000 { enqueueDelete(name) }
         for (name, at) in state.alerts where Double(ms - at) >= Self.alertLifetime * 1000 { enqueueDelete(name) }
+        for (name, at) in state.actions where Double(ms - at) >= timing.actionLifetime * 1000 { enqueueDelete(name) }
         saveStateSoon()
         await flush()
     }
@@ -662,4 +711,21 @@ struct CloudState: Codable {
     var alerted: [String: Int64] = [:]
     /// `Frame` records written and not yet deleted.
     var frames: [String] = []
+    /// `Action` records written and not yet deleted, and when.
+    var actions: [String: Int64] = [:]
+
+    init() {}
+
+    /// What an earlier version kept is read as it was; what it didn't know of starts empty.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mirrored = try container.decodeIfPresent([String: String].self, forKey: .mirrored) ?? [:]
+        handled = try container.decodeIfPresent([String: Int64].self, forKey: .handled) ?? [:]
+        ignored = try container.decodeIfPresent([String].self, forKey: .ignored) ?? []
+        replies = try container.decodeIfPresent([String: Int64].self, forKey: .replies) ?? [:]
+        alerts = try container.decodeIfPresent([String: Int64].self, forKey: .alerts) ?? [:]
+        alerted = try container.decodeIfPresent([String: Int64].self, forKey: .alerted) ?? [:]
+        frames = try container.decodeIfPresent([String].self, forKey: .frames) ?? []
+        actions = try container.decodeIfPresent([String: Int64].self, forKey: .actions) ?? [:]
+    }
 }

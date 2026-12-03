@@ -70,6 +70,9 @@ public struct PolicyRequest: Sendable {
     public var asksForRisks = false
     /// What the action does, in a line, for the person asked to approve it (an email's recipient and subject).
     public var action: String?
+    /// What the action does can't be seen beforehand (a shortcut runs whatever it holds): it always waits for a
+    /// person's approval, even when it names no risk.
+    public var opaque = false
 
     public init(
         op: String, opClass: OpClass, args: [String: JSONValue] = [:], target: PolicyTarget? = nil, elementLabel: String? = nil,

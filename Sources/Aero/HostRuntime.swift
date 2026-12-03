@@ -31,6 +31,8 @@ final class HostRuntime {
     private(set) var proactive: ProactiveEngine?
     /// The follow-ups Aero set (the `follow_up` operation), which the proactive engine sends when due.
     private let followUps = FollowUpStore()
+    /// What Aero asks of the person's iPhone (the `iphone_*` operations), through the link and Aero Cloud.
+    private let phone = PhoneActions()
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -42,6 +44,7 @@ final class HostRuntime {
         HostSetup.install(on: host)
         // Before the server lists the operations as tools.
         FollowUpOperation.register(host.operations, store: followUps)
+        PhoneOperations.register(host.operations, actions: phone)
         self.host = host
         Task {
             await host.start()
@@ -73,10 +76,12 @@ final class HostRuntime {
             if KeychainHelper.claudeKey() != nil {
                 let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
-                link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness)
+                link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
+                                       phone: phone)
                 Log.info("Aero Link thinks with the Claude API")
             } else {
-                link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version)
+                link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
+                                       phone: phone)
             }
             await link.start()
             self.link = link

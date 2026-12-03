@@ -14,6 +14,7 @@ public enum HostSetup {
         DataOperations.register(on: host)
         ScriptingOperations.register(on: host)
         EmailOperations.register(host.operations, mail: MailApp())
+        PlacesOperations.register(host.operations)
         UndoSetup.register(on: host)
         MacChecks.register(on: host)
         // What cleanup puts back: the app and window the user had in front. The clipboard is not read here (macOS

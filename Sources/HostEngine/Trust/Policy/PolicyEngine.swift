@@ -144,9 +144,12 @@ public struct PolicyEngine: Sendable {
                 return .deny(reason: "This would \(risk.rawValue), and the task does not allow \(risk.rawValue) actions", code: .riskNotAllowed)
             }
         }
-        guard !needingApproval.isEmpty else { return .allow }
+        guard !needingApproval.isEmpty || request.opaque else { return .allow }
         let hash = request.actionHash
         if request.approvedActionHash == hash { return .allow }
+        guard !needingApproval.isEmpty else {
+            return .needsApproval(reason: "What this does can't be checked beforehand, so it needs approval", actionHash: hash)
+        }
         let names = needingApproval.map(\.rawValue).joined(separator: ", ")
         return .needsApproval(reason: "Actions that \(names) need approval", actionHash: hash)
     }

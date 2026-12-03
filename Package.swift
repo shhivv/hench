@@ -13,7 +13,7 @@ import PackageDescription
 //   MacInput      tiers 3-4: per-process (SkyLight) and foreground input, text entry
 //   MacDisplay    virtual display, window parking, ScreenCaptureKit capture, Vision OCR
 //   MacScripting  tier 1: Apple Events, scripting dictionaries, Shortcuts, App Intents, URL schemes
-//   MacData       tier 0: app lifecycle, files, shell in a pty, defaults, clipboard, calendars, contacts
+//   MacData       tier 0: app lifecycle, files, shell in a pty, defaults, clipboard, calendars, contacts, maps, weather
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
 //   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use

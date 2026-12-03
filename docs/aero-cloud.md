@@ -51,6 +51,7 @@ Record names are given; `<mac>` is the Mac's id (`LinkIdentity`'s id, the same a
 | `Frame` | `frame.<mac>.<task id>` | Mac | `seq` (Int64), `at` (Date) | `meta` (JSON) | The screenshot while a phone watches a task: the `frame` push without `data` (`type`, `task_id`, `app`, `window`, `width`, `height`, `format`, `seq`, `at`); the JPEG is the asset `image` (CKAsset, encrypted by CloudKit). At most one every 3 seconds; deleted when the task ends. |
 | `Alert` | `alert.<mac>.<uuid>` | Mac | `mac`, `thread`, `event` | `title`, `body` | Something the person should be told now (see Notifications). Deleted after a day. |
 | `Device` | `device.<device id>` | iPhone | `seenAt` (Date) | `info` (JSON) | The phone: `{id, name, model, os, app}`. Lets the Mac list the iPhones that reach it. |
+| `Action` | `action.<mac>.<uuid>` | Mac | `mac`, `device`, `at` (Date) | `json` | Something Aero asks of that iPhone: exactly the local network's `action` push (aero-device.md). The phone answers with an `action.result` command; the Mac deletes the record once answered, or after 2 minutes. |
 
 `<uuid>` is lowercase. A phone's `device` id is the one it uses on the local network (from `vault.ts`).
 
@@ -62,7 +63,7 @@ The phone keeps its one `Connection` and protocol; only the socket underneath ch
   (from `seenAt`), `threads.list`, `thread.get` (from `Thread` and `Event` records), `tasks.list` (from task events).
 - **Sends the rest as `Command` records** and resolves each from its `Reply`: `message.send`, `task.stop`,
   `approval.respond`, `thread.branch`, `thread.delete`, `live.watch`, `live.unwatch`, `device.unpair`,
-  `device.link`. A command without a reply in 30 seconds fails with `timeout`; the outbox shows it as not delivered,
+  `device.link`, and `action.result` (the answer to an `Action` record). A command without a reply in 30 seconds fails with `timeout`; the outbox shows it as not delivered,
   as it does now.
 - **Pushes** `event` messages as `Event` records arrive or change, `status` when the `Mac` record does, and `frame`
   when a `Frame` record does.
@@ -118,7 +119,11 @@ Profiles), and on the Mac that builds Aero.
 1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.aero.app`.
 2. **The App IDs.** Identifiers › App IDs: `com.aero.app` (macOS; register it if it isn't there), and turn on
    **iCloud** (CloudKit; Configure: check `iCloud.com.aero.app`) and **Push Notifications**. The iPhone app's
-   `com.aero.mobile` gets the same two, with the same container.
+   `com.aero.mobile` gets the same two, with the same container. `com.aero.app` also needs **WeatherKit**, on both
+   its Capabilities and its App Services tabs, for the `weather` tool (aero-device.md): `Resources/Aero.cloud.entitlements`
+   claims it, so a profile made before WeatherKit was turned on stops the build ("doesn't grant
+   com.apple.developer.weatherkit") until you download a new one (step 3). WeatherKit can take up to half an hour
+   to start answering for a new App ID.
 3. **The Mac's profile.** Profiles › + › Distribution › **Developer ID**, App ID `com.aero.app`, the Developer ID
    Application certificate that `.aero-signing-identity` pins (`security find-identity -v -p codesigning` shows its
    hash), then Download. Keep the `.provisionprofile` outside the repository, and put its path in an untracked file at
