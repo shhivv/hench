@@ -164,6 +164,24 @@ final class RelayLiveTests: XCTestCase {
         XCTAssertEqual(paired["ok"] as? Bool, true, "\(paired)")
     }
 
+    /// Quiet connections stay up: the Mac's past its keepalive and silence limits, the phone's past its request
+    /// timeout. Takes 75 seconds, so it runs only with AERO_LIVE_RELAY_SLOW=1 as well.
+    func testQuietConnectionsStayUp() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AERO_LIVE_RELAY_SLOW"] == "1", "set AERO_LIVE_RELAY_SLOW=1 to run")
+        let code = server.pairing.newCode().code
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let quiet = try phone(.pairingCode(code))
+        try await quiet.open()
+        let paired = try await quiet.request(["type": "pair", "protocol": 1, "code": code, "device": device])
+        XCTAssertEqual(paired["ok"] as? Bool, true, "\(paired)")
+        try await Task.sleep(nanoseconds: 75_000_000_000)
+        XCTAssertTrue(server.relayConnected)
+        XCTAssertEqual(macProxy.connectionCount, 1, "the Mac never reconnected")
+        XCTAssertNil(quiet.closed)
+        let answer = try await quiet.request(["type": "ping"])
+        XCTAssertEqual((answer["data"] as? [String: Any])?["device"] as? String, "Relay iPhone")
+    }
+
     func testAPhoneIsToldWhenTheMacIsAway() async throws {
         let code = server.pairing.newCode().code
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -285,6 +303,7 @@ final class RecordingProxy: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [Frame] = []
     private var connections: [NWConnection] = []
+    private var accepted = 0
 
     init(upstreamHost: String, upstreamPort: UInt16) throws {
         self.upstreamHost = upstreamHost
@@ -300,6 +319,8 @@ final class RecordingProxy: @unchecked Sendable {
     }
 
     var url: URL { URL(string: "ws://127.0.0.1:\(listener.port?.rawValue ?? 0)")! }
+    /// Connections accepted so far.
+    var connectionCount: Int { lock.withLock { accepted } }
     var frames: [Frame] { lock.withLock { recorded } }
 
     /// Cuts every connection, as a network change would.
@@ -318,6 +339,7 @@ final class RecordingProxy: @unchecked Sendable {
     private func accept(_ client: NWConnection) {
         let upstream = NWConnection(host: NWEndpoint.Host(upstreamHost), port: NWEndpoint.Port(rawValue: upstreamPort)!, using: .tcp)
         connections += [client, upstream]
+        lock.withLock { accepted += 1 }
         var fromClient = FrameParser()
         var fromRelay = FrameParser()
         var request: Data? = Data()  // The client's upgrade request, until all of it has arrived.
