@@ -198,7 +198,8 @@ enum DriverOperations {
         registry.register(OperationSpec(
             name: "windows", title: "An app's windows",
             description: "All of an app's windows: those on screen front to back, then minimized ones and a hidden app's. Each has a window_id that observe and the input tools accept.",
-            inputSchema: schema(["pid": ["type": "integer"]], required: ["pid"]), opClass: .observe, group: .driver, readOnly: true, idempotent: true
+            inputSchema: schema(["pid": ["type": "integer"]], required: ["pid"]), opClass: .observe, group: .driver, readOnly: true, idempotent: true,
+            needsScreen: true
         )) { args, context in
             let pid = try pid(args)
             try await authorize(context, "windows", .observe, args, pid: pid)
@@ -224,7 +225,7 @@ enum DriverOperations {
                 "query": ["type": "string"],
                 "screenshot": ["type": "boolean", "description": "Also return a PNG of the window."],
             ], required: ["pid"]),
-            opClass: .observe, group: .driver, readOnly: true
+            opClass: .observe, group: .driver, readOnly: true, needsScreen: true
         )) { args, context in
             let pid = try pid(args), window = try window(args)
             try await authorize(context, "observe", .observe, args, pid: pid, window: window)
@@ -251,7 +252,7 @@ enum DriverOperations {
                 "quiet_s": ["type": "number", "minimum": 0, "maximum": 30],
                 "timeout_s": ["type": "number", "minimum": 0, "maximum": 30],
             ], required: ["snapshot"]),
-            opClass: .observe, group: .driver, readOnly: true
+            opClass: .observe, group: .driver, readOnly: true, needsScreen: true
         )) { args, context in
             let snapshot = try driver.snapshots.snapshot(try args.string("snapshot"))
             try await authorize(context, "settle", .observe, args, pid: snapshot.pid, window: snapshot.windowID)
@@ -269,7 +270,7 @@ enum DriverOperations {
             name: "wait", title: "Wait for a window to change",
             description: "Wait until the app's structure changes after a snapshot (a sheet, window or menu comes or goes), or until timeout_s (default 1), then return a fresh snapshot. Use it after an action that should open something.",
             inputSchema: schema(["snapshot": ["type": "string"], "timeout_s": ["type": "number", "minimum": 0, "maximum": 30]], required: ["snapshot"]),
-            opClass: .observe, group: .driver, readOnly: true
+            opClass: .observe, group: .driver, readOnly: true, needsScreen: true
         )) { args, context in
             let snapshot = try driver.snapshots.snapshot(try args.string("snapshot"))
             try await authorize(context, "wait", .observe, args, pid: snapshot.pid, window: snapshot.windowID)
@@ -322,7 +323,7 @@ enum DriverOperations {
                 "dx": ["type": "number"], "dy": ["type": "number"],
                 "settle": settleProperty,
             ], required: ["snapshot", "action"]),
-            opClass: .act, group: .driver, destructive: true
+            opClass: .act, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let snapshot = try driver.snapshots.snapshot(try args.string("snapshot"))
             guard let kind = ActionKind(rawValue: try args.string("action")) else {
@@ -352,7 +353,7 @@ enum DriverOperations {
                 "path": ["anyOf": [["type": "string"], ["type": "array", "items": ["type": "string"]]]],
                 "settle": settleProperty,
             ], required: ["pid", "path"]),
-            opClass: .act, group: .driver, destructive: true
+            opClass: .act, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let pid = try pid(args)
             guard let pathValue = args["path"] else { throw HostError.invalidArguments("path is required") }
@@ -379,7 +380,7 @@ enum DriverOperations {
             name: "screenshot", title: "Screenshot a window",
             description: "PNG of the app's window, for canvases and custom-drawn UI that observe does not cover. scale is image pixels per window point: divide pixel positions by it for click_at.",
             inputSchema: schema(["pid": ["type": "integer"]].merging(rawCommon) { a, _ in a }, required: ["pid"]),
-            opClass: .observe, group: .driver, readOnly: true
+            opClass: .observe, group: .driver, readOnly: true, needsScreen: true
         )) { args, context in
             let pid = try pid(args)
             let snapshot = try args.optionalString("snapshot").map(driver.snapshots.snapshot)
@@ -394,7 +395,7 @@ enum DriverOperations {
             description: "The text in the app's window as Vision reads it from pixels, for what observe does not expose (canvases, images, custom-drawn UI). Each line has its text, confidence and bounds in points from the window's top-left corner, the coordinates click_at takes. find keeps lines containing it, whole-line matches first; fast trades accuracy for speed.",
             inputSchema: schema(["pid": ["type": "integer"], "find": ["type": "string"], "fast": ["type": "boolean"]].merging(rawCommon) { a, _ in a },
                                 required: ["pid"]),
-            opClass: .observe, group: .driver, readOnly: true
+            opClass: .observe, group: .driver, readOnly: true, needsScreen: true
         )) { args, context in
             let pid = try pid(args)
             let snapshot = try args.optionalString("snapshot").map(driver.snapshots.snapshot)
@@ -456,7 +457,7 @@ enum DriverOperations {
                 "count": ["type": "integer", "minimum": 1, "maximum": 3],
                 "modifiers": ["type": "array", "items": ["type": "string", "enum": ["MOD", "SHIFT", "ALT", "CTRL"]]],
             ].merging(inputCommon) { a, _ in a }, required: ["pid", "x", "y"]),
-            opClass: .rawInput, group: .driver, destructive: true
+            opClass: .rawInput, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let x = try args.double("x"), y = try args.double("y"), count = try args.optionalInt("count") ?? 1
             let buttonName = try args.optionalString("button") ?? "left"
@@ -478,7 +479,7 @@ enum DriverOperations {
                 "pid": ["type": "integer"],
                 "points": ["type": "array", "minItems": 2, "items": ["type": "array", "items": point, "minItems": 2, "maxItems": 2]],
             ].merging(inputCommon) { a, _ in a }, required: ["pid", "points"]),
-            opClass: .rawInput, group: .driver, destructive: true
+            opClass: .rawInput, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let points = try (args["points"]?.arrayValue ?? []).map { item -> (Double, Double) in
                 guard let pair = item.arrayValue, pair.count == 2, let x = pair[0].doubleValue, let y = pair[1].doubleValue else {
@@ -497,7 +498,7 @@ enum DriverOperations {
             description: "Scroll the content under x, y by dx, dy points; positive dy shows what is above.",
             inputSchema: schema(["pid": ["type": "integer"], "x": point, "y": point, "dx": point, "dy": point].merging(inputCommon) { a, _ in a },
                                 required: ["pid", "x", "y"]),
-            opClass: .rawInput, group: .driver, destructive: true
+            opClass: .rawInput, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let x = try args.double("x"), y = try args.double("y")
             let dx = (try args.optionalDouble("dx") ?? 0).rounded(), dy = (try args.optionalDouble("dy") ?? 0).rounded()
@@ -510,7 +511,7 @@ enum DriverOperations {
             name: "press", title: "Press a key",
             description: "Press a key (ENTER, TAB, ESCAPE, ARROW_DOWN...) or a chord (MOD+S; MOD is Command) in the app.",
             inputSchema: schema(["pid": ["type": "integer"], "keys": ["type": "string"]].merging(inputCommon) { a, _ in a }, required: ["pid", "keys"]),
-            opClass: .rawInput, group: .driver, destructive: true
+            opClass: .rawInput, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let chord = try KeyChord(parsing: try args.string("keys"))
             return try await raw("press", args, context, chord: chord) { input, target in try input.press(target, chord: chord) }
@@ -520,7 +521,7 @@ enum DriverOperations {
             name: "type_text", title: "Type text",
             description: "Type text as key events where the app has key focus. To fill a field, prefer act with SET_VALUE.",
             inputSchema: schema(["pid": ["type": "integer"], "text": ["type": "string"]].merging(inputCommon) { a, _ in a }, required: ["pid", "text"]),
-            opClass: .rawInput, group: .driver, destructive: true
+            opClass: .rawInput, group: .driver, destructive: true, needsScreen: true
         )) { args, context in
             let text = try args.string("text")
             return try await raw("type_text", args, context) { input, target in try input.type(target, text: text) }

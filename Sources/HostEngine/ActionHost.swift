@@ -39,9 +39,13 @@ public final class ActionHost: @unchecked Sendable {
     public private(set) var tasks: TaskManager!
     /// What `StepExecutor` records as the user's state when a task starts. Set by the Mac layer.
     public var startState: StepExecutor.StartState = { (nil, nil, nil) }
+    /// Whether the screen is locked: operations that need it are refused at once while it is.
+    public let screen: ScreenLockSource
 
-    public init(options: Options = Options()) {
+    /// `screen` is the session's lock (tests pass their own).
+    public init(options: Options = Options(), screen: ScreenLockSource = SystemScreenLock.shared) {
         self.options = options
+        self.screen = screen
         let root = options.supportDirectory
         if options.loadSettings {
             settings = HostConfigStore(userSettingsURL: root.appendingPathComponent("host-settings.json")).load()
@@ -76,7 +80,7 @@ public final class ActionHost: @unchecked Sendable {
         )
         let manager = TaskManager(environment: environment, executor: StepExecutor(registry: operations, startState: { [weak self] in
             self?.startState() ?? (nil, nil, nil)
-        }))
+        }, screen: screen))
         tasks = manager
         let recovered = await manager.recoverUnfinishedLedgers()
         await sessions.recover(undo: undo)

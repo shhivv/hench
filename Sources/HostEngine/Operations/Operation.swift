@@ -27,14 +27,17 @@ public struct OperationSpec: Sendable {
     public var idempotent: Bool
     /// The operation reaches beyond this Mac (opens a URL, sends through an app).
     public var openWorld: Bool
+    /// It works through the screen: windows read through accessibility, pixels, or input. While the screen is locked
+    /// macOS hides windows and refuses screenshots and input, so it is refused at once then (`screen_locked`).
+    public var needsScreen: Bool
 
     public init(
         name: String, title: String, description: String, inputSchema: JSONValue, opClass: OpClass, group: Group,
-        readOnly: Bool = false, destructive: Bool = false, idempotent: Bool = false, openWorld: Bool = false
+        readOnly: Bool = false, destructive: Bool = false, idempotent: Bool = false, openWorld: Bool = false, needsScreen: Bool = false
     ) {
         self.name = name; self.title = title; self.description = description; self.inputSchema = inputSchema
         self.opClass = opClass; self.group = group; self.readOnly = readOnly; self.destructive = destructive
-        self.idempotent = idempotent; self.openWorld = openWorld
+        self.idempotent = idempotent; self.openWorld = openWorld; self.needsScreen = needsScreen
     }
 }
 
@@ -65,6 +68,13 @@ public struct HostOperation: Sendable {
     public init(_ spec: OperationSpec, handler: @escaping OperationHandler) {
         self.spec = spec
         self.handler = handler
+    }
+
+    /// Refuses the operation at once when it needs the screen and the screen is locked, rather than letting it time
+    /// out against windows macOS hides. Every caller checks before running it: direct tool calls and task steps.
+    public func checkScreen(_ screen: ScreenLockSource) throws {
+        guard spec.needsScreen, screen.isLocked else { return }
+        throw HostError.screenLocked(spec.name)
     }
 }
 

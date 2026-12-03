@@ -33,6 +33,8 @@ public struct HostError: Error, Codable, Hashable, Sendable, CustomStringConvert
         public static let killed: Code = "killed"
         public static let scriptError: Code = "script_error"
         public static let commandFailed: Code = "command_failed"
+        /// The operation needs the screen (windows, pixels or input) and it is locked.
+        public static let screenLocked: Code = "screen_locked"
     }
 
     public var code: Code

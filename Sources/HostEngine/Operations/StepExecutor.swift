@@ -14,10 +14,13 @@ public struct StepExecutor: TaskExecutor {
 
     private let registry: OperationRegistry
     private let startState: StartState
+    /// Steps that need the screen are refused at once while it is locked.
+    private let screen: ScreenLockSource?
 
-    public init(registry: OperationRegistry, startState: @escaping StartState = { (nil, nil, nil) }) {
+    public init(registry: OperationRegistry, startState: @escaping StartState = { (nil, nil, nil) }, screen: ScreenLockSource? = nil) {
         self.registry = registry
         self.startState = startState
+        self.screen = screen
     }
 
     public func run(_ context: TaskContext) async throws -> TaskOutcome {
@@ -49,6 +52,7 @@ public struct StepExecutor: TaskExecutor {
         let startedAtMs = HostClock.epochMs()
         let started = HostClock.nowMs()
         do {
+            if let screen { try operation.checkScreen(screen) }
             let result = try await operation.handler(Arguments(resolved.args), operationContext)
             if let id = step.id { context.setOutput(result.structured, forStep: id) }
             context.log(ActionLogEntry(
