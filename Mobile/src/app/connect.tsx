@@ -14,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cloud, isAway, type CloudAccount, type CloudMac } from '@/link/cloud';
@@ -23,6 +24,7 @@ import { isPairingLink, parsePairingLink, type PairingOffer } from '@/link/pairi
 import { useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Icon } from '@/ui/Icon';
+import { entrance, fadeOut } from '@/ui/motion';
 import { type, usePalette, type Palette } from '@/ui/theme';
 
 type Step =
@@ -45,6 +47,14 @@ const LOOK_AGAIN_MS = 5_000;
 const NONE_FOUND =
   'Open Aero on your computer and this iPhone connects by itself, through your Apple ID. If that computer uses another Apple ID, choose Pair iPhone in Aero there and scan the code.';
 
+/** Set Up has shown its first step: the ones after it move in. */
+let settled = false;
+
+/** Steps under Aero's picture and name keep them in place; the rest each have their own screen. */
+function stage(step: Step): string {
+  return step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan' ? 'welcome' : step.kind;
+}
+
 /**
  * Setting up. The Apple ID is the pairing (docs/aero-cloud.md): Aero looks for the Macs with Aero on the person's
  * Apple ID and, with one, just connects (with more, the person picks). The QR code is the way when iCloud can't help:
@@ -58,6 +68,14 @@ export default function Connect() {
   const forgotten = useLink((state) => state.forgotten);
   const [step, setStep] = useState<Step>(() => (offer ? { kind: 'scan' } : { kind: 'looking' }));
   const [focused, setFocused] = useState(true);
+  const reduced = useReducedMotion();
+  const [firstStep] = useState(step);
+  useEffect(() => {
+    settled = true;
+    return () => {
+      settled = false;
+    };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -197,7 +215,13 @@ export default function Connect() {
   const scanInstead = () => setStep({ kind: 'scan', back: cloud.supported });
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom + 12 }]}>
+    // Each step gives way to the next: the old one fades out as the new one settles in.
+    <Animated.View
+      key={stage(step)}
+      entering={step !== firstStep ? entrance('lift', reduced) : undefined}
+      exiting={fadeOut}
+      style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom + 12 }]}
+    >
       {canLeave ? (
         <Pressable
           onPress={leave}
@@ -289,7 +313,7 @@ export default function Connect() {
           )}
         </>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -313,6 +337,8 @@ function stepFor(setup: CloudSetup): Step {
 
 /** Aero's picture, name and what it is, over what comes next. */
 function Welcome({ colors, children }: { colors: Palette; children?: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  const [moved] = useState(() => settled);
   return (
     <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
       <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
@@ -323,7 +349,10 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
         Your personal agent. Text it like you’d text a friend who knows you: it answers, remembers, and gets things done,
         using your computer when it needs to.
       </Text>
-      {children}
+      {/* Aero's picture and name stay; what's under them settles in as the step changes. */}
+      <Animated.View entering={moved ? entrance('lift', reduced) : undefined} style={styles.welcomeBody}>
+        {children}
+      </Animated.View>
     </ScrollView>
   );
 }
@@ -554,16 +583,21 @@ function Center({
   bounce?: boolean;
   children?: React.ReactNode;
 }) {
+  const reduced = useReducedMotion();
   return (
     <View style={styles.center}>
-      <View style={[styles.badge, { backgroundColor: symbol === 'laptopcomputer' ? colors.accentSoft : 'transparent' }]}>
+      {/* "You're all set": the checkmark pops in and bounces, with the success haptic. */}
+      <Animated.View
+        entering={bounce ? entrance('pop', reduced) : undefined}
+        style={[styles.badge, { backgroundColor: symbol === 'laptopcomputer' ? colors.accentSoft : 'transparent' }]}
+      >
         <Icon
           name={symbol}
           size={symbol === 'laptopcomputer' ? 46 : 72}
           color={tint}
-          animation={bounce ? { effect: { type: 'bounce' }, repeating: false } : undefined}
+          animation={bounce && !reduced ? { effect: { type: 'bounce' }, repeating: false } : undefined}
         />
-      </View>
+      </Animated.View>
       <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
         {title}
       </Text>
@@ -597,6 +631,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   cancel: { position: 'absolute', top: 56, left: 20, zIndex: 1 },
   scanContent: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 56, paddingBottom: 24 },
+  welcomeBody: { alignSelf: 'stretch', alignItems: 'center' },
   appIcon: { width: 64, height: 64, borderRadius: 15, marginBottom: 20 },
   centerText: { textAlign: 'center' },
   lede: { marginTop: 8, marginBottom: 32 },
