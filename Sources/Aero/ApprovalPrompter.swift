@@ -35,7 +35,7 @@ final class ApprovalPrompter {
     /// The panels to close (decided, expired or cancelled elsewhere, or shown in Aero's window now) and the requests to
     /// show one for, in order.
     nonisolated static func changes(pending: [ApprovalRequest], open: Set<String>, window: Window,
-                        now: Int64) -> (close: Set<String>, show: [ApprovalRequest]) {
+                                    now: Int64) -> (close: Set<String>, show: [ApprovalRequest]) {
         let ids = Set(pending.map(\.id))
         let close = open.filter { !ids.contains($0) || $0 == window.shows }
         let show = pending.filter { request in
