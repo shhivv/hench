@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         chat.onSetupNeeded = { [weak self] in self?.showSetup() }
         chat.catalog.refresh()
         if !HostLaunch.headless { showMain() }
+        closeEmptySettingsWindow()
         refreshPermissions()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshPermissions() }
@@ -95,6 +96,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// SwiftUI opens the app's one scene, an empty Settings window, at launch on recent macOS; Aero's settings are
+    /// in the main window. Close it whenever it shows, and show the real settings if someone opened it on purpose.
+    private func closeEmptySettingsWindow() {
+        let isSettings: (NSWindow) -> Bool = { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" }
+        for delay in [0.0, 0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                NSApp.windows.filter(isSettings).forEach { $0.close() }
+            }
+        }
+        let launched = Date()
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            guard let window = note.object as? NSWindow, isSettings(window) else { return }
+            window.close()
+            // At launch it is SwiftUI's doing; later, someone asked for settings.
+            if Date().timeIntervalSince(launched) > 3 { Task { @MainActor in self?.showSetup() } }
+        }
     }
 
     func showSetup() {
