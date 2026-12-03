@@ -7,12 +7,13 @@ import {
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   StyleSheet,
   View,
+  type FlatList,
   type ListRenderItem,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { allowAll, dismissWanted, useAllowOffer } from '@/device/access';
 import { link } from '@/link/controller';
@@ -26,6 +27,7 @@ import { useLink } from '@/state/store';
 import { Banner } from '../Banner';
 import { Composer } from '../Composer';
 import { ApprovalLine, NoticeCard } from '../Messages';
+import { fadeIn, fadeOut, layoutSpring } from '../motion';
 import { usePalette } from '../theme';
 import { useKeyboardOpen } from '../useKeyboardOpen';
 import {
@@ -40,6 +42,7 @@ import {
   WebLine,
   type Rect,
 } from './Bubbles';
+import { Appear, arrive, NO_ARRIVALS, rowKey, type Arrivals } from './Appear';
 import { MessageMenu, type MenuAction, type MenuTarget } from './MessageMenu';
 import { WorkBubble } from './WorkBubble';
 
@@ -142,6 +145,11 @@ export function ChatView({
     const lead = items[0]?.type === 'time' ? 1 : 0;
     return [...items.slice(0, lead), ...greetingRows, ...items.slice(lead)].reverse();
   }, [items, showGreeting, greeting]);
+
+  // What arrives while the chat is on screen comes in with a little motion; history doesn't.
+  const [arrivals, setArrivals] = useState<Arrivals<Row>>(NO_ARRIVALS);
+  if (arrivals.rows !== rows) setArrivals(arrive(arrivals, rows));
+  const fresh = arrivals.fresh;
 
   // A request from elsewhere (the computer's history) to show one item: scroll to it, open it, and mark it for a moment.
   useEffect(() => {
@@ -322,36 +330,51 @@ export function ChatView({
 
   const renderItem: ListRenderItem<Row> = useCallback(
     ({ item }) => {
+      const enter = fresh.has(item.key);
       switch (item.type) {
         case 'greeting':
-          return <LocalAeroBubble text={item.text} position={item.position} />;
-        case 'mine':
           return (
-            <MineBubble
-              item={item}
-              replies={item.event ? labels[item.event.id] : undefined}
-              waitingNote={waitingNote}
-              canBranch={!!branchable(item)}
-              onMenu={onMineMenu}
-              onAction={onMineAction}
-              onPressFailed={onPressFailed}
-              onOpenThreads={onOpenThreads}
-            />
+            <Appear enter={enter} kind="settle" origin="left bottom">
+              <LocalAeroBubble text={item.text} position={item.position} />
+            </Appear>
+          );
+        case 'mine':
+          // A copy shown while it was sent, whose place the Mac's own just took: it would only show it twice.
+          if (item.state === 'sending' && arrivals.displaced.has(item.key)) return null;
+          return (
+            <Appear enter={enter} kind={item.local ? 'rise' : 'lift'} origin="right bottom">
+              <MineBubble
+                item={item}
+                replies={item.event ? labels[item.event.id] : undefined}
+                waitingNote={waitingNote}
+                canBranch={!!branchable(item)}
+                onMenu={onMineMenu}
+                onAction={onMineAction}
+                onPressFailed={onPressFailed}
+                onOpenThreads={onOpenThreads}
+              />
+            </Appear>
           );
         case 'aero':
           return (
-            <AeroBubble
-              event={item.event}
-              position={item.position}
-              replies={labels[item.event.id]}
-              onMenu={onAeroMenu}
-              onAction={onAeroAction}
-              onOpenThreads={onOpenThreads}
-            />
+            <Appear enter={enter} kind="settle" origin="left bottom">
+              <AeroBubble
+                event={item.event}
+                position={item.position}
+                replies={labels[item.event.id]}
+                onMenu={onAeroMenu}
+                onAction={onAeroAction}
+                onOpenThreads={onOpenThreads}
+              />
+            </Appear>
           );
         case 'work':
           return (
-            <View style={item.position === 'middle' || item.position === 'last' ? styles.workTight : styles.work}>
+            <Appear
+              enter={enter}
+              kind="lift"
+              style={item.position === 'middle' || item.position === 'last' ? styles.workTight : styles.work}
+            >
               <WorkBubble
                 work={item}
                 expanded={expanded.has(item.key)}
@@ -361,35 +384,54 @@ export function ChatView({
                 onStop={onStop}
                 onOpenLive={onOpenLive}
               />
-            </View>
+            </Appear>
           );
         case 'typing':
+          // It pops in by itself, when it shows.
           return <TypingBubble position={item.position} delayed={item.afterWords} />;
         case 'web':
-          return <WebLine item={item} />;
+          return (
+            <Appear enter={enter} kind="lift">
+              <WebLine item={item} />
+            </Appear>
+          );
         case 'memory':
-          return <MemoryLine item={item} />;
+          return (
+            <Appear enter={enter} kind="lift">
+              <MemoryLine item={item} />
+            </Appear>
+          );
         case 'ended':
-          return <EndedLine task={item.task} />;
+          return (
+            <Appear enter={enter} kind="lift">
+              <EndedLine task={item.task} />
+            </Appear>
+          );
         case 'branch':
           return <BranchQuote event={item.event} from={parentTitle} onPress={openParent} />;
         case 'notice':
           return (
-            <View style={styles.block}>
+            <Appear enter={enter} kind="lift" style={styles.block}>
               <NoticeCard event={item.event} />
-            </View>
+            </Appear>
           );
         case 'approval':
           return (
-            <View style={styles.block}>
+            <Appear enter={enter} kind="lift" style={styles.block}>
               <ApprovalLine event={item.event} />
-            </View>
+            </Appear>
           );
         case 'time':
-          return <TimeLine at={item.at} now={now} />;
+          return (
+            <Appear enter={enter} kind="fade">
+              <TimeLine at={item.at} now={now} />
+            </Appear>
+          );
       }
     },
     [
+      fresh,
+      arrivals.displaced,
       labels,
       waitingNote,
       onMineMenu,
@@ -421,23 +463,23 @@ export function ChatView({
   // What Aero needed on this iPhone while the app was closed: asked here, in the conversation.
   const allow =
     offer && threadId === MAIN_THREAD_ID ? (
-      <View style={styles.banner}>
+      <Animated.View entering={fadeIn} exiting={fadeOut} style={styles.banner}>
         <Banner
           attention={{ kind: 'allow', message: offer.message }}
           title={offer.title}
           action={{ label: 'Allow', onPress: () => void allowAll(offer.capabilities) }}
           secondary={{ label: 'Not Now', onPress: dismissWanted }}
         />
-      </View>
+      </Animated.View>
     ) : null;
 
   const banner =
     attention || allow ? (
       <>
         {attention ? (
-          <View style={styles.banner}>
+          <Animated.View key={attention.kind} entering={fadeIn} exiting={fadeOut} style={styles.banner}>
             <Banner attention={attention} action={bannerAction} />
-          </View>
+          </Animated.View>
         ) : null}
         {allow}
       </>
@@ -458,12 +500,14 @@ export function ChatView({
             {phase === 'online' || phase === 'connecting' ? <ActivityIndicator color={colors.secondaryLabel} /> : null}
           </View>
         ) : (
-          <FlatList
+          <Animated.FlatList
             ref={list}
             inverted
             data={rows}
-            keyExtractor={(row) => row.key}
+            keyExtractor={(row) => rowKey(arrivals, row)}
             renderItem={renderItem}
+            // Rows make room for what arrives, and move when one grows, rather than jump.
+            itemLayoutAnimation={layoutSpring}
             contentInsetAdjustmentBehavior="never"
             automaticallyAdjustKeyboardInsets={false}
             keyboardDismissMode="interactive"
@@ -506,14 +550,16 @@ export function ChatView({
         <MessageMenu target={menu} onClose={() => setMenu(null)} />
       </KeyboardAvoidingView>
       {header ? (
-        <View
+        <Animated.View
+          // It grows and shrinks as a banner or a line under Aero's name comes and goes.
+          layout={layoutSpring}
           style={[styles.overlay, { borderBottomColor: colors.separator }]}
           onLayout={(event) => setOverlay(Math.round(event.nativeEvent.layout.height))}
         >
           <BlurView tint="systemChromeMaterial" intensity={100} style={StyleSheet.absoluteFill} />
           {header}
           {banner}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );

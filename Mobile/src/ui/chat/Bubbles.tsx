@@ -2,9 +2,6 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Animated,
-  Easing,
-  LayoutAnimation,
   Pressable,
   StyleSheet,
   Text,
@@ -12,11 +9,23 @@ import {
   type AccessibilityActionEvent,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import type { AssistantEvent, BranchEvent, TaskEvent } from '@/link/protocol';
 import type { GroupPosition, MemoryItem, MineItem, WebItem } from '@/state/fold';
 
 import { Icon } from '../Icon';
+import { entrance, fadeIn, fadeOut, SPRING } from '../motion';
 import { type, usePalette, type Palette } from '../theme';
 import { dayAndTime } from '../time';
 
@@ -164,9 +173,16 @@ export const MineBubble = memo(function MineBubble({
           </View>
         )
       ) : item.receipt ? (
-        <Text style={[type.caption, styles.receipt, { color: colors.secondaryLabel }]} accessibilityElementsHidden>
+        // "Delivered" gives way to "Read" with a crossfade, as in Messages.
+        <Animated.Text
+          key={item.receipt}
+          entering={fadeIn}
+          exiting={fadeOut}
+          style={[type.caption, styles.receipt, { color: colors.secondaryLabel }]}
+          accessibilityElementsHidden
+        >
           {item.receipt === 'read' ? 'Read' : 'Delivered'}
-        </Text>
+        </Animated.Text>
       ) : null}
       {replies && item.event ? (
         <RepliesLink label={replies} side="me" onPress={() => onOpenThreads(item.event!.id)} />
@@ -251,8 +267,10 @@ function RepliesLink({ label, side, onPress }: { label: string; side: Side; onPr
 /** Aero is writing: three dots in a bubble. `delayed` waits a moment first, so a short pause doesn't flash them. */
 export function TypingBubble({ position, delayed }: { position: GroupPosition; delayed: boolean }) {
   const colors = usePalette();
+  const reduced = useReducedMotion();
   const [visible, setVisible] = useState(!delayed);
-  const [phase] = useState(() => new Animated.Value(0));
+  // One clock for the three dots, on the UI thread.
+  const cycle = useSharedValue(0);
   useEffect(() => {
     if (visible) return;
     const timer = setTimeout(() => setVisible(true), 900);
@@ -260,28 +278,45 @@ export function TypingBubble({ position, delayed }: { position: GroupPosition; d
   }, [visible]);
   useEffect(() => {
     if (!visible) return;
-    const loop = Animated.loop(
-      Animated.timing(phase, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [visible, phase]);
+    cycle.value = 0;
+    cycle.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(cycle);
+  }, [visible, cycle]);
   if (!visible) return null;
-  const dot = (offset: number) => {
-    const input = [0, offset, offset + 0.2, offset + 0.4, 1].map((value) => Math.min(1, value));
-    return {
-      opacity: phase.interpolate({ inputRange: input, outputRange: [0.35, 0.35, 1, 0.35, 0.35] }),
-      transform: [{ scale: phase.interpolate({ inputRange: input, outputRange: [0.85, 0.85, 1.1, 0.85, 0.85] }) }],
-    };
-  };
   return (
     <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Aero is typing">
-      <View style={[styles.typing, corners('aero', position), { backgroundColor: colors.incoming }]}>
-        {[0, 0.2, 0.4].map((offset) => (
-          <Animated.View key={offset} style={[styles.dot, { backgroundColor: colors.secondaryLabel }, dot(offset)]} />
+      <Animated.View
+        entering={entrance('pop', reduced)}
+        style={[styles.typing, corners('aero', position), { backgroundColor: colors.incoming }, styles.fromBottomLeft]}
+      >
+        {[0, 1, 2].map((index) => (
+          <TypingDot key={index} cycle={cycle} index={index} color={colors.secondaryLabel} still={reduced} />
         ))}
-      </View>
+      </Animated.View>
     </View>
+  );
+}
+
+/** One of the dots: it brightens and swells in turn, a smooth wave across the three. `still`: brightens only. */
+function TypingDot({ cycle, index, color, still }: { cycle: SharedValue<number>; index: number; color: string; still: boolean }) {
+  const style = useAnimatedStyle(() => {
+    const phase = (cycle.value - index * 0.18 + 1) % 1;
+    const swell = phase < 0.45 ? Math.sin((phase / 0.45) * Math.PI) : 0;
+    return {
+      opacity: 0.35 + 0.65 * swell,
+      transform: [{ scale: still ? 1 : 0.86 + 0.22 * swell }],
+    };
+  });
+  return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
+}
+
+/** A chevron that turns to say open or closed, rather than swapping. */
+export function Disclosure({ open, size, color }: { open: boolean; size: number; color: string }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: withSpring(open ? '180deg' : '0deg', SPRING) }] }));
+  return (
+    <Animated.View style={style}>
+      <Icon name="chevron.down" size={size} weight="semibold" color={color} />
+    </Animated.View>
   );
 }
 
@@ -384,7 +419,6 @@ export const WebLine = memo(function WebLine({ item }: { item: WebItem }) {
       <Pressable
         onPress={() => {
           if (item.running) return;
-          LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity'));
           setOpen((value) => !value);
         }}
         accessibilityRole={item.running ? undefined : 'button'}
@@ -401,17 +435,17 @@ export const WebLine = memo(function WebLine({ item }: { item: WebItem }) {
         {item.running ? (
           <ActivityIndicator size="small" color={colors.secondaryLabel} style={styles.quietSpinner} />
         ) : (
-          <Icon name={open ? 'chevron.up' : 'chevron.down'} size={9} weight="semibold" color={colors.tertiaryLabel} />
+          <Disclosure open={open} size={9} color={colors.tertiaryLabel} />
         )}
       </Pressable>
       {open && !item.running ? (
-        <View style={styles.webSteps}>
+        <Animated.View entering={fadeIn} exiting={fadeOut} style={styles.webSteps}>
           {item.steps.map((step) => (
             <Text key={step.id} style={[type.footnote, { color: colors.secondaryLabel }]} numberOfLines={2}>
               {step.title}
             </Text>
           ))}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -452,6 +486,7 @@ const styles = StyleSheet.create({
     height: 38,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  fromBottomLeft: { transformOrigin: 'left bottom' },
   quote: { marginTop: 4, marginBottom: 4 },
   quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   ended: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginLeft: 4 },
