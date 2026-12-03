@@ -50,13 +50,13 @@ const UNANSWERED_FOR_MS = 24 * 60 * 60_000;
 
 /** Opens a connection through iCloud to the Mac `macId`; rejects when iCloud can't reach it from this iPhone. */
 export async function openCloudConnection(target: CloudTarget, isCancelled: () => boolean = () => false): Promise<Connection> {
-  if (!(await cloud.start())) {
-    throw new LinkError(CLIENT_ERRORS.unreachable, 'iCloud isn’t available in this version of Aero.');
-  }
   // Only a known "no": offline, the account may not be determined, and the copy still answers.
   const account = await cloud.account();
   if (account === 'noAccount' || account === 'restricted') {
     throw new LinkError(CLIENT_ERRORS.unreachable, 'This iPhone isn’t signed in to iCloud.');
+  }
+  if (account === 'unsupported' || !(await cloud.start())) {
+    throw new LinkError(CLIENT_ERRORS.unreachable, 'iCloud isn’t available in this version of Aero.');
   }
   if (!cloud.mac(target.macId)) await withTimeout(cloud.fetchNow(), FIRST_FETCH_MS).catch(() => undefined);
   if (isCancelled()) throw new LinkError('cancelled', 'Cancelled.');
