@@ -139,7 +139,12 @@ final class RelayChannel: NSObject, URLSessionWebSocketDelegate {
       case .success:
         self.end(code: 4400, reason: "unexpected text", error: ("network", "The relay sent something unexpected.", nil))
       case .failure(let error):
-        self.end(code: 1006, reason: error.localizedDescription, error: ("network", error.localizedDescription, nil))
+        // A close from the far end often fails the pending receive before the delegate hears of it.
+        if let task = self.task, task.closeCode != .invalid {
+          self.closed(code: task.closeCode, reason: task.closeReason)
+        } else {
+          self.end(code: 1006, reason: error.localizedDescription, error: ("network", error.localizedDescription, nil))
+        }
       }
     }
   }
@@ -218,6 +223,10 @@ final class RelayChannel: NSObject, URLSessionWebSocketDelegate {
 
   func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                   didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+    closed(code: closeCode, reason: reason)
+  }
+
+  private func closed(code closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
     let text = reason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
     lock.lock()
     let handshaking = channel == nil
