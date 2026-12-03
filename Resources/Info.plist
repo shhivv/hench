@@ -21,7 +21,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Aero listens for your paired iPhone on this network, so you can send it tasks and approve them from your phone.</string>
+    <string>Aero listens for your iPhone on this network, so you can text it and allow what it asks from your phone.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_aero-link._tcp</string>
@@ -31,10 +31,10 @@
     <key>NSAppleEventsUsageDescription</key>
     <string>Aero sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Aero reads and adds calendar events when a task you give it asks for them.</string>
+    <string>Aero reads and adds calendar events when something you ask it needs them.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Aero reads and adds reminders when a task you give it asks for them.</string>
+    <string>Aero reads and adds reminders when something you ask it needs them.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Aero looks up contacts when a task you give it needs someone's address or number.</string>
+    <string>Aero looks up contacts when something you ask it needs someone's address or number.</string>
 </dict>
 </plist>
