@@ -184,6 +184,13 @@ private struct SettingsView: View {
                     }
                 }
 
+                section("Power") {
+                    row(setup.staysAwake, "Stay awake while plugged in", setup.staysAwakeLine) {
+                        Toggle("", isOn: Binding(get: { setup.staysAwake }, set: { setup.setStaysAwake($0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
+                }
+
                 section("Your Data") {
                     HStack(spacing: 12) {
                         Image(systemName: "trash").font(.system(size: 14)).foregroundStyle(Theme.failure).frame(width: 16)

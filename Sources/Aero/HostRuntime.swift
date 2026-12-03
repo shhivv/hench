@@ -33,6 +33,8 @@ final class HostRuntime {
     private let followUps = FollowUpStore()
     /// What Aero asks of the person's iPhone (the `iphone_*` operations), through the link and Aero Cloud.
     private let phone = PhoneActions()
+    /// Keeps this computer awake for Aero: plugged in, always ("Stay awake while plugged in"); on battery, while it works.
+    let stayAwake = StayAwake()
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -82,13 +84,14 @@ final class HostRuntime {
                 let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
-                                       phone: phone)
+                                       phone: phone, stayAwake: stayAwake)
                 Log.info("Aero Link thinks with the Claude API")
             } else {
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
-                                       phone: phone)
+                                       phone: phone, stayAwake: stayAwake)
             }
             await link.start()
+            stayAwake.start()
             self.link = link
             linkStarted(link)
             Log.info("Aero Link listening for iPhones")
@@ -149,6 +152,7 @@ final class HostRuntime {
         await proactive?.stop()
         await cloud?.stop()
         await link?.stop()
+        stayAwake.stop()
         prompter?.stop()
         await server?.shutdown()
         server = nil

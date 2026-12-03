@@ -46,6 +46,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     let unlockSettle: TimeInterval
     /// Work waiting for an unlock longer than this is let go.
     static let longestUnlockWait: TimeInterval = 24 * 60 * 60
+    /// Keeps the computer awake: plugged in, always (unless turned off); on battery, while a task runs.
+    private let stayAwake: StayAwake?
     /// What Aero texts, once, when work has to wait for their computer to be unlocked.
     static let waitingText = "Your computer's locked, so I'll do this as soon as it's unlocked."
 
@@ -94,23 +96,24 @@ public actor LinkCoordinator: LinkServerDelegate {
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
                 home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(), screen: ScreenLockSource? = nil,
-                unlockSettle: TimeInterval = 2) {
+                unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
         self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
-                  phone: phone, screen: screen, unlockSettle: unlockSettle)
+                  phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake)
     }
 
     /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts. `screen` is the
     /// host's unless given (tests); `unlockSettle` is how long after an unlock waiting work starts.
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
                 model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(),
-                screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2) {
+                screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil) {
         self.host = host
         self.phone = phone
         self.screen = screen ?? host.screen
         self.unlockSettle = unlockSettle
+        self.stayAwake = stayAwake
         self.version = version
         self.harness = harness
         self.home = home
@@ -644,8 +647,11 @@ public actor LinkCoordinator: LinkServerDelegate {
         thread.status = "running"
         threads[thread.id] = thread
         let now = LinkClock.nowMs()
-        // The person is away from the Mac: it must not fall asleep halfway through.
-        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+        // The person is away from the Mac: it must not fall asleep halfway through (with `stayAwake`, its assertion
+        // sees to that, on battery too; the activity still keeps App Nap away).
+        stayAwake?.setWorking(true)
+        let activity = ProcessInfo.processInfo.beginActivity(options: stayAwake == nil ? [.userInitiated, .idleSystemSleepDisabled]
+                                                                 : .userInitiatedAllowingIdleSystemSleep,
                                                              reason: thread.isHidden ? "Aero is deciding whether to text you"
                                                                  : "Answering a message from Aero on iPhone")
         running = RunningTask(taskID: taskID, threadID: thread.id, run: run, startedAt: now,
@@ -852,6 +858,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         guard let run = running, run.taskID == taskID else { return }
         running = nil
         ProcessInfo.processInfo.endActivity(run.activity)
+        stayAwake?.setWorking(false)
         var task = threads[run.threadID]?.event("\(taskID)-task") ?? LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.endedAt = LinkClock.nowMs()
         task.at = task.endedAt ?? task.at

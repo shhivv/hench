@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var allowsCloudPhones = UserDefaults.standard.object(forKey: CloudSync.allowsPhonesKey) as? Bool ?? true
     /// "Text me first": Aero texts when something is worth it (new mail that needs them, its own follow-ups).
     @Published var textsFirst = UserDefaults.standard.object(forKey: ProactiveEngine.textsFirstKey) as? Bool ?? true
+    /// "Stay awake while plugged in": this computer doesn't sleep when idle, so Aero can answer.
+    @Published var staysAwake = HostRuntime.shared.stayAwake.whilePluggedIn
 
     /// Claude can think for Aero here: Claude Code installed and signed in, or a Claude API key saved. Not known yet
     /// counts as ready, so setup isn't asked for while Aero is still checking.
@@ -98,6 +100,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } else {
             UserDefaults.standard.set(on, forKey: ProactiveEngine.textsFirstKey)
         }
+    }
+
+    /// Turns "Stay awake while plugged in" on or off.
+    func setStaysAwake(_ on: Bool) {
+        staysAwake = on
+        HostRuntime.shared.stayAwake.setWhilePluggedIn(on)
+    }
+
+    var staysAwakeLine: String {
+        staysAwake ? "So Aero can answer while you're away. On battery, only while it's working"
+            : "Off: it stays awake only while Aero is working"
     }
 
     /// Aero is erasing what it keeps; the app relaunches when it's done.
