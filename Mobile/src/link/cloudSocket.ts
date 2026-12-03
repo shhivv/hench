@@ -35,6 +35,8 @@ export const IDLE_FETCH_MS = 30_000;
 const FIRST_FETCH_MS = 10_000;
 /** Answered from the copy. Everything else goes to the Mac. */
 const LOCAL = new Set(['hello', 'status', 'ping', 'threads.list', 'thread.get', 'tasks.list']);
+/** What the person entered to sign in: sent from memory only (`cloud.sendSignIn`), never saved on this phone. */
+const SIGN_IN_ANSWER = 'sign_in.respond';
 
 export type CloudTarget = { macId: string; deviceId: string };
 
@@ -142,6 +144,21 @@ export class CloudSocket {
     const uuid = Crypto.randomUUID().toLowerCase();
     const name = `command.${macId}.${uuid}`;
     const timer = setTimeout(() => this.timeOut(uuid), COMMAND_TIMEOUT_MS);
+    if (message.type === SIGN_IN_ANSWER) {
+      // What they entered to sign in: only in memory on its way, so nothing here keeps it (not even this socket).
+      this.pending.set(uuid, { requestId, name, message: { type: SIGN_IN_ANSWER }, timer });
+      this.fetchSoon();
+      try {
+        await cloud.sendSignIn(macId, deviceId, uuid, JSON.stringify({ ...message, id: uuid }));
+      } catch {
+        const entry = this.pending.get(uuid);
+        if (!entry) return;
+        this.pending.delete(uuid);
+        clearTimeout(entry.timer);
+        this.deliver(failure(requestId, 'internal', 'iCloud didn’t take it. Try again.'));
+      }
+      return;
+    }
     this.pending.set(uuid, { requestId, name, message, timer });
     this.fetchSoon();
     if (message.type === 'message.send') await this.takeBackRepeat(message);
@@ -169,6 +186,8 @@ export class CloudSocket {
     const entry = this.pending.get(uuid);
     if (!entry) return;
     this.pending.delete(uuid);
+    // A sign-in without its reply is taken back, so it can't arrive late; they can send it again.
+    if (entry.message.type === SIGN_IN_ANSWER) void cloud.cancelCommand(entry.name).catch(() => undefined);
     this.remember(uuid, entry);
     this.deliver(
       failure(entry.requestId, CLIENT_ERRORS.timeout, 'Not delivered yet. Your computer may be asleep or offline.'),

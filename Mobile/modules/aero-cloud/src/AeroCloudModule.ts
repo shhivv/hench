@@ -20,6 +20,11 @@ declare class AeroCloudModule extends NativeModule<AeroCloudModuleEvents> {
   fetchNow(): Promise<void>;
   /** Saves `command.<mac>.<uuid>` with `json` (encrypted) and sends it at once. */
   saveCommand(mac: string, device: string, uuid: string, json: string): Promise<void>;
+  /**
+   * Sends `command.<mac>.<uuid>` carrying what the person entered to sign in: `json` encrypted, held in memory only
+   * (never on disk) until it's sent, and dropped after 2 minutes. Rejects when it can't be sent now.
+   */
+  sendSignIn(mac: string, device: string, uuid: string, json: string): Promise<void>;
   /** Takes back a command the Mac hasn't handled: dropped when unsent, deleted otherwise. */
   cancelCommand(name: string): Promise<void>;
   deleteReply(name: string): Promise<void>;

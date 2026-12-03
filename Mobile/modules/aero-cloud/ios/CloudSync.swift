@@ -23,6 +23,18 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
   private var engine: CKSyncEngine?
   private var storeInstance: CloudStore?
   private var fetching: Task<Void, Error>?
+  /// What the person entered to sign in (`sign_in.respond` commands) on its way to the Mac: in memory only, never in
+  /// `outgoing` (which is on disk), and forgotten once sent, taken back, failed, or `signInLifetime` old.
+  private var signIns: [String: SignInCommand] = [:]
+  /// The Mac refuses a sign-in this old.
+  static let signInLifetime: TimeInterval = 120
+
+  private struct SignInCommand {
+    let mac: String
+    let device: String
+    let json: String
+    let at: Date
+  }
 
   var isStarted: Bool {
     lock.lock()
@@ -60,6 +72,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
     engine = nil
     fetching?.cancel()
     fetching = nil
+    signIns.removeAll()
     lock.unlock()
   }
 
@@ -105,8 +118,39 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
     try await send(.saveRecord(recordID(name)))
   }
 
+  /// Sends a `Command` that carries what the person entered to sign in, like `saveCommand` but kept in memory only, so
+  /// it is never written to this phone's disk. It goes in the record's encrypted `json`, and the Mac deletes the record
+  /// as soon as it reads it. Throws when it can't be sent now, and is then forgotten.
+  func sendSignIn(mac: String, device: String, uuid: String, json: String) async throws {
+    let name = "command.\(mac).\(uuid)"
+    lock.withLock { signIns[name] = SignInCommand(mac: mac, device: device, json: json, at: Date()) }
+    do {
+      try await send(.saveRecord(recordID(name)))
+    } catch {
+      forgetSignIn(name)
+      throw error
+    }
+  }
+
+  private func forgetSignIn(_ name: String) {
+    lock.withLock { _ = signIns.removeValue(forKey: name) }
+  }
+
+  /// The sign-in command `name`, unless it's too old to be of use (it's then forgotten).
+  private func signIn(_ name: String) -> SignInCommand? {
+    lock.withLock {
+      guard let command = signIns[name] else { return nil }
+      guard Date().timeIntervalSince(command.at) < Self.signInLifetime else {
+        signIns.removeValue(forKey: name)
+        return nil
+      }
+      return command
+    }
+  }
+
   /// Takes back a `Command`: unsent, it is dropped; sent, it is deleted (if the Mac hasn't handled it yet).
   func cancelCommand(name: String) async throws {
+    forgetSignIn(name)
     guard let engine = currentEngine() else { return }
     let id = recordID(name)
     let unsent = engine.state.pendingRecordZoneChanges.contains(.saveRecord(id))
@@ -154,8 +198,16 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
     CKRecord.ID(recordName: name, zoneID: Self.zoneID)
   }
 
-  /// The record to send for `id`, from what was saved in `outgoing`.
+  /// The record to send for `id`: a sign-in from memory, anything else from what was saved in `outgoing`.
   private func record(for id: CKRecord.ID) -> CKRecord? {
+    if let command = signIn(id.recordName) {
+      let record = CKRecord(recordType: "Command", recordID: id)
+      record["mac"] = command.mac as NSString
+      record["device"] = command.device as NSString
+      record["at"] = command.at as NSDate
+      record.encryptedValues["json"] = command.json as NSString
+      return record
+    }
     guard let outgoing = try? store().outgoing(name: id.recordName) else { return nil }
     let record = outgoing.systemFields.flatMap(Self.record(fromSystemFields:))
       ?? CKRecord(recordType: outgoing.type, recordID: id)
@@ -178,6 +230,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
         break
       case .signOut, .switchAccounts:
         // Another person's (or nobody's) iCloud: nothing of the last one's stays on the phone.
+        lock.withLock { signIns.removeAll() }
         store.reset()
         emit?("onReset", ["reason": "account"])
       @unknown default:
@@ -237,6 +290,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
       let name = record.recordID.recordName
       if record.recordType == "Command" {
         // The Mac deletes it once handled; the phone keeps nothing of it.
+        forgetSignIn(name)
         store.removeOutgoing(name: name)
       } else {
         store.setSystemFields(name: name, Self.systemFields(of: record))
@@ -264,6 +318,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
         // The engine tries these again itself.
         break
       default:
+        forgetSignIn(id.recordName)
         store.removeOutgoing(name: id.recordName)
         if failure.record.recordType == "Command" {
           emit?("onCommandFailed", ["name": id.recordName, "message": failure.error.localizedDescription])

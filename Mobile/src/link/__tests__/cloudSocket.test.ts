@@ -8,6 +8,9 @@ const mockNative = {
   account: 'available' as string,
   records: [] as CloudRecord[],
   commands: [] as { mac: string; device: string; uuid: string; json: string }[],
+  /** Sign-ins sent from memory (`sendSignIn`), never saved like other commands. */
+  signIns: [] as { mac: string; device: string; uuid: string; json: string }[],
+  signInFails: false,
   cancelled: [] as string[],
   deletedReplies: [] as string[],
   fetches: 0,
@@ -29,6 +32,10 @@ jest.mock('../../../modules/aero-cloud', () => ({
     },
     saveCommand: async (mac: string, device: string, uuid: string, json: string) => {
       mockNative.commands.push({ mac, device, uuid, json });
+    },
+    sendSignIn: async (mac: string, device: string, uuid: string, json: string) => {
+      if (mockNative.signInFails) throw new Error('offline');
+      mockNative.signIns.push({ mac, device, uuid, json });
     },
     cancelCommand: async (name: string) => {
       mockNative.cancelled.push(name);
@@ -106,6 +113,8 @@ beforeEach(() => {
   mockNative.account = 'available';
   mockNative.records = [macRecord()];
   mockNative.commands = [];
+  mockNative.signIns = [];
+  mockNative.signInFails = false;
   mockNative.cancelled = [];
   mockNative.deletedReplies = [];
   mockNative.fetches = 0;
@@ -200,6 +209,51 @@ describe('openCloudConnection', () => {
     expect(mockNative.commands).toHaveLength(1);
     await jest.advanceTimersByTimeAsync(1);
     expect(await settled).toMatchObject({ code: 'timeout' });
+  });
+
+  it('sends what they entered to sign in from memory only, never as a saved command', async () => {
+    const { connection } = await open();
+    const fields = { sign_in_id: 's1', attempt: 1, username: 'sam@example.com', password: 'correct horse' };
+    const signing = connection.request('sign_in.respond', fields);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(mockNative.commands).toHaveLength(0);
+    expect(mockNative.signIns).toHaveLength(1);
+    expect(mockNative.signIns[0]).toMatchObject({ mac: MAC, device: DEVICE, uuid: 'uuid-1' });
+    expect(JSON.parse(mockNative.signIns[0].json)).toEqual({ type: 'sign_in.respond', ...fields, id: 'uuid-1' });
+
+    change([replyRecord('uuid-1', { type: 'result', id: 'uuid-1', ok: true, data: {} })]);
+    expect(await signing).toEqual({});
+    expect(mockNative.deletedReplies).toEqual([`reply.${MAC}.uuid-1`]);
+  });
+
+  it('takes back a sign-in without its reply, so it can’t arrive late, and never keeps it to send again', async () => {
+    const { connection } = await open();
+    const signing = connection
+      .request('sign_in.respond', { sign_in_id: 's1', attempt: 1, code: '731905' })
+      .catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
+    expect(await signing).toMatchObject({ code: 'timeout' });
+    expect(mockNative.cancelled).toEqual([`command.${MAC}.uuid-1`]);
+  });
+
+  it('fails a sign-in at once when iCloud can’t take it now', async () => {
+    mockNative.signInFails = true;
+    const { connection } = await open();
+    const signing = connection
+      .request('sign_in.respond', { sign_in_id: 's1', attempt: 1, code: '731905' })
+      .catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(await signing).toMatchObject({ code: 'internal' });
+    expect(mockNative.commands).toHaveLength(0);
+  });
+
+  it('sends Cancel on a sign-in as an ordinary command', async () => {
+    const { connection } = await open();
+    void connection.request('sign_in.cancel', { sign_in_id: 's1' }).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(mockNative.commands[0].json)).toEqual({ type: 'sign_in.cancel', sign_in_id: 's1', id: 'uuid-1' });
+    expect(mockNative.signIns).toHaveLength(0);
   });
 
   it('takes back an unanswered message when it is sent again, so it isn’t said twice', async () => {

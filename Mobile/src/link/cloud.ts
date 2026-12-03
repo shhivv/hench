@@ -143,6 +143,12 @@ class CloudCopy {
     return AeroCloud.saveCommand(macId, deviceId, uuid, json);
   }
 
+  /** A `sign_in.respond` command: held in memory only until it's sent, never on this phone's disk. */
+  sendSignIn(macId: string, deviceId: string, uuid: string, json: string): Promise<void> {
+    if (!AeroCloud) return Promise.reject(new Error('iCloud isn’t available.'));
+    return AeroCloud.sendSignIn(macId, deviceId, uuid, json);
+  }
+
   cancelCommand(name: string): Promise<void> {
     return AeroCloud ? AeroCloud.cancelCommand(name) : Promise.resolve();
   }

@@ -59,6 +59,11 @@ public class AeroCloudModule: Module {
       try await CloudSync.shared.saveCommand(mac: mac, device: device, uuid: uuid, json: json)
     }
 
+    /// A `sign_in.respond` command: like `saveCommand`, but held in memory only until it's sent.
+    AsyncFunction("sendSignIn") { (mac: String, device: String, uuid: String, json: String) async throws in
+      try await CloudSync.shared.sendSignIn(mac: mac, device: device, uuid: uuid, json: json)
+    }
+
     AsyncFunction("cancelCommand") { (name: String) async throws in
       try await CloudSync.shared.cancelCommand(name: name)
     }
