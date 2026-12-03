@@ -118,6 +118,15 @@ private struct SettingsView: View {
                         }
                     }
                     divider
+                    row(setup.mailReady, "Mail", setup.askingMail ? "Answer macOS's question about Mail…" : setup.mailLine) {
+                        if setup.mailLine.hasPrefix("Refused") {
+                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                        } else if !setup.mailReady {
+                            Button("Allow") { setup.requestMailAccess() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMail)
+                        }
+                    }
+                    divider
                     row(setup.shortcutReady, "Control–Space", setup.shortcutReady ? "Starts a thread with the app in front" : "Waiting for Accessibility access") {
                         EmptyView()
                     }
