@@ -387,6 +387,56 @@ describe('messages still on this phone', () => {
   });
 });
 
+describe('receipts', () => {
+  const receipts = (items: ChatItem[]) =>
+    (items.filter((item) => item.type === 'mine') as MineItem[]).map((item) => item.receipt ?? '-');
+
+  it('say Delivered under your newest message once the Mac has it', () => {
+    expect(receipts(foldThread([user('u1', 'hey', { task_id: 'T1' })]))).toEqual(['delivered']);
+    expect(receipts(foldThread([user('u1', 'hey')]))).toEqual(['delivered']);
+  });
+
+  it('say Read once Aero has started on it, over its typing dots', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running')]);
+    expect(shape(items)).toEqual(['mine', 'typing']);
+    expect(receipts(items)).toEqual(['read']);
+  });
+
+  it('go away once Aero’s reply shows, in words or work', () => {
+    const words = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', 'Hi')]);
+    expect(receipts(words)).toEqual(['-']);
+    const work = foldThread([
+      user('u1', 'Email Sam', { task_id: 'T1' }),
+      task('T1', 'running'),
+      step('s1', 'T1', 'running'),
+    ]);
+    expect(receipts(work)).toEqual(['-']);
+  });
+
+  it('sit only under the newest message', () => {
+    const items = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'done'),
+      said('a1', 'T1', 'Hi'),
+      user('u2', 'one thing', { task_id: 'T2' }),
+      user('u3', 'and another', { task_id: 'T2' }),
+      task('T2', 'running'),
+    ]);
+    expect(receipts(items)).toEqual(['-', '-', 'read']);
+  });
+
+  it('leave waiting, sending and failed messages to say so themselves', () => {
+    const queued = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'running'),
+      user('u2', 'more', { queued: true }),
+    ]);
+    expect(receipts(queued)).toEqual(['-', '-']);
+    const sending = foldThread([], [{ localId: 'l1', threadId: 'main', text: 'hi', at: T0, state: 'sending' }]);
+    expect(receipts(sending)).toEqual(['-']);
+  });
+});
+
 describe('side threads', () => {
   it('open with the message they branched from, with no time above it', () => {
     const items = foldThread([
@@ -406,6 +456,10 @@ describe('side threads', () => {
 });
 
 describe('grouping and times', () => {
+  it('shows the time after a gap of 15 minutes, as Messages does', () => {
+    expect(TIME_GAP_MS).toBe(15 * 60 * 1000);
+  });
+
   it('groups runs of bubbles from the same side and shows the time after a long gap', () => {
     const items = foldThread([
       user('u1', 'hey', { task_id: 'T1', at: T0 }),

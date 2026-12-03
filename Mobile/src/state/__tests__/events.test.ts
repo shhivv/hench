@@ -1,6 +1,6 @@
 import type { Event, StepEvent, ThreadSummary } from '@/link/protocol';
 
-import { applyEvent, branchCounts, mergeSnapshot, sortThreads, summarize } from '../events';
+import { applyEvent, mergeSnapshot, repliesLabel, repliesTo, replyCount, sortThreads, summarize } from '../events';
 
 const step = (id: string, seq: number, status: StepEvent['status'], title = id): StepEvent => ({
   id,
@@ -114,17 +114,46 @@ describe('threads', () => {
     expect(sorted.map((t) => t.id)).toEqual(['main', 'b', 'a']);
   });
 
-  it('counts the side threads that branched from each message of a thread', () => {
-    const counts = branchCounts(
-      [
-        thread('main', 1),
-        thread('a', 2, { parent: { thread_id: 'main', event_id: 'm1' } }),
-        thread('b', 3, { parent: { thread_id: 'main', event_id: 'm1' } }),
-        thread('c', 4, { parent: { thread_id: 'main', event_id: 'm2' } }),
-        thread('d', 5, { parent: { thread_id: 'a', event_id: 'x' } }),
-      ],
-      'main',
-    );
-    expect(counts).toEqual({ m1: 2, m2: 1 });
+  const message = (id: string, kind: 'user' | 'assistant' | 'branch', text = id): Event =>
+    kind === 'branch'
+      ? { id, seq: 1, at: 1, kind, text, role: 'user', from: { thread_id: 'main', event_id: 'm1' } }
+      : kind === 'user'
+        ? { id, seq: 1, at: 1, kind, text }
+        : { id, seq: 1, at: 1, kind, text, streaming: false };
+
+  it('counts the messages in a reply thread, not the message it quotes', () => {
+    const events = [
+      message('b', 'branch'),
+      message('u', 'user'),
+      message('a', 'assistant'),
+      message('e', 'assistant', ' '),
+    ];
+    expect(replyCount(events)).toBe(2);
+  });
+
+  it('counts the replies to each message, across the threads that branched from it', () => {
+    const threads = [
+      thread('main', 1),
+      thread('a', 2, { parent: { thread_id: 'main', event_id: 'm1' } }),
+      thread('b', 3, { parent: { thread_id: 'main', event_id: 'm1' } }),
+      thread('c', 4, { parent: { thread_id: 'main', event_id: 'm2' } }),
+      thread('d', 5, { parent: { thread_id: 'a', event_id: 'x' } }),
+    ];
+    const events = {
+      a: [message('a0', 'branch'), message('a1', 'user'), message('a2', 'assistant')],
+      b: [message('b0', 'branch'), message('b1', 'user')],
+      c: [message('c0', 'branch'), message('c1', 'user')],
+    };
+    expect(repliesTo(threads, 'main', events, { a: true, b: true, c: true })).toEqual({
+      m1: { threadIds: ['a', 'b'], count: 3 },
+      m2: { threadIds: ['c'], count: 1 },
+    });
+    // Until each thread is loaded, the count isn't known.
+    expect(repliesTo(threads, 'main', events, { a: true, c: true }).m1.count).toBeNull();
+    expect(repliesTo(threads, 'a', {}, {})).toEqual({ x: { threadIds: ['d'], count: null } });
+  });
+
+  it('labels replies as Messages does', () => {
+    expect([repliesLabel(1), repliesLabel(4), repliesLabel(null)]).toEqual(['1 Reply', '4 Replies', 'Replies']);
   });
 });

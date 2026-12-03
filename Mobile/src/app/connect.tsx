@@ -126,8 +126,8 @@ export default function Connect() {
           colors={colors}
           symbol="checkmark.circle.fill"
           tint={colors.green}
-          title="Connected"
-          body={`Text Aero anything. When something needs ${step.name}, you’ll watch it happen here.`}
+          title="You’re all set"
+          body="Text Aero anything, like you’d text a friend."
           bounce
         />
       ) : (
@@ -215,10 +215,11 @@ function Scan({
     <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
       <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
       <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
-        Connect your Mac
+        Meet Aero
       </Text>
       <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
-        Text Aero like you’d text yourself. It answers, remembers, and does things on your Mac for you.
+        Your personal agent. Text it like you’d text a friend who knows you: it answers, remembers, and gets things done,
+        using your computer when it needs to.
       </Text>
       <View
         style={[
@@ -230,7 +231,7 @@ function Scan({
         {camera}
       </View>
       <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: hint ? colors.orange : colors.secondaryLabel }]}>
-        {hint ?? 'On your Mac, open Aero and choose Pair iPhone. Then point this camera at the code.'}
+        {hint ?? 'To set up, open Aero on your Mac and choose Pair iPhone. Then point this camera at the code.'}
       </Text>
     </ScrollView>
   );
@@ -269,16 +270,16 @@ function Confirm({
         colors={colors}
         symbol="laptopcomputer"
         tint={colors.accentText}
-        title={`Connect to ${offer.macName}?`}
-        body="Aero on this Mac will show you its work here, and ask you before it sends, buys or deletes anything."
+        title={`Set up Aero with ${offer.macName}?`}
+        body="Aero keeps your conversation and its memory on this Mac, and uses it when something needs doing. It checks with you before it sends, buys or deletes anything."
       >
         {replacing ? (
           <Text style={[type.footnote, styles.centerText, styles.replacing, { color: colors.secondaryLabel }]}>
-            This replaces your connection to {replacing}.
+            This iPhone stops using {replacing}.
           </Text>
         ) : null}
       </Center>
-      <PrimaryButton colors={colors} label="Connect" onPress={onConnect} />
+      <PrimaryButton colors={colors} label="Set Up" onPress={onConnect} />
       <Pressable onPress={onCancel} accessibilityRole="button" style={styles.secondary} hitSlop={6}>
         {({ pressed }) => (
           <Text style={[type.body, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>Not now</Text>

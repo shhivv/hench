@@ -5,14 +5,16 @@ import { useEffect, useMemo } from 'react';
 
 import { link } from '@/link/controller';
 import { useLink } from '@/state/store';
-import { ApprovalSheet } from '@/ui/ApprovalSheet';
+import { ApprovalHost } from '@/ui/ApprovalSheet';
 import { usePalette } from '@/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
+export const unstable_settings = { anchor: 'index' };
+
 /**
- * The tabs (Aero's chat, and the Mac), with side threads, the live picture, Settings and Connect over them. The
- * approval sheet sits above everything, whatever is on screen.
+ * One conversation with Aero, as in Messages, with reply threads pushed over it, Aero's details (and the computer it
+ * uses) as a sheet, the live picture, and Set Up. The approval sheet sits above everything, whatever is on screen.
  */
 export default function RootLayout() {
   const colors = usePalette();
@@ -54,18 +56,17 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        {/* Its title is what VoiceOver reads for the back button of screens pushed over the tabs. */}
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+        {/* Its title is what VoiceOver reads for the back button of a reply thread. */}
+        <Stack.Screen name="index" options={{ headerShown: false, title: 'Aero' }} />
         <Stack.Screen name="connect" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="thread/[id]" options={{ title: '' }} />
-        <Stack.Screen name="threads" options={{ title: 'Threads' }} />
-        <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'Settings' }} />
+        <Stack.Screen name="aero" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen
           name="live/[taskId]"
           options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}
         />
       </Stack>
-      {paired ? <ApprovalSheet /> : null}
+      {paired ? <ApprovalHost base /> : null}
       <StatusBar style="auto" />
     </ThemeProvider>
   );

@@ -5,7 +5,8 @@
 //   npm run mock-mac -- --lan   also list this Mac's LAN addresses in the pairing link, for a physical iPhone
 //
 // Environment: MOCK_MAC_NAME (default "MacBook Pro"), APPROVAL_SECONDS (default 300), MOCK_PACE (default 1; 3 runs
-// three times slower), PORT.
+// three times slower), MOCK_READ_SECONDS (default 0.6: how long a message is only delivered before Aero starts on it),
+// PORT.
 // It keeps its certificate and state in tools/.mock-mac/ (gitignored). Type "help" while it runs for commands.
 //
 // Like the Mac, it is one conversation: a main thread that is always there, and side threads branched from a message
@@ -37,6 +38,8 @@ const MAC_NAME = process.env.MOCK_MAC_NAME || 'MacBook Pro';
 const APPROVAL_MS = Number(process.env.APPROVAL_SECONDS || 300) * 1000;
 /** Slows every run down (MOCK_PACE=3 is three times slower), to watch or screenshot it. */
 const PACE = Math.max(0.1, Number(process.env.MOCK_PACE || 1));
+/** How long a message is delivered before Aero starts on it (its task begins): "Delivered", then "Read" on the phone. */
+const READ_MS = Number(process.env.MOCK_READ_SECONDS ?? 0.6) * 1000 * PACE;
 const PAIRING_MS = 5 * 60 * 1000;
 const AUTH_TIMEOUT_MS = 10_000;
 const PROTOCOL = 1;
@@ -547,6 +550,9 @@ async function run(thread, taskId, texts) {
   };
   running = ctx;
   setStatus({ busy: true, running_task: { task_id: taskId, thread_id: thread.id } });
+  // Aero starts on it a moment after it arrives: until then the message is only delivered.
+  if (READ_MS > 0) await new Promise((resolve) => setTimeout(resolve, READ_MS));
+  task.started_at = Date.now();
   emit(thread, task);
   console.log(`  Task ${taskId} in ${thread.id}: “${texts.join(' / ')}”`);
 
@@ -766,20 +772,20 @@ async function wordsScenario(s, text) {
     return;
   }
   if (/\bhow are you\b|\bhow'?s it going\b/.test(t)) {
-    await s.say('All good here. Your Mac’s awake and I’m ready when you are.');
+    await s.say('All good here, and ready when you are.');
     return;
   }
   if (/\b(what can you do|help|who are you)\b/.test(t)) {
-    await s.say('Text me like you’d text yourself: questions, plans, things to remember.');
+    await s.say('Text me like you’d text a friend: questions, plans, things to remember.');
     await s.sleep(400);
-    await s.say('When something needs doing on your Mac (an email, an order, tidying files) I’ll do it in your own apps, and check with you before anything risky.');
+    await s.say('When something needs doing (an email, an order, tidying files) I’ll use your computer, in your own apps, and check with you before anything gets sent, bought or deleted.');
     return;
   }
   if (/\b(ok|okay|cool|nice|great|sounds good|got it|perfect)\b/.test(t) && t.length < 24) {
     await s.say(oneOf(['👍', 'Nice.', 'Great.']));
     return;
   }
-  await s.say('I’m the mock Mac, so I only know a few tricks.');
+  await s.say('I’m the mock Aero, so I only know a few tricks.');
   await s.sleep(300);
   await s.say('Try “email Sam that I’m running late”, “order The Overstory”, “clean up my Downloads”, “what’s the weather?” or “remember that Sam is vegetarian”.');
 }
@@ -807,7 +813,7 @@ async function webScenario(s, text) {
   const query = titleFor(text.replace(/^(look up|search( for)?|google)\s+/i, '')).replace(/\?$/, '');
   await s.web('web_search', `Searching the web for “${query}”`);
   await s.think(300);
-  await s.say(`I looked up “${query}”, but I’m the mock Mac, so I can only pretend. On your real Mac I’d tell you what I found.`);
+  await s.say(`I looked up “${query}”, but I’m the mock Aero, so I can only pretend. The real one would tell you what it found.`);
 }
 
 async function mailScenario(s) {

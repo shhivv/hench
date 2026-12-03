@@ -69,7 +69,7 @@ export function BubbleBody({
 type MenuHandler = (rect: Rect) => void;
 
 const MESSAGE_ACTIONS = [
-  { name: 'reply', label: 'Reply in New Thread' },
+  { name: 'reply', label: 'Reply' },
   { name: 'copy', label: 'Copy' },
 ];
 const COPY_ONLY = [{ name: 'copy', label: 'Copy' }];
@@ -89,7 +89,7 @@ function useMenu(onMenu?: MenuHandler, onAction?: (action: 'reply' | 'copy') => 
 
 export const MineBubble = memo(function MineBubble({
   item,
-  threadCount,
+  replies,
   waitingNote,
   canBranch,
   onMenu,
@@ -98,7 +98,8 @@ export const MineBubble = memo(function MineBubble({
   onOpenThreads,
 }: {
   item: MineItem;
-  threadCount: number;
+  /** "2 Replies", under a message with replies. */
+  replies?: string;
   /** Under the last of a run of queued messages: why it waits. */
   waitingNote: string;
   canBranch: boolean;
@@ -114,7 +115,15 @@ export const MineBubble = memo(function MineBubble({
   );
   const failed = item.state === 'failed';
   const queued = item.state === 'queued';
-  const state = failed ? ', not delivered' : queued ? ', waiting for Aero' : '';
+  const state = failed
+    ? ', not delivered'
+    : queued
+      ? ', waiting for Aero'
+      : item.receipt === 'read'
+        ? ', read'
+        : item.receipt === 'delivered'
+          ? ', delivered'
+          : '';
   return (
     <View style={[styles.mineRow, { marginTop: gapAbove(item.position) }]}>
       <View style={styles.mineLine}>
@@ -154,9 +163,13 @@ export const MineBubble = memo(function MineBubble({
             <Text style={[type.caption, { color: colors.secondaryLabel }]}>{waitingNote}</Text>
           </View>
         )
+      ) : item.receipt ? (
+        <Text style={[type.caption, styles.receipt, { color: colors.secondaryLabel }]} accessibilityElementsHidden>
+          {item.receipt === 'read' ? 'Read' : 'Delivered'}
+        </Text>
       ) : null}
-      {threadCount > 0 && item.event ? (
-        <ThreadChip count={threadCount} side="me" onPress={() => onOpenThreads(item.event!.id)} />
+      {replies && item.event ? (
+        <RepliesLink label={replies} side="me" onPress={() => onOpenThreads(item.event!.id)} />
       ) : null}
     </View>
   );
@@ -165,14 +178,15 @@ export const MineBubble = memo(function MineBubble({
 export const AeroBubble = memo(function AeroBubble({
   event,
   position,
-  threadCount,
+  replies,
   onMenu,
   onAction,
   onOpenThreads,
 }: {
   event: AssistantEvent;
   position: GroupPosition;
-  threadCount: number;
+  /** "2 Replies", under a message with replies. */
+  replies?: string;
   onMenu: (event: AssistantEvent, position: GroupPosition, rect: Rect) => void;
   onAction: (event: AssistantEvent, action: 'reply' | 'copy') => void;
   onOpenThreads: (eventId: string) => void;
@@ -196,7 +210,7 @@ export const AeroBubble = memo(function AeroBubble({
       >
         <BubbleBody side="aero" text={event.text} position={position} colors={colors} />
       </Pressable>
-      {threadCount > 0 ? <ThreadChip count={threadCount} side="aero" onPress={() => onOpenThreads(event.id)} /> : null}
+      {replies ? <RepliesLink label={replies} side="aero" onPress={() => onOpenThreads(event.id)} /> : null}
     </View>
   );
 });
@@ -213,25 +227,23 @@ export function LocalAeroBubble({ text, position }: { text: string; position: Gr
   );
 }
 
-/** "1 thread": the side threads that branched from a message. */
-function ThreadChip({ count, side, onPress }: { count: number; side: Side; onPress: () => void }) {
+/** "2 Replies" under a message, as Messages shows inline replies: opens them. */
+function RepliesLink({ label, side, onPress }: { label: string; side: Side; onPress: () => void }) {
   const colors = usePalette();
-  const label = `${count} ${count === 1 ? 'thread' : 'threads'}`;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={count === 1 ? 'Opens the side thread' : 'Lists the side threads'}
-      hitSlop={6}
+      accessibilityHint="Opens the replies"
+      hitSlop={{ top: 6, bottom: 8, left: 12, right: 12 }}
       style={({ pressed }) => [
-        styles.chip,
-        { alignSelf: side === 'me' ? 'flex-end' : 'flex-start', backgroundColor: colors.accentSoft, opacity: pressed ? 0.6 : 1 },
+        styles.replies,
+        side === 'me' ? styles.repliesMine : styles.repliesAero,
+        { opacity: pressed ? 0.5 : 1 },
       ]}
     >
-      <Icon name="bubble.left.and.bubble.right.fill" size={11} color={colors.accentText} />
-      <Text style={[type.caption, styles.chipText, { color: colors.accentText }]}>{label}</Text>
-      <Icon name="chevron.right" size={9} weight="bold" color={colors.accentText} />
+      <Text style={[type.footnote, styles.repliesText, { color: colors.accentText }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -273,39 +285,41 @@ export function TypingBubble({ position, delayed }: { position: GroupPosition; d
   );
 }
 
-/** A side thread's first item: the message it branched from. */
+/** A reply thread's first item: the message it replies to, as its bubble, and where it was said. */
 export function BranchQuote({
   event,
   from,
   onPress,
 }: {
   event: BranchEvent;
-  /** Where it came from: "the main chat", or a side thread's title. */
+  /** Where it was said: "the conversation", or the title of the thread it was in. */
   from: string;
   onPress?: () => void;
 }) {
   const colors = usePalette();
-  const who = event.role === 'user' ? 'You' : 'Aero';
+  const side: Side = event.role === 'user' ? 'me' : 'aero';
+  const who = side === 'me' ? 'You' : 'Aero';
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Thread from ${from}. ${who} said: ${event.text}`}
+      accessibilityLabel={`Replies to ${who === 'You' ? 'you' : 'Aero'}, in ${from}: ${event.text}`}
       accessibilityHint={onPress ? 'Shows it where it was said' : undefined}
-      style={({ pressed }) => [styles.quote, { backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [
+        side === 'me' ? styles.mineRow : styles.aeroRow,
+        styles.quote,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
     >
-      <View style={[styles.quoteBar, { backgroundColor: event.role === 'user' ? colors.accent : colors.secondaryLabel }]} />
-      <View style={styles.quoteText}>
-        <View style={styles.quoteHead}>
-          <Icon name="arrowshape.turn.up.left.fill" size={11} color={colors.secondaryLabel} />
-          <Text style={[type.caption, { color: colors.secondaryLabel }]} numberOfLines={1}>
-            {who} · from {from}
-          </Text>
-        </View>
-        <Text style={[type.subheadline, { color: colors.label }]} numberOfLines={8}>
-          {event.text}
+      <View style={side === 'me' ? styles.mineLine : styles.aeroBubble}>
+        <BubbleBody side={side} text={event.text} position="single" colors={colors} />
+      </View>
+      <View style={[styles.quoteHead, side === 'me' ? styles.repliesMine : styles.repliesAero]}>
+        <Text style={[type.caption, { color: colors.secondaryLabel }]} numberOfLines={1}>
+          {`In ${from}`}
         </Text>
+        {onPress ? <Icon name="chevron.right" size={9} weight="semibold" color={colors.secondaryLabel} /> : null}
       </View>
     </Pressable>
   );
@@ -423,17 +437,12 @@ const styles = StyleSheet.create({
   aeroRow: { alignItems: 'flex-start' },
   aeroBubble: { maxWidth: '80%' },
   status: { marginTop: 3, marginRight: 4, marginLeft: 48, textAlign: 'right' },
+  receipt: { marginTop: 3, marginRight: 4, fontWeight: '500' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginRight: 4 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 5,
-    paddingHorizontal: 9,
-    height: 24,
-    borderRadius: 12,
-  },
-  chipText: { fontWeight: '600' },
+  replies: { marginTop: 4, paddingVertical: 2 },
+  repliesMine: { alignSelf: 'flex-end', marginRight: 6 },
+  repliesAero: { alignSelf: 'flex-start', marginLeft: 6 },
+  repliesText: { fontWeight: '600' },
   typing: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -443,10 +452,8 @@ const styles = StyleSheet.create({
     height: 38,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  quote: { flexDirection: 'row', borderRadius: 16, overflow: 'hidden', marginTop: 4, marginBottom: 6 },
-  quoteBar: { width: 4 },
-  quoteText: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
-  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  quote: { marginTop: 4, marginBottom: 4 },
+  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   ended: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginLeft: 4 },
   endedText: { flexShrink: 1 },
   time: { textAlign: 'center', marginTop: 16, marginBottom: 2 },

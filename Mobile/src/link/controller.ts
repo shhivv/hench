@@ -130,7 +130,7 @@ class LinkController {
   async request<K extends RequestType>(type: K, fields: Requests[K]['fields']): Promise<Requests[K]['data']> {
     const connection = this.connection;
     if (!connection?.isOpen || get().phase !== 'online') {
-      throw new LinkError(CLIENT_ERRORS.disconnected, `Not connected to ${get().mac?.name ?? 'your Mac'}.`);
+      throw new LinkError(CLIENT_ERRORS.disconnected, 'Aero is offline.');
     }
     return connection.request(type, fields);
   }
@@ -601,7 +601,7 @@ function explainConnectionError(error: unknown, macName: string): string {
   if (error instanceof LinkError && error.code === CLIENT_ERRORS.pinMismatch) {
     return `Something answered at ${macName}’s address with another identity, so Aero didn’t connect.`;
   }
-  return `Can’t reach ${macName}. Make sure it’s awake, on the same network, and Aero is open.`;
+  return `${macName} may be asleep or offline, or Aero isn’t open on it.`;
 }
 
 export const link = new LinkController();

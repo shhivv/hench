@@ -23,10 +23,8 @@ export const Composer = forwardRef<
     offline?: boolean;
     placeholder?: string;
     keyboardOpen?: boolean;
-    /** Space below the field when the keyboard is down (the home indicator, or a tab bar). */
-    bottomInset?: number;
   }
->(function Composer({ onSend, onStop, offline, placeholder = 'Message', keyboardOpen, bottomInset }, ref) {
+>(function Composer({ onSend, onStop, offline, placeholder = 'Message', keyboardOpen }, ref) {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -59,13 +57,13 @@ export const Composer = forwardRef<
     try {
       await onStop();
     } catch {
-      // The Mac didn't take it; the button stays.
+      // Aero didn't take it; the button stays.
     } finally {
       setStopping(false);
     }
   };
 
-  const bottom = keyboardOpen ? 8 : Math.max(bottomInset ?? insets.bottom, 10);
+  const bottom = keyboardOpen ? 8 : Math.max(insets.bottom, 10);
 
   return (
     <View style={[styles.wrap, { paddingBottom: bottom }]}>
@@ -78,7 +76,7 @@ export const Composer = forwardRef<
           placeholderTextColor={colors.secondaryLabel}
           multiline
           style={[type.body, styles.input, { color: colors.label }]}
-          accessibilityHint={offline ? 'Not connected to your Mac. You can type, and send once it’s back.' : undefined}
+          accessibilityHint={offline ? 'Aero is offline. You can type, and send once it’s back.' : undefined}
           submitBehavior="newline"
         />
         {showStop ? (

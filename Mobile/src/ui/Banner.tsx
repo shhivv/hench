@@ -6,10 +6,9 @@ import { Icon, type SymbolName } from './Icon';
 import { type, usePalette } from './theme';
 
 const LOOK: Record<Attention['kind'], { symbol: SymbolName; title: string; tone: 'red' | 'orange' }> = {
-  offline: { symbol: 'wifi.exclamationmark', title: 'Not connected', tone: 'orange' },
-  revoked: { symbol: 'xmark.shield.fill', title: 'Disconnected by your Mac', tone: 'red' },
-  planner: { symbol: 'sparkles', title: 'Planner unavailable', tone: 'orange' },
-  permission: { symbol: 'lock.shield.fill', title: 'Permission needed on your Mac', tone: 'orange' },
+  offline: { symbol: 'moon.zzz.fill', title: 'Aero is offline', tone: 'orange' },
+  revoked: { symbol: 'xmark.shield.fill', title: 'This iPhone was removed', tone: 'red' },
+  planner: { symbol: 'sparkles', title: 'Aero can’t answer right now', tone: 'orange' },
 };
 
 /** Shown only when something needs the user. */

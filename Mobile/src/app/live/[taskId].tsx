@@ -10,6 +10,7 @@ import { link } from '@/link/controller';
 import type { FramePush, StepEvent } from '@/link/protocol';
 import { useLink, type LinkState } from '@/state/store';
 import { AppTile } from '@/ui/apps';
+import { ApprovalHost } from '@/ui/ApprovalSheet';
 import { Icon } from '@/ui/Icon';
 import { type } from '@/ui/theme';
 
@@ -110,6 +111,7 @@ export default function LiveView() {
           </BlurView>
         </View>
       ) : null}
+      <ApprovalHost />
     </View>
   );
 }

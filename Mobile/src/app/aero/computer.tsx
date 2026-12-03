@@ -5,21 +5,19 @@ import { Pressable, RefreshControl, SectionList, StyleSheet, Text, useWindowDime
 import { link } from '@/link/controller';
 import { isWebStep, MAIN_THREAD_ID, type StepEvent, type TaskSummary } from '@/link/protocol';
 import { formatClock, formatDuration, inApps, stepCountLabel } from '@/state/fold';
-import { useAttention, useNow } from '@/state/hooks';
+import { PERMISSION_NAMES, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink, type LinkState } from '@/state/store';
 import { AppStack, AppTile } from '@/ui/apps';
-import { Banner } from '@/ui/Banner';
-import { HeaderButton } from '@/ui/HeaderButton';
 import { Icon } from '@/ui/Icon';
 import { type, usePalette, type Palette } from '@/ui/theme';
 import { dayHeading, shortTime } from '@/ui/time';
 import { LiveFrame, Pulse, StopButton } from '@/ui/work';
 
-/** Opens the thread a task ran in, scrolled to its work. */
+/** Closes Aero's details on the conversation (or the reply thread) a task ran in, scrolled to its work. */
 function openTask(task: TaskSummary) {
   link.focus(task.thread_id, `work:${task.task_id}`);
-  if (task.thread_id === MAIN_THREAD_ID) router.navigate('/');
-  else router.push({ pathname: '/thread/[id]', params: { id: task.thread_id } });
+  router.dismissTo('/');
+  if (task.thread_id !== MAIN_THREAD_ID) router.push({ pathname: '/thread/[id]', params: { id: task.thread_id } });
 }
 
 function latestStep(state: LinkState, taskId: string): StepEvent | undefined {
@@ -43,21 +41,26 @@ function pendingApprovalTitle(state: LinkState, taskId: string): string | undefi
 
 type Section = { title: string; data: TaskSummary[] };
 
-/** Everything Aero has done, or is doing, on the Mac: what runs now (with its live picture), then the history. */
-export default function MacTab() {
+/**
+ * The computer Aero uses: what it does there now (with its live picture), the permissions it has there, what it has
+ * done, by day, and the Mac's version and address.
+ */
+export default function Computer() {
   const colors = usePalette();
   const mac = useLink((state) => state.mac);
   const phase = useLink((state) => state.phase);
+  const host = useLink((state) => state.host);
+  const status = useLink((state) => state.status);
   const tasks = useLink((state) => state.tasks);
   const loaded = useLink((state) => state.tasksLoaded);
-  const attention = useAttention();
+  const missing = useMissingPermissions();
   const isFocused = useIsFocused();
   const now = useNow(60_000);
   const [refreshing, setRefreshing] = useState(false);
 
   const running = tasks.find((task) => task.status === 'running');
   const runningId = running?.task_id;
-  // The live picture streams while this tab is on screen.
+  // The live picture streams while this screen is in front.
   useEffect(() => (runningId && isFocused ? link.watch(runningId) : undefined), [runningId, isFocused]);
 
   const sections = useMemo<Section[]>(() => {
@@ -78,30 +81,16 @@ export default function MacTab() {
     setRefreshing(false);
   }, []);
 
-  const bannerAction =
-    attention?.kind === 'offline'
-      ? { label: 'Try again', onPress: () => link.retryNow() }
-      : attention?.kind === 'revoked'
-        ? { label: 'Pair again', onPress: () => void link.forget() }
-        : undefined;
-
   const connection =
     phase === 'online'
-      ? { word: running ? 'Connected · Working' : 'Connected', color: colors.green }
+      ? { word: running ? 'Connected · Aero is working on it' : 'Connected', color: colors.green }
       : phase === 'connecting'
         ? { word: 'Connecting…', color: colors.orange }
-        : phase === 'revoked'
-          ? { word: 'Disconnected', color: colors.red }
-          : { word: 'Not connected', color: colors.tertiaryLabel };
+        : { word: 'Offline', color: colors.tertiaryLabel };
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: mac?.name ?? 'Mac',
-          headerRight: () => <HeaderButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />,
-        }}
-      />
+      <Stack.Screen options={{ title: mac?.name ?? 'Computer' }} />
       <SectionList
         style={{ backgroundColor: colors.groupedBackground }}
         sections={sections}
@@ -116,24 +105,35 @@ export default function MacTab() {
               <View style={[styles.dot, { backgroundColor: connection.color }]} />
               <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>{connection.word}</Text>
             </View>
-            {attention ? <Banner attention={attention} action={bannerAction} /> : null}
             {running ? <NowCard task={running} colors={colors} /> : null}
+            <Permissions permissions={status?.permissions} missing={missing} colors={colors} />
             {loaded && tasks.length === 0 ? <Empty colors={colors} /> : null}
           </View>
         }
+        ListFooterComponent={
+          <View style={styles.about}>
+            <Text
+              style={[type.footnote, styles.sectionTitle, { color: colors.secondaryLabel }]}
+              accessibilityRole="header"
+            >
+              ABOUT
+            </Text>
+            <View style={[styles.group, { backgroundColor: colors.card }]}>
+              <InfoRow label="Aero on the Mac" value={status?.version ?? '—'} colors={colors} />
+              <InfoRow label="Address" value={host ?? mac?.last_host ?? mac?.hosts[0] ?? '—'} colors={colors} last />
+            </View>
+          </View>
+        }
         renderSectionHeader={({ section }) => (
-          <Text style={[type.footnote, styles.sectionTitle, { color: colors.secondaryLabel }]} accessibilityRole="header">
+          <Text
+            style={[type.footnote, styles.sectionTitle, { color: colors.secondaryLabel }]}
+            accessibilityRole="header"
+          >
             {section.title.toUpperCase()}
           </Text>
         )}
         renderItem={({ item, index, section }) => (
-          <TaskRow
-            task={item}
-            first={index === 0}
-            last={index === section.data.length - 1}
-            colors={colors}
-            now={now}
-          />
+          <TaskRow task={item} first={index === 0} last={index === section.data.length - 1} colors={colors} now={now} />
         )}
       />
     </>
@@ -146,7 +146,7 @@ function NowCard({ task, colors }: { task: TaskSummary; colors: Palette }) {
   const step = useLink((state) => latestStep(state, task.task_id));
   const waiting = useLink((state) => pendingApprovalTitle(state, task.task_id));
   const now = useNow(1000);
-  const line = waiting ? `Waiting for you: ${waiting}` : step?.title ?? 'Getting started';
+  const line = waiting ? `Waiting for you: ${waiting}` : (step?.title ?? 'Getting started');
   return (
     <View style={[styles.now, { backgroundColor: colors.card }]}>
       <View style={styles.nowHead}>
@@ -157,10 +157,14 @@ function NowCard({ task, colors }: { task: TaskSummary; colors: Palette }) {
         </Text>
       </View>
       {frame ? (
-        <LiveFrame frame={frame} radius={12} onPress={() => router.push({ pathname: '/live/[taskId]', params: { taskId: task.task_id } })} />
+        <LiveFrame
+          frame={frame}
+          radius={12}
+          onPress={() => router.push({ pathname: '/live/[taskId]', params: { taskId: task.task_id } })}
+        />
       ) : null}
       <Text style={[type.headline, { color: colors.label }]} numberOfLines={3}>
-        {task.title || 'Working on your Mac'}
+        {task.title || 'Working on your computer'}
       </Text>
       <View style={styles.nowStep} accessible accessibilityLabel={line}>
         {waiting ? (
@@ -168,7 +172,10 @@ function NowCard({ task, colors }: { task: TaskSummary; colors: Palette }) {
         ) : (
           <AppTile name={step?.app?.name ?? task.apps.at(-1)} size={20} />
         )}
-        <Text style={[type.subheadline, { color: waiting ? colors.orange : colors.secondaryLabel, flex: 1 }]} numberOfLines={2}>
+        <Text
+          style={[type.subheadline, { color: waiting ? colors.orange : colors.secondaryLabel, flex: 1 }]}
+          numberOfLines={2}
+        >
           {line}
         </Text>
       </View>
@@ -180,7 +187,7 @@ function NowCard({ task, colors }: { task: TaskSummary; colors: Palette }) {
           hitSlop={8}
           style={({ pressed }) => [styles.open, { opacity: pressed ? 0.5 : 1 }]}
         >
-          <Text style={[type.subheadline, styles.openText, { color: colors.accentText }]}>Show in Chat</Text>
+          <Text style={[type.subheadline, styles.openText, { color: colors.accentText }]}>Show in Conversation</Text>
           <Icon name="chevron.right" size={11} weight="semibold" color={colors.accentText} />
         </Pressable>
         <StopButton onStop={() => link.stopTask(task.task_id)} />
@@ -243,7 +250,7 @@ function TaskRow({
       >
         <View style={[styles.rowTop, large && styles.rowTopStacked]}>
           <Text style={[type.body, styles.rowTitle, { color: colors.label }]} numberOfLines={large ? 4 : 2}>
-            {task.title || 'Work on your Mac'}
+            {task.title || 'Work on your computer'}
           </Text>
           <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{shortTime(task.started_at, now)}</Text>
         </View>
@@ -267,11 +274,90 @@ function TaskRow({
 function Empty({ colors }: { colors: Palette }) {
   return (
     <View style={styles.empty}>
-      <Icon name="laptopcomputer" size={44} color={colors.tertiaryLabel} />
-      <Text style={[type.title3, styles.center, { color: colors.label }]}>Nothing done here yet</Text>
+      <Icon name="laptopcomputer" size={40} color={colors.tertiaryLabel} />
+      <Text style={[type.headline, styles.center, { color: colors.label }]}>Nothing done on it yet</Text>
       <Text style={[type.subheadline, styles.center, { color: colors.secondaryLabel }]}>
-        When something you ask needs your Mac (an email, an order, tidying files), Aero does it in your own apps, and it
-        shows up here as it happens.
+        When something you ask needs your computer (an email, an order, tidying files), Aero does it in your own apps,
+        and it shows up here as it happens.
+      </Text>
+    </View>
+  );
+}
+
+/** What Aero may do on the Mac. Without them it can still talk, but not use the computer. */
+function Permissions({
+  permissions,
+  missing,
+  colors,
+}: {
+  permissions?: Record<keyof typeof PERMISSION_NAMES, boolean>;
+  missing: string[];
+  colors: Palette;
+}) {
+  const keys = Object.keys(PERMISSION_NAMES) as (keyof typeof PERMISSION_NAMES)[];
+  return (
+    <View>
+      <Text
+        style={[type.footnote, styles.sectionTitle, styles.firstTitle, { color: colors.secondaryLabel }]}
+        accessibilityRole="header"
+      >
+        PERMISSIONS ON THIS MAC
+      </Text>
+      <View style={[styles.group, { backgroundColor: colors.card }]}>
+        {keys.map((key, index) => {
+          const allowed = permissions?.[key];
+          return (
+            <View
+              key={key}
+              style={[
+                styles.info,
+                index < keys.length - 1 && {
+                  borderBottomColor: colors.separator,
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+            >
+              <Text style={[type.body, styles.infoLabel, { color: colors.label }]}>{PERMISSION_NAMES[key]}</Text>
+              {allowed === undefined ? (
+                <Text style={[type.body, { color: colors.secondaryLabel }]}>—</Text>
+              ) : (
+                <View style={styles.infoValue}>
+                  <Icon
+                    name={allowed ? 'checkmark.circle.fill' : 'xmark.circle.fill'}
+                    size={17}
+                    color={allowed ? colors.green : colors.red}
+                  />
+                  <Text style={[type.body, { color: colors.secondaryLabel }]}>
+                    {allowed ? 'Allowed' : 'Not allowed'}
+                  </Text>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+      <Text
+        style={[type.footnote, styles.footer, { color: missing.length > 0 ? colors.orange : colors.secondaryLabel }]}
+      >
+        {missing.length > 0
+          ? 'Aero can still talk, but needs these to use your computer. Allow them on your Mac in System Settings › Privacy & Security.'
+          : 'Aero needs these to use your computer. Change them on your Mac in System Settings › Privacy & Security.'}
+      </Text>
+    </View>
+  );
+}
+
+function InfoRow({ label, value, colors, last }: { label: string; value: string; colors: Palette; last?: boolean }) {
+  return (
+    <View
+      style={[
+        styles.info,
+        !last && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
+      <Text style={[type.body, styles.infoLabel, { color: colors.label }]}>{label}</Text>
+      <Text style={[type.body, styles.infoText, { color: colors.secondaryLabel }]} numberOfLines={1}>
+        {value}
       </Text>
     </View>
   );
@@ -299,6 +385,14 @@ const styles = StyleSheet.create({
   rowTitle: { flex: 1 },
   rowStatus: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chevron: { marginRight: 12 },
-  empty: { alignItems: 'center', gap: 10, paddingTop: 70, paddingHorizontal: 24 },
+  empty: { alignItems: 'center', gap: 8, paddingTop: 28, paddingHorizontal: 24 },
+  firstTitle: { marginTop: 8 },
+  group: { borderRadius: 14, overflow: 'hidden' },
+  footer: { marginHorizontal: 16, marginTop: 7 },
+  info: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginLeft: 16, paddingRight: 16, gap: 12 },
+  infoLabel: { flex: 1 },
+  infoText: { flexShrink: 1, textAlign: 'right' },
+  infoValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  about: { marginTop: 8 },
   center: { textAlign: 'center' },
 });

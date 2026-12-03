@@ -190,7 +190,7 @@ export function StopButton({ onStop, compact }: { onStop: () => Promise<unknown>
       disabled={stopping}
       accessibilityRole="button"
       accessibilityLabel="Stop"
-      accessibilityHint="Stops the work on your Mac"
+      accessibilityHint="Stops what Aero is doing on your computer"
       hitSlop={8}
       style={({ pressed }) => [
         styles.stop,

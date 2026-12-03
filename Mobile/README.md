@@ -1,22 +1,31 @@
 # Aero for iPhone
 
-A conversation with Aero, your clone on your Mac: you text it like a person, it texts back, and when something needs
-doing on the Mac it does it in your own apps while you watch, asking before anything risky. It speaks Aero Link
-(`../docs/aero-link.md`) to Aero.app on the Mac.
+One iMessage-style conversation with Aero, your personal agent: you text it like a friend who knows you, it texts
+back, remembers, and gets things done, using your computer when something needs doing (in your own apps, while you can
+watch, asking before anything risky). The app is about Aero, not the Mac: the Mac is Aero's host (it keeps the
+conversation and the memory) and a computer Aero can use. It speaks Aero Link (`../docs/aero-link.md`) to Aero.app on
+the Mac.
 
 Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild -p ios`) and not checked in.
 
 ## What's where in the app
 
-- **Aero** (first tab): the main chat. Replies stream in as bubbles; Aero types (three dots) while it thinks. A reply
-  that only needs words is only words. Work on the Mac shows as one compact bubble (the app, the current step, the
-  time, Stop) that opens to the steps and a live picture, and folds to one line when it's done ("Done in Mail · 4
-  steps"). Searching the web and saving to memory are quiet lines under the reply, not work on the Mac. You can send
-  at any time: a message sent while Aero is busy shows as waiting, under Aero's reply to what came before, until its
-  turn. Long-press a message to copy it or reply in a new thread. The button on the left lists side threads.
-- **Mac** (second tab): what Aero is doing on the Mac now, with the live picture, then the history of work on the Mac.
-  Tap one to see it in its chat.
-- Approvals come up as a sheet over any screen. Settings is the gear button.
+- **The conversation** is the app: one thread, like a conversation in Messages, with no tab bar. At the top, Aero's
+  picture and name; under them, only when it matters, "Connecting…" or "Offline". Replies stream in as bubbles, and
+  Aero types (three dots) while it thinks. Your newest message says "Delivered" once the Mac has it and "Read" once
+  Aero has started on it, until Aero replies; one sent while Aero is busy says "Waiting for Aero" and waits under
+  Aero's reply to what came before, until its turn. Times show between messages after a gap of 15 minutes. A reply
+  that only needs words is only words. Work on the computer shows as one compact bubble ("Working in Mail", the
+  current step, the time, Stop) that opens to the steps and a live picture, and folds to one line when it's done
+  ("Done in Mail · 4 steps"). Searching the web and saving to memory are quiet lines under the reply.
+- **Replies**, as inline replies in Messages: touch and hold a message and choose Reply. The message then shows "1
+  Reply" / "3 Replies" under it, which opens the replies (their own thread, starting with the message they reply to).
+  A reply thread left without a reply in it is deleted, as a reply in Messages exists only once it's sent.
+- **Aero's details** (tap Aero's name at the top), like a contact's: Access (the computer, with Connected, Working now
+  or Offline, which opens the **computer**: what Aero is doing there now with its live picture, its permissions there,
+  everything it has done by day, and the Mac's Aero version and address), Threads, Memory, Planner, and Forget This
+  iPhone.
+- Approvals come up as a sheet over any screen, Aero's details and the live picture included.
 
 ## Develop against the mock Mac
 
@@ -38,7 +47,8 @@ with an approval; "what's the weather?" searches the web; "remember that Sam is 
 
 Type `help` in its terminal for commands: a new pairing code, `say <words>` (Aero texts first), the planner signed out,
 a permission missing, dropped connections. `MOCK_PACE=3 npm run mock-mac` runs three times slower (handy for watching
-or screenshots), and `APPROVAL_SECONDS=15` makes approvals expire sooner. Its state is in `tools/.mock-mac/`; delete
+or screenshots), `MOCK_READ_SECONDS` sets how long a message is only "Delivered" before Aero starts on it (0.6 by
+default), and `APPROVAL_SECONDS=15` makes approvals expire sooner. Its state is in `tools/.mock-mac/`; delete
 `state.json` there to start the conversation over (then pair again).
 
 On a physical iPhone, run the mock with `-- --lan` so the link lists this Mac's `.local` name and LAN addresses, then
@@ -66,12 +76,13 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
 
 ## Layout
 
-- `src/app/`: screens (expo-router). `(tabs)/` holds the two tabs, `(chat)` and `mac`; then a side thread
-  (`thread/[id]`), the list of side threads, Connect, Settings and the full-screen live view.
+- `src/app/`: screens (expo-router). `index` is the conversation; `thread/[id]` the replies to a message; `aero/` Aero's
+  details (a sheet) with `computer` pushed inside it; then Set Up (`connect`) and the full-screen live view.
+  `aero://aero` and `aero://thread/<id>` open those screens (handy with `xcrun simctl openurl`).
 - `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network or the relay), the client and
   the connection controller (sending, queueing, branching, the Mac's work).
-- `src/state/`: the store, applying events by id and `seq`, folding a thread into chat items (`fold.ts`), and the
-  list of work on the Mac (`tasks.ts`).
+- `src/state/`: the store, applying events by id and `seq` and counting replies (`events.ts`), folding a thread into
+  chat items with times and receipts (`fold.ts`), and the list of work on the computer (`tasks.ts`).
 - `src/ui/`: shared views. `chat/` is the conversation (bubbles, the work bubble, the message menu); `work.tsx` the
   steps and live picture; the approval sheet and banners.
 - `modules/aero-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint,

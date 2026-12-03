@@ -37,6 +37,11 @@ export type MineItem = {
   position: GroupPosition;
   /** Show the line under it: "Waiting" under the last of a run of queued messages, "Not delivered" under a failed one. */
   showStatus: boolean;
+  /**
+   * Like Messages, under your newest message until Aero replies: `delivered` once the Mac has it, `read` once Aero has
+   * started on it.
+   */
+  receipt?: 'delivered' | 'read';
 };
 
 export type AeroItem = { type: 'aero'; key: string; event: AssistantEvent; position: GroupPosition };
@@ -126,7 +131,7 @@ export type ChatItem =
   | { type: 'time'; key: string; at: number };
 
 /** A gap this long between two messages shows the time between them, as Messages does. */
-export const TIME_GAP_MS = 45 * 60 * 1000;
+export const TIME_GAP_MS = 15 * 60 * 1000;
 
 type TaskInfo = {
   task?: TaskEvent;
@@ -154,6 +159,7 @@ type TaskInfo = {
  * - While a task runs and nothing else shows it (no work, no words streaming, no search or memory in progress), Aero is
  *   typing: dots at the end.
  * - Notices and a side thread's opening quote stay where they happened. Times show at the start and after long gaps.
+ * - Your newest message says "Delivered", then "Read", until Aero replies.
  */
 export function foldThread(events: readonly Event[], outbox: readonly OutboxMessage[] = []): ChatItem[] {
   const items: ChatItem[] = [];
@@ -278,7 +284,29 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
     });
   }
 
-  return group(withTimes(items));
+  return withReceipt(group(withTimes(items)), events);
+}
+
+/** What counts as Aero answering, once it shows: anything from its side but the typing dots. */
+const REPLIES = new Set<ChatItem['type']>(['aero', 'work', 'web', 'memory', 'ended', 'notice', 'approval']);
+
+/**
+ * Marks your newest message "Delivered" (the Mac has it) or "Read" (Aero has started on it: its task began, or Aero is
+ * typing), as Messages does, until Aero's reply shows under it. One still waiting or on this phone says so instead.
+ */
+function withReceipt(items: ChatItem[], events: readonly Event[]): ChatItem[] {
+  let index = items.length - 1;
+  while (index >= 0 && items[index].type !== 'mine') index -= 1;
+  const item = items[index];
+  if (item?.type !== 'mine' || item.state !== 'sent' || !item.event) return items;
+  const after = items.slice(index + 1);
+  if (after.some((next) => REPLIES.has(next.type))) return items;
+  const taskId = item.event.task_id;
+  const started =
+    after.some((next) => next.type === 'typing') ||
+    (!!taskId && events.some((event) => event.kind !== 'user' && event.task_id === taskId));
+  item.receipt = started ? 'read' : 'delivered';
+  return items;
 }
 
 function mineItem(event: UserEvent): MineItem {

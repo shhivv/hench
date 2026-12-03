@@ -30,7 +30,7 @@ export type OutboxMessage = {
   error?: string;
 };
 
-/** A request to show one item of a thread (a task, from the Mac tab), consumed by the screen showing that thread. */
+/** A request to show one item of a thread (a task, from the computer's history), consumed by the screen showing it. */
 export type FocusRequest = { threadId: string; key: string; nonce: number };
 
 export type LinkState = {

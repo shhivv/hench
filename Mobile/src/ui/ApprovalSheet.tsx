@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { ActivityIndicator, Animated, Easing, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +20,25 @@ import { type, usePalette } from './theme';
 const NEEDS_AUTHENTICATION: Risk[] = ['purchase', 'delete'];
 
 type Phase = 'hidden' | 'shown' | 'leaving';
+
+/** The places approvals can show, bottom to top: the app, then each screen presented over it while it's up. */
+const useHosts = create<{ stack: number[] }>(() => ({ stack: [] }));
+let nextHost = 0;
+
+/**
+ * Where approvals show. The app has one (`base`), and so does each screen presented over it (Aero's details, the live
+ * picture): a sheet in the app's own window can't show over a screen presented above it, so the screen on top shows
+ * it. When that screen goes away, the one below shows the approval still waiting.
+ */
+export function ApprovalHost({ base = false }: { base?: boolean }) {
+  const [id] = useState(() => (nextHost += 1));
+  useEffect(() => {
+    useHosts.setState((state) => ({ stack: base ? [id, ...state.stack] : [...state.stack, id] }));
+    return () => useHosts.setState((state) => ({ stack: state.stack.filter((entry) => entry !== id) }));
+  }, [id, base]);
+  const onTop = useHosts((state) => state.stack.at(-1) === id);
+  return onTop ? <ApprovalSheet /> : null;
+}
 
 /**
  * Asks the user about a risky action, over everything in the app, one approval at a time. It leaves by itself when the
@@ -135,7 +155,7 @@ function SheetContent({
     } catch (failure) {
       setBusy(null);
       if (failure instanceof LinkError && failure.code === 'not_found') return;
-      setError(failure instanceof Error ? failure.message : 'Couldn’t reach your Mac. Try again.');
+      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Aero. Try again.');
     }
   };
 
@@ -155,7 +175,7 @@ function SheetContent({
           <View style={styles.app}>
             <AppTile name={approval.app?.name} size={24} />
             <Text style={[type.subheadline, styles.appName, { color: colors.label }]}>
-              {approval.app?.name ?? 'Your Mac'}
+              {approval.app?.name ?? 'Your computer'}
             </Text>
           </View>
           <View style={styles.headerRight}>
@@ -185,7 +205,7 @@ function SheetContent({
                 const { width, height } = event.source;
                 if (width > 0 && height > 0) setAspect(width / height);
               }}
-              accessibilityLabel={`The ${approval.app?.name ?? 'Mac'} window as it is now`}
+              accessibilityLabel={`The ${approval.app?.name ?? 'computer'} window as it is now`}
             />
           </View>
         ) : null}
@@ -199,7 +219,7 @@ function SheetContent({
         {error ? <Text style={[type.footnote, styles.error, { color: colors.red }]}>{error}</Text> : null}
         {expired ? (
           <Text style={[type.footnote, styles.error, { color: colors.secondaryLabel }]}>
-            This waited too long, so your Mac didn’t do it.
+            This waited too long, so Aero didn’t do it.
           </Text>
         ) : null}
 

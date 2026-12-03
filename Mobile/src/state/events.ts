@@ -60,11 +60,40 @@ export function sortThreads(threads: readonly ThreadSummary[]): ThreadSummary[] 
   });
 }
 
-/** How many side threads branched from each message: `event_id` → count. */
-export function branchCounts(threads: readonly ThreadSummary[], threadId: string): Record<string, number> {
-  const counts: Record<string, number> = {};
+/** How many messages a reply thread holds: yours and Aero's, not the message it quotes. */
+export function replyCount(events: readonly Event[]): number {
+  return events.filter((event) => event.kind === 'user' || (event.kind === 'assistant' && event.text.trim() !== ''))
+    .length;
+}
+
+/** The replies to one message: the threads that branched from it, and how many messages they hold. */
+export type Replies = {
+  threadIds: string[];
+  /** `null` until each of those threads is loaded. */
+  count: number | null;
+};
+
+/** The replies to each message of a thread that has some: `event_id` → its replies. */
+export function repliesTo(
+  threads: readonly ThreadSummary[],
+  threadId: string,
+  events: Readonly<Record<string, readonly Event[]>>,
+  loaded: Readonly<Record<string, boolean>>,
+): Record<string, Replies> {
+  const out: Record<string, Replies> = {};
   for (const thread of threads) {
-    if (thread.parent?.thread_id === threadId) counts[thread.parent.event_id] = (counts[thread.parent.event_id] ?? 0) + 1;
+    const parent = thread.parent;
+    if (parent?.thread_id !== threadId) continue;
+    const entry = (out[parent.event_id] ??= { threadIds: [], count: 0 });
+    entry.threadIds.push(thread.id);
+    const list = events[thread.id];
+    entry.count = entry.count === null || !loaded[thread.id] || !list ? null : entry.count + replyCount(list);
   }
-  return counts;
+  return out;
+}
+
+/** "1 Reply", "3 Replies"; "Replies" while the count isn't known. */
+export function repliesLabel(count: number | null): string {
+  if (count === null) return 'Replies';
+  return `${count} ${count === 1 ? 'Reply' : 'Replies'}`;
 }

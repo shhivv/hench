@@ -1,7 +1,8 @@
+import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -15,7 +16,7 @@ import {
 
 import { link } from '@/link/controller';
 import { MAIN_THREAD_ID, type AssistantEvent } from '@/link/protocol';
-import { branchCounts } from '@/state/events';
+import { repliesLabel, repliesTo, type Replies } from '@/state/events';
 import { runningTaskId, runningWork, type ChatItem, type GroupPosition, type MineItem } from '@/state/fold';
 import { useAttention, useChatItems, useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
@@ -45,21 +46,21 @@ type Row = ChatItem | { type: 'greeting'; key: string; text: string; position: G
 const NO_EVENTS: readonly never[] = [];
 
 /**
- * One thread as a conversation, newest at the bottom like Messages: bubbles, Aero's work on the Mac, and the composer.
- * Used for the main chat and for side threads.
+ * One thread as a conversation, newest at the bottom like Messages: bubbles, Aero's work on the computer, and the
+ * composer. Used for the conversation with Aero and for reply threads.
  */
 export function ChatView({
   threadId,
   placeholder,
   greeting,
-  bottomInset,
+  header,
 }: {
   threadId: string;
   placeholder: string;
   /** Shown from Aero's side while the thread is empty: composed here, not history. */
   greeting?: string[];
-  /** Space under the composer when the keyboard is down (a tab bar). */
-  bottomInset?: number;
+  /** A bar over the top of the chat, which scrolls under it (with any banner below it). */
+  header?: ReactNode;
 }) {
   const colors = usePalette();
   const items = useChatItems(threadId);
@@ -80,6 +81,8 @@ export function ChatView({
   // Where the chat starts on screen (under the header): the keyboard is measured from the top of the window.
   const area = useRef<ComponentRef<typeof View>>(null);
   const [top, setTop] = useState(0);
+  // The height of the bar over the chat, if it has one.
+  const [overlay, setOverlay] = useState(0);
 
   useEffect(() => link.viewThread(threadId), [threadId]);
 
@@ -92,10 +95,30 @@ export function ChatView({
   useEffect(() => (watchId ? link.watch(watchId) : undefined), [watchId]);
 
   const running = runningTaskId(events);
-  const counts = useMemo(() => branchCounts(threads, threadId), [threads, threadId]);
+  // The replies to each message, as a string so it changes only when they do (events stream in all the time).
+  const repliesKey = useLink((state) => JSON.stringify(repliesTo(state.threads, threadId, state.events, state.loaded)));
+  const replies = useMemo(() => JSON.parse(repliesKey) as Record<string, Replies>, [repliesKey]);
+  const labels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const [eventId, entry] of Object.entries(replies)) {
+      if (entry.count !== 0) out[eventId] = repliesLabel(entry.count);
+    }
+    return out;
+  }, [replies]);
+  // To count the replies to a message, its reply threads are loaded.
+  const unloaded = useMemo(
+    () => Object.values(replies).flatMap((entry) => (entry.count === null ? entry.threadIds : [])).join(' '),
+    [replies],
+  );
+  useEffect(() => {
+    if (phase !== 'online' || !unloaded) return;
+    const { loaded: done } = useLink.getState();
+    for (const id of unloaded.split(' ')) if (!done[id]) link.loadThread(id).catch(() => {});
+  }, [unloaded, phase]);
+
   const waitingNote =
     runningThread && runningThread !== threadId
-      ? `Waiting · Aero’s busy in ${runningThread === MAIN_THREAD_ID ? 'the main chat' : 'another thread'}`
+      ? `Waiting · Aero’s busy in ${runningThread === MAIN_THREAD_ID ? 'the conversation' : 'another thread'}`
       : 'Waiting for Aero';
 
   const showGreeting = !!greeting && items.length === 0 && (loaded || (phase !== 'online' && phase !== 'connecting'));
@@ -120,7 +143,7 @@ export function ChatView({
     return items.slice().reverse();
   }, [items, showGreeting, greeting]);
 
-  // A request from elsewhere (the Mac tab) to show one item: scroll to it, open it, and mark it for a moment.
+  // A request from elsewhere (the computer's history) to show one item: scroll to it, open it, and mark it for a moment.
   useEffect(() => {
     if (!focus || focus.threadId !== threadId) return;
     const index = rows.findIndex((row) => row.key === focus.key);
@@ -159,7 +182,7 @@ export function ChatView({
         const thread = await link.branch(threadId, eventId);
         openThread(thread.id);
       } catch (error) {
-        Alert.alert('Couldn’t start a thread', error instanceof Error ? error.message : 'Try again.');
+        Alert.alert('Couldn’t reply', error instanceof Error ? error.message : 'Try again.');
       }
     },
     [threadId, openThread],
@@ -176,8 +199,8 @@ export function ChatView({
         ? [
             {
               key: 'reply',
-              title: 'Reply in New Thread',
-              icon: 'bubble.left.and.bubble.right' as const,
+              title: 'Reply',
+              icon: 'arrowshape.turn.up.left' as const,
               run: () => void branch(eventId),
             },
           ]
@@ -192,7 +215,7 @@ export function ChatView({
     [branch, copy],
   );
 
-  // Only a message the Mac has, and that isn't waiting, can start a thread.
+  // Only a message the Mac has, and that isn't waiting, can be replied to.
   const branchable = (item: MineItem) => (item.state === 'sent' && item.event ? item.event.id : undefined);
 
   const onMineMenu = useCallback(
@@ -265,7 +288,7 @@ export function ChatView({
       }
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: 'Threads from this message',
+          title: 'Replies to this message',
           options: [...branches.map((thread) => thread.title), 'Cancel'],
           cancelButtonIndex: branches.length,
         },
@@ -292,7 +315,7 @@ export function ChatView({
 
   const parentTitle = useMemo(() => {
     const parent = threads.find((thread) => thread.id === threadId)?.parent;
-    if (!parent || parent.thread_id === MAIN_THREAD_ID) return 'the main chat';
+    if (!parent || parent.thread_id === MAIN_THREAD_ID) return 'the conversation';
     const title = threads.find((thread) => thread.id === parent.thread_id)?.title;
     return title ? `“${title}”` : 'another thread';
   }, [threads, threadId]);
@@ -306,7 +329,7 @@ export function ChatView({
           return (
             <MineBubble
               item={item}
-              threadCount={item.event ? (counts[item.event.id] ?? 0) : 0}
+              replies={item.event ? labels[item.event.id] : undefined}
               waitingNote={waitingNote}
               canBranch={!!branchable(item)}
               onMenu={onMineMenu}
@@ -320,7 +343,7 @@ export function ChatView({
             <AeroBubble
               event={item.event}
               position={item.position}
-              threadCount={counts[item.event.id] ?? 0}
+              replies={labels[item.event.id]}
               onMenu={onAeroMenu}
               onAction={onAeroAction}
               onOpenThreads={onOpenThreads}
@@ -367,7 +390,7 @@ export function ChatView({
       }
     },
     [
-      counts,
+      labels,
       waitingNote,
       onMineMenu,
       onMineAction,
@@ -395,6 +418,14 @@ export function ChatView({
         ? { label: 'Pair again', onPress: () => void link.forget() }
         : undefined;
 
+  const banner = attention ? (
+    <View style={styles.banner}>
+      <Banner attention={attention} action={bannerAction} />
+    </View>
+  ) : null;
+  // With a bar over it, the chat scrolls under the bar.
+  const under = header ? overlay : 0;
+
   return (
     <View
       ref={area}
@@ -402,13 +433,9 @@ export function ChatView({
       onLayout={() => area.current?.measureInWindow((_x, y) => setTop(Math.max(0, Math.round(y))))}
     >
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={top} style={styles.screen}>
-        {attention ? (
-          <View style={styles.banner}>
-            <Banner attention={attention} action={bannerAction} />
-          </View>
-        ) : null}
+        {header ? null : banner}
         {rows.length === 0 ? (
-          <View style={styles.loading}>
+          <View style={[styles.loading, { paddingTop: under }]}>
             {phase === 'online' || phase === 'connecting' ? <ActivityIndicator color={colors.secondaryLabel} /> : null}
           </View>
         ) : (
@@ -422,7 +449,9 @@ export function ChatView({
             automaticallyAdjustKeyboardInsets={false}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.content}
+            // Inverted: its bottom is the top of the screen.
+            contentContainerStyle={[styles.content, { paddingBottom: styles.content.paddingBottom + under }]}
+            scrollIndicatorInsets={{ bottom: under }}
             initialNumToRender={24}
             maxToRenderPerBatch={16}
             windowSize={15}
@@ -449,22 +478,32 @@ export function ChatView({
             // Like Messages: what you just sent is in view.
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
-          // Work on the Mac has its own Stop, on the bubble.
+          // Work on the computer has its own Stop, on the bubble.
           onStop={running && !live ? () => link.stopTask(running) : undefined}
           offline={phase !== 'online'}
           placeholder={placeholder}
           keyboardOpen={keyboardOpen}
-          bottomInset={bottomInset}
         />
         <MessageMenu target={menu} onClose={() => setMenu(null)} />
       </KeyboardAvoidingView>
+      {header ? (
+        <View
+          style={[styles.overlay, { borderBottomColor: colors.separator }]}
+          onLayout={(event) => setOverlay(Math.round(event.nativeEvent.layout.height))}
+        >
+          <BlurView tint="systemChromeMaterial" intensity={100} style={StyleSheet.absoluteFill} />
+          {header}
+          {banner}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  banner: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 },
+  banner: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Inverted: the top padding is at the bottom of the screen.
   content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 16 },

@@ -64,18 +64,17 @@ export function useNow(intervalMs = 1000, active = true): number {
   return now;
 }
 
-/** Something on the Mac needs the user: the first of disconnected, planner unavailable, or a missing permission. */
+/**
+ * Something keeps Aero from answering: this iPhone was removed, Aero is offline, or it can't think. (A permission Aero
+ * lacks on the Mac only matters when it uses the computer: the computer's screen shows it, and the chat when it's needed.)
+ */
 export type Attention =
   | { kind: 'offline'; message: string }
   | { kind: 'revoked'; message: string }
-  | { kind: 'planner'; message: string }
-  | { kind: 'permission'; message: string; missing: string[] };
+  | { kind: 'planner'; message: string };
 
-const PERMISSION_NAMES = {
-  accessibility: 'Accessibility',
-  screen_recording: 'Screen Recording',
-  input_monitoring: 'Input Monitoring',
-} as const;
+/** Why the chat is offline, and what still works. */
+export const OFFLINE_NOTE = 'You can type, and send once it’s back.';
 
 export function useAttention(): Attention | null {
   const phase = useLink((state) => state.phase);
@@ -84,10 +83,13 @@ export function useAttention(): Attention | null {
   const macName = useLink((state) => state.mac?.name ?? 'your Mac');
 
   if (phase === 'revoked') {
-    return { kind: 'revoked', message: `${macName} no longer accepts this iPhone. Pair again to keep using Aero.` };
+    return {
+      kind: 'revoked',
+      message: `${macName} no longer accepts this iPhone. Set up Aero again to keep texting it.`,
+    };
   }
   if (phase === 'offline') {
-    return { kind: 'offline', message: lastError ?? `Can’t reach ${macName}.` };
+    return { kind: 'offline', message: `${lastError ?? `Aero can’t reach ${macName}.`} ${OFFLINE_NOTE}` };
   }
   if (phase !== 'online' || !status) return null;
   if (!status.planner.available || !status.planner.signed_in) {
@@ -100,16 +102,25 @@ export function useAttention(): Attention | null {
           : 'Claude Code isn’t set up on your Mac, so Aero can’t answer yet.'),
     };
   }
-  const missing = (Object.keys(PERMISSION_NAMES) as (keyof typeof PERMISSION_NAMES)[])
-    .filter((key) => !status.permissions[key])
-    .map((key) => PERMISSION_NAMES[key]);
-  if (missing.length > 0) {
-    const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
-    return {
-      kind: 'permission',
-      missing,
-      message: `Aero can still talk, but needs ${list} to work on your Mac. Allow it in System Settings › Privacy & Security.`,
-    };
-  }
   return null;
+}
+
+export const PERMISSION_NAMES = {
+  accessibility: 'Accessibility',
+  screen_recording: 'Screen Recording',
+  input_monitoring: 'Input Monitoring',
+} as const;
+
+/** The permissions Aero lacks on the Mac to use it, by name; empty when it has them all (or isn't connected). */
+export function useMissingPermissions(): string[] {
+  const permissions = useLink((state) => state.status?.permissions);
+  return useMemo(
+    () =>
+      permissions
+        ? (Object.keys(PERMISSION_NAMES) as (keyof typeof PERMISSION_NAMES)[])
+            .filter((key) => !permissions[key])
+            .map((key) => PERMISSION_NAMES[key])
+        : [],
+    [permissions],
+  );
 }
