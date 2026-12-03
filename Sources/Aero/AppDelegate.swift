@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard !didStart else { return }
         didStart = true
         HostRuntime.shared.linkStarted = { [weak self] link in self?.work.follow(link) }
+        HostRuntime.shared.approvalWindow = { [weak self] in self?.approvalWindow ?? ApprovalPrompter.Window() }
         HostRuntime.shared.start()
         // CloudKit's pushes tell Aero Cloud a phone left a command. Only a copy signed for iCloud can receive them.
         if CloudEntitlement.missing == nil { NSApp.registerForRemoteNotifications() }
@@ -196,6 +197,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     func showSetup() {
         showingSettings = true
         showMain()
+    }
+
+    /// Where Aero's window stands on approvals: in front (Aero active, the window on screen, showing the work rather
+    /// than settings), and the approval it shows there, from the work picked. One behind other apps' windows may not
+    /// be seen, so the floating panel asks then.
+    private var approvalWindow: ApprovalPrompter.Window {
+        guard NSApp.isActive, work.isShowing(), !showingSettings else { return ApprovalPrompter.Window() }
+        return ApprovalPrompter.Window(inFront: true, shows: work.selected?.pending?.approvalID)
     }
 
     private var lastPermissionState = ""

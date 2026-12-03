@@ -38,6 +38,8 @@ final class HostRuntime {
     private(set) var failure: String?
     /// Told once the link is up, so Aero's window can follow the conversation.
     var linkStarted: (LinkCoordinator) -> Void = { _ in }
+    /// Where Aero's window stands on approvals, so the floating panel doesn't ask what the window already does.
+    var approvalWindow: () -> ApprovalPrompter.Window = { ApprovalPrompter.Window() }
 
     func start() {
         guard server == nil, host == nil else { return }
@@ -50,7 +52,7 @@ final class HostRuntime {
         self.host = host
         Task {
             await host.start()
-            let prompter = ApprovalPrompter(host: host)
+            let prompter = ApprovalPrompter(host: host, window: { self.approvalWindow() })
             prompter.start()
             self.prompter = prompter
             // The person at this Mac (or their paired phone) answers risky actions, so they ask instead of failing.

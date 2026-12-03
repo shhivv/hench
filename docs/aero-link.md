@@ -293,9 +293,11 @@ user (a reply, a booking), it does it as the user would, in their voice.
 ## Approvals
 
 An action that would send, purchase, delete or close (judged by what it triggers: the control's label, the menu
-item, the key chord) is not refused in the Aero app: it waits for the user. Aero shows it on the Mac (a panel that
-takes no focus) and on every connected phone (an `approval` event), and the first answer wins. The planner can
-never answer. An approval unanswered after **5 minutes** expires and the action is refused.
+item, the key chord) is not refused in the Aero app: it waits for the user. Aero asks on the Mac and on every
+connected phone (an `approval` event), and the first answer wins. On the Mac it asks once: in Aero's window, with the
+work that asks, while that window is in front showing it, and otherwise in a floating panel that takes no focus (the
+panel asks for every Aero SDK caller, too). The planner can never answer. An approval unanswered after **5 minutes**
+expires and the action is refused.
 
 On the phone the `approval` event reads as a question about what will happen, not about the mechanism:
 

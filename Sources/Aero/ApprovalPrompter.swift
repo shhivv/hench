@@ -2,19 +2,48 @@ import AppKit
 import HostEngine
 import HostKit
 
-/// Asks the person at the Mac about actions the host's policy will not run without them. A planner can never
-/// approve its own actions; this panel is how the person does. It floats without taking focus, and has no default
-/// button, so nothing typed into another app can approve by accident.
+/// Asks the person at the Mac about actions the host's policy will not run without them, for every caller of Aero
+/// SDK. A planner can never approve its own actions; this panel is how the person does. It floats without taking
+/// focus, and has no default button, so nothing typed into another app can approve by accident.
+///
+/// Aero's own window asks about its own work too: while it is in front showing the work that asks, the panel stays
+/// away, so the person is asked once on this computer. (The iPhone is asked as well; the first answer wins.)
 @MainActor
 final class ApprovalPrompter {
     /// Who approvals from this panel come from, in task reports and the audit log.
     static let approver = Caller(.local, name: "app:person")
+    /// While Aero's window is in front, how long a new request waits for it to show the request (it follows the
+    /// conversation a moment behind) before the panel shows instead.
+    nonisolated static let windowGrace: TimeInterval = 2
+
+    /// Where Aero's own window stands: in front, showing the work (not settings), and the approval it shows there.
+    struct Window: Equatable {
+        var inFront = false
+        var shows: String?
+    }
 
     private let host: ActionHost
+    private let window: () -> Window
     private var panels: [String: NSPanel] = [:]
     private var timer: Timer?
 
-    init(host: ActionHost) { self.host = host }
+    init(host: ActionHost, window: @escaping () -> Window = { Window() }) {
+        self.host = host
+        self.window = window
+    }
+
+    /// The panels to close (decided, expired or cancelled elsewhere, or shown in Aero's window now) and the requests to
+    /// show one for, in order.
+    nonisolated static func changes(pending: [ApprovalRequest], open: Set<String>, window: Window,
+                        now: Int64) -> (close: Set<String>, show: [ApprovalRequest]) {
+        let ids = Set(pending.map(\.id))
+        let close = open.filter { !ids.contains($0) || $0 == window.shows }
+        let show = pending.filter { request in
+            !open.contains(request.id) && request.id != window.shows
+                && (!window.inFront || now - request.createdAtMs >= Int64(windowGrace * 1000))
+        }
+        return (close, show)
+    }
 
     func start() {
         timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
@@ -30,13 +59,13 @@ final class ApprovalPrompter {
 
     private func refresh() async {
         let pending = await host.approvals.pending()
-        let ids = Set(pending.map(\.id))
-        // Decided, expired or cancelled elsewhere.
-        for (id, panel) in panels where !ids.contains(id) {
-            panel.close()
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let changes = Self.changes(pending: pending, open: Set(panels.keys), window: window(), now: now)
+        for id in changes.close {
+            panels[id]?.close()
             panels[id] = nil
         }
-        for request in pending where panels[request.id] == nil {
+        for request in changes.show where panels[request.id] == nil {
             panels[request.id] = show(request, stackedBelow: panels.count)
         }
     }
