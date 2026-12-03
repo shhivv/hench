@@ -37,8 +37,8 @@ public struct LinkEventRef: Codable, Hashable, Sendable {
     }
 }
 
-/// One entry of a thread. Kinds: user, branch, assistant, step, memory, approval, task, notice; each uses its own
-/// fields. An event sent again with the same id replaces the earlier one.
+/// One entry of a thread. Kinds: user, branch, assistant, step, memory, approval, sign_in, task, notice; each uses its
+/// own fields. An event sent again with the same id replaces the earlier one.
 public struct LinkEvent: Codable, Hashable, Sendable {
     public var id: String
     public var seq: Int = 0
@@ -68,6 +68,12 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     public var risks: [String]?
     public var expiresAt: Int64?
     public var image: String?
+    // sign_in (title, detail: the reason, status, expires_at): never what the person enters.
+    public var signInID: String?
+    public var site: String?
+    public var fields: [String]?
+    public var attempt: Int?
+    public var note: String?
     // task
     public var summary: String?
     public var startedAt: Int64?
@@ -85,6 +91,7 @@ public struct LinkEvent: Codable, Hashable, Sendable {
              level, action
         case taskID = "task_id", windowID = "window_id", elapsedMs = "elapsed_ms", approvalID = "approval_id",
              expiresAt = "expires_at", startedAt = "started_at", endedAt = "ended_at"
+        case signInID = "sign_in_id", site, fields, attempt, note
     }
 
     static func user(_ text: String, id: String = "msg-\(UUID().uuidString.lowercased())") -> LinkEvent {

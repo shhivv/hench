@@ -36,6 +36,9 @@ final class HostRuntime {
     private let phone = PhoneActions()
     /// Keeps this computer awake for Aero: plugged in, always ("Stay awake while plugged in"); on battery, while it works.
     let stayAwake = StayAwake()
+    /// Signing in to sites from the iPhone (the `request_sign_in` operation): offered only with a browser to fill, which
+    /// `SignInRelay(filling:)` takes (a `SignInFilling` over Aero's background browser).
+    private let signIns = SignInRelay(filling: nil)
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -55,6 +58,7 @@ final class HostRuntime {
         UnlockOperation.register(host.operations, screen: host.screen)
         // Aero's own browser, made on first use: the web with no screen and nobody looking.
         BrowserOperations.register(host.operations)
+        SignInOperation.register(host.operations, relay: signIns)
         self.host = host
         Task {
             await host.start()
@@ -87,11 +91,11 @@ final class HostRuntime {
                 let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
-                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
                 Log.info("Aero Link thinks with the Claude API")
             } else {
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
-                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
             }
             await link.start()
             stayAwake.start()

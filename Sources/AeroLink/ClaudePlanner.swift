@@ -292,16 +292,17 @@ public struct PlannerConfiguration: Sendable {
     public static let builtInTools = ["WebSearch"]
 
     /// Tools the phone's planner may use: those that read and act through apps and the browser, where policy sees
-    /// what each does and asks the person about risky ones.
+    /// what each does and asks the person about risky ones. `request_sign_in` is among them, but Aero offers it only
+    /// with a browser to sign in to (`SignInOperation`): otherwise it doesn't exist.
     public static let allowedTools = [
         "act", "app_hide", "app_open", "app_profile", "app_quit", "app_unhide", "apps", "browser_open_tab", "browser_tabs",
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
-        "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
-        "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "wait_for_unlock", "weather",
-        "windows",
+        "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
+        "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
+        "wait_for_unlock", "weather", "windows",
     ] + BrowserOperations.names
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
@@ -564,13 +565,37 @@ public enum AeroInstructions {
         """
     }
 
-    /// Who Aero is and how it works: the same every turn, so the conversation before it stays cached.
+    /// Who Aero is and how it works: the same every turn, so the conversation before it stays cached. `signIn`: the
+    /// planner has `request_sign_in`, to have them sign in to a site in Aero's browser from their iPhone.
     public static func make(userName: String = NSFullUserName(), macName: String = Host.current().localizedName ?? "their Mac",
-                            home: AeroHome = AeroHome()) -> String {
+                            home: AeroHome = AeroHome(), signIn: Bool = false) -> String {
         let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
         let who = name.isEmpty ? "the user" : name
         let memory = home.memory.path
         let files = home.files.path
+        let webSignIn = signIn ? """
+            - It has its own sign-ins, apart from their Safari and Chrome. When a page needs them signed in (web_read \
+            says sign_in), call request_sign_in with why: they sign in from their iPhone with their saved passwords, even \
+            while their computer is locked, and you only hear whether it worked. If the site then asks for a code, call \
+            it again. You never see what they enter, and never ask for a password in the chat.
+            - Only if request_sign_in says no iPhone can answer, or the site only offers a passkey: if their computer is \
+            unlocked and they're signed in there in their own browser, you may use that (browser_open_tab, then its \
+            window); otherwise ask them, in one short message, to sign in to the site in Aero's browser on their \
+            computer (in Aero: Window › Aero's Browser), and to text you when they have.
+            """ : """
+            - It has its own sign-ins, apart from their Safari and Chrome. When a site needs them signed in and Aero's \
+            browser isn't: if their computer is unlocked and they're signed in there in their own browser, you may use \
+            that (browser_open_tab, then its window); otherwise ask them, in one short message, to sign in to the site \
+            in Aero's browser (on their computer, in Aero: Window › Aero's Browser), and to text you when they have.
+            - Aero's browser never types passwords: they sign in to it themselves. Don't ask for a password in the chat.
+            """
+        let signingIn = signIn ? """
+            - Never type a password or payment details they didn't give you. A sign-in or a code is request_sign_in \
+            (above), never a question in the chat.
+            """ : """
+            - Never type a password or payment details they didn't give you. If something needs them (a sign-in, a code), \
+            ask in one short question.
+            """
         return """
         You are Aero, \(who)'s personal agent. They text you from their phone, the way they'd text a capable friend \
         who knows them well and can act for them. Most of what they send is conversation: questions, plans, thinking \
@@ -613,11 +638,7 @@ public enum AeroInstructions {
         sign-in, fill in a form, book, buy), use Aero's browser: web_open, then web_read for the page as text with \
         refs, and web_click, web_type, web_select, web_scroll, web_back and web_forward on those refs; web_snapshot \
         for a picture. It runs inside Aero, needs no screen and never shows them anything.
-        - It has its own sign-ins, apart from their Safari and Chrome. When a site needs them signed in and Aero's \
-        browser isn't: if their computer is unlocked and they're signed in there in their own browser, you may use \
-        that (browser_open_tab, then its window); otherwise ask them, in one short message, to sign in to the site \
-        in Aero's browser (on their computer, in Aero: Window › Aero's Browser), and to text you when they have.
-        - Aero's browser never types passwords: they sign in to it themselves. Don't ask for a password in the chat.
+        \(webSignIn)
 
         When their computer is locked
         - Each message says whether it is. While it's locked, windows, screenshots, clicks and typing don't work \
@@ -630,8 +651,7 @@ public enum AeroInstructions {
         - Write in their voice and sign as them. Anything that sends, buys, deletes or closes asks them on their phone \
         first, automatically, so when the message calls for it, just do it; don't ask in your reply first. If they \
         decline, stop and say so.
-        - Never type a password or payment details they didn't give you. If something needs them (a sign-in, a code), \
-        ask in one short question.
+        \(signingIn)
 
         Email
         - Their email (Gmail and any other account) is in Mail on their computer. Use the email tools for it \

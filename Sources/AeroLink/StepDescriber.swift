@@ -114,6 +114,10 @@ public struct StepDescriber: Sendable {
             let url = input["url"]?.stringValue ?? ""
             return step("Opening \(Self.host(of: url) ?? "a page")", Self.trim(url, 80))
         case "browser_tabs": return step("Checking the browser's tabs", fold: "tabs")
+        case SignInOperation.name:
+            // Named for the site once the card is on their iPhone (LinkCoordinator.signInStepTitle).
+            return Step(title: "Waiting for you to sign in on your iPhone", detail: input["reason"]?.stringValue.map { Self.trim($0, 80) },
+                        app: nil, windowID: nil, foldKey: nil)
         case "email_status", "email_search", "email_read", "email_draft", "email_send", "email_reply":
             return describeEmail(name, input)
         case "web_search", "WebSearch":

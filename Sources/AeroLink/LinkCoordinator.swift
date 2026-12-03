@@ -14,6 +14,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     public nonisolated let pairing: PairingStore
     /// What Aero asks of the person's iPhone (timers, where it is, opening a link): which phone, and its answers.
     public nonisolated let phone: PhoneActions
+    /// Signing in to sites from the person's iPhone (`request_sign_in`); nil when there's no browser to sign in to.
+    public nonisolated let signIns: SignInRelay?
     private let host: ActionHost
     private let threadsDirectory: URL
     /// Aero's version, as `status` gives it.
@@ -53,6 +55,16 @@ public actor LinkCoordinator: LinkServerDelegate {
     private let browserPicture: BrowserPicture?
     /// What Aero texts, once, when work has to wait for their computer to be unlocked.
     static let waitingText = "Your computer's locked, so I'll do this as soon as it's unlocked."
+    /// Sign-in requests shown on phones, by id: where each one's card lives, and the step that asked for it.
+    private var shownSignIns: [String: ShownSignIn] = [:]
+
+    struct ShownSignIn {
+        var threadID: String
+        var eventID: String
+        var taskID: String
+        var stepID: String?
+        var request: SignInRequest
+    }
 
     /// How long a `live.watch` through iCloud lasts; the phone renews it while the picture is on screen.
     static let cloudWatchLifetime: TimeInterval = 45
@@ -101,26 +113,30 @@ public actor LinkCoordinator: LinkServerDelegate {
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
                 home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(), screen: ScreenLockSource? = nil,
-                unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil, browserPicture: BrowserPicture? = nil) {
+                unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil, browserPicture: BrowserPicture? = nil,
+                signIns: SignInRelay? = nil) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
         self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
-                  phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake, browserPicture: browserPicture)
+                  phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake, browserPicture: browserPicture,
+                  signIns: signIns)
     }
 
     /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts. `screen` is the
-    /// host's unless given (tests); `unlockSettle` is how long after an unlock waiting work starts.
+    /// host's unless given (tests); `unlockSettle` is how long after an unlock waiting work starts. `signIns` is shared
+    /// with `request_sign_in`, registered only when it has a browser to fill (nil, or none to fill: no signing in).
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
                 model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(),
                 screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil,
-                browserPicture: BrowserPicture? = nil) {
+                browserPicture: BrowserPicture? = nil, signIns: SignInRelay? = nil) {
         self.host = host
         self.phone = phone
         self.screen = screen ?? host.screen
         self.unlockSettle = unlockSettle
         self.stayAwake = stayAwake
         self.browserPicture = browserPicture
+        self.signIns = signIns?.offered == true ? signIns : nil
         self.version = version
         self.harness = harness
         self.home = home
@@ -138,6 +154,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         server.delegate = self
         server.start()
         await phone.attach(local: server)
+        await signIns?.present { [weak self] request in await self?.showSignIn(request) ?? false }
         let lockChanges = screen.changes()
         loops = [
             repeating(every: 0.4) { await $0.watchApprovals() },
@@ -153,6 +170,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     public func stop() {
         loops.forEach { $0.cancel() }
         loops = []
+        if let signIns { Task { await signIns.stopAll() } }
         running?.run.stop()
         server.stop()
         for id in threads.keys { save(id) }
@@ -257,6 +275,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// unlocked stops waiting.
     public func stopTask(_ taskID: String) throws {
         if let run = running, run.taskID == taskID, !runningHidden {
+            // A sign-in it waits for ends now, not once the planner has stopped.
+            if let signIns { Task { await signIns.stopAll() } }
             run.run.stop()
             return
         }
@@ -432,6 +452,18 @@ public actor LinkCoordinator: LinkServerDelegate {
                 throw LinkError.invalid("approval.respond needs approval_id and a decision of approve or deny")
             }
             try await respond(id, approve: decision == "approve", caller: Caller(.remote, name: "phone:\(device.name)"))
+            return [:]
+        case "sign_in.respond", "sign_in.cancel":
+            // What the person sent to sign in: handed to the browser and forgotten, never kept or shown.
+            guard let signIns else { throw LinkError.notFound("Aero isn't waiting for you to sign in.") }
+            guard let id = body["sign_in_id"]?.stringValue, !id.isEmpty else { throw LinkError.invalid("\(type) needs sign_in_id") }
+            if type == "sign_in.cancel" {
+                try await signIns.cancel(id)
+            } else {
+                guard let attempt = body["attempt"]?.intValue else { throw LinkError.invalid("sign_in.respond needs attempt") }
+                try await signIns.answer(id, attempt: attempt, values: SignInValues(
+                    username: body["username"]?.stringValue, password: body["password"]?.stringValue, code: body["code"]?.stringValue))
+            }
             return [:]
         case "live.watch":
             if let connection {
@@ -645,7 +677,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         if let context = branchContext(thread) { parts.append(context) }
         if let wait { parts.append(AeroInstructions.unlocked(wait.task)) }
         if !messages.isEmpty { parts.append(messages.compactMap(\.text).joined(separator: "\n\n")) }
-        let instructions = AeroInstructions.make(macName: server.macName, home: home)
+        let instructions = AeroInstructions.make(macName: server.macName, home: home, signIn: signIns != nil)
         let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume, tools: tools)
         thread.plannerSession = session
         thread.ownMessages = []
@@ -803,6 +835,12 @@ public actor LinkCoordinator: LinkServerDelegate {
             var event = LinkEvent(id: eventID, kind: "step", taskID: taskID)
             event.tool = StepDescriber.bareName(tool)
             event.title = step.title
+            if event.tool == SignInOperation.name,
+               let (requestID, shown) = shownSignIns.first(where: { $0.value.taskID == taskID && $0.value.stepID == nil }) {
+                // The card is on the phone already: the step names the site.
+                shownSignIns[requestID]?.stepID = eventID
+                event.title = Self.signInStepTitle(shown.request)
+            }
             event.detail = step.detail
             event.app = step.app
             event.windowID = step.windowID
@@ -921,6 +959,8 @@ public actor LinkCoordinator: LinkServerDelegate {
                 emit(ended, in: run.threadID)
             }
         }
+        // A sign-in still waiting is over: the work it was for ended.
+        if let signIns, shownSignIns.values.contains(where: { $0.taskID == taskID }) { Task { await signIns.stopAll() } }
         // An approval nobody answered can't approve anything now.
         let unanswered = shownApprovals.filter { $0.value.threadID == run.threadID }.map(\.key)
         Task { [host] in for id in unanswered { await host.approvals.cancel(id: id) } }
@@ -1011,6 +1051,54 @@ public actor LinkCoordinator: LinkServerDelegate {
             throw LinkError.notFound("This was already answered, or it expired.")
         }
         await watchApprovals()
+    }
+
+    // MARK: Signing in
+
+    /// Shows a sign-in request as a card in the conversation whose work asked for it, or shows how it changed; the step
+    /// that asked names the site as it goes ("Waiting for you to sign in to github.com on your iPhone", then "Signed in
+    /// to github.com"). False for a new request when no work of the person's runs to show it in. Never holds a value.
+    private func showSignIn(_ request: SignInRequest) -> Bool {
+        if shownSignIns[request.id] == nil {
+            guard let run = running, !runningHidden, !request.status.isFinal else { return false }
+            let step = run.steps.values.filter { StepDescriber.bareName($0.tool) == SignInOperation.name }.max { $0.started < $1.started }
+            shownSignIns[request.id] = ShownSignIn(threadID: run.threadID, eventID: "\(run.taskID)-signin-\(request.id)", taskID: run.taskID,
+                                                   stepID: step?.eventID, request: request)
+        }
+        guard var shown = shownSignIns[request.id] else { return false }
+        shown.request = request
+        shownSignIns[request.id] = request.status.isFinal ? nil : shown
+        var event = threads[shown.threadID]?.event(shown.eventID) ?? LinkEvent(id: shown.eventID, kind: "sign_in", taskID: shown.taskID)
+        event.signInID = request.id
+        event.site = request.site
+        event.title = request.title
+        event.detail = request.reason.isEmpty ? nil : request.reason
+        event.fields = request.fields.map(\.rawValue)
+        event.status = request.status.rawValue
+        event.attempt = request.attempt
+        event.note = request.note
+        event.expiresAt = request.expiresAt
+        emit(event, in: shown.threadID)
+        if let stepID = shown.stepID, var step = threads[shown.threadID]?.event(stepID) {
+            step.title = Self.signInStepTitle(request)
+            emit(step, in: shown.threadID)
+        }
+        return true
+    }
+
+    /// How the step that asked reads, as the sign-in goes.
+    static func signInStepTitle(_ request: SignInRequest) -> String {
+        let site = request.site
+        let code = request.fields == [.code]
+        switch request.status {
+        case .pending: return code ? "Waiting for your code for \(site) on your iPhone" : "Waiting for you to sign in to \(site) on your iPhone"
+        case .signingIn: return code ? "Entering your code for \(site)" : "Signing in to \(site)"
+        case .signedIn: return "Signed in to \(site)"
+        case .sent: return code ? "Code sent to \(site)" : "Sent to \(site)"
+        case .failed: return "Couldn’t sign in to \(site)"
+        case .cancelled: return "Didn’t sign in to \(site)"
+        case .expired: return "No sign-in to \(site) in time"
+        }
     }
 
     // MARK: Live view
