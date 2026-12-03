@@ -61,7 +61,7 @@ export async function openCloudConnection(target: CloudTarget, isCancelled: () =
   if (!cloud.mac(target.macId)) await withTimeout(cloud.fetchNow(), FIRST_FETCH_MS).catch(() => undefined);
   if (isCancelled()) throw new LinkError('cancelled', 'Cancelled.');
   const mac = cloud.mac(target.macId);
-  if (!mac) throw new LinkError(CLIENT_ERRORS.unreachable, 'Your Mac isn’t in your iCloud.');
+  if (!mac) throw new LinkError(CLIENT_ERRORS.unreachable, 'Your computer isn’t in your iCloud.');
   if (!mac.allowsPhones) {
     throw new LinkError('icloud_off', `${mac.name} doesn’t allow iPhones on your Apple ID. Turn it on in Aero’s settings there.`);
   }

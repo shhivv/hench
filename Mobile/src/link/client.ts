@@ -116,7 +116,7 @@ export class Connection {
       this.pending.delete(message.id);
       clearTimeout(entry.timer);
       if (message.ok) entry.resolve(message.data ?? {});
-      else entry.reject(new LinkError(message.error?.code ?? 'internal', message.error?.message ?? 'Something went wrong on the Mac.'));
+      else entry.reject(new LinkError(message.error?.code ?? 'internal', message.error?.message ?? 'Something went wrong on the computer.'));
       return;
     }
     this.listeners?.onPush(message);
@@ -128,8 +128,8 @@ export class Connection {
     this.closedReason = reason;
     const error =
       reason === 'unauthorized'
-        ? new LinkError('unauthorized', 'Your Mac no longer accepts this iPhone.')
-        : new LinkError(CLIENT_ERRORS.disconnected, 'The connection to your Mac closed.');
+        ? new LinkError('unauthorized', 'Your computer no longer accepts this iPhone.')
+        : new LinkError(CLIENT_ERRORS.disconnected, 'The connection to your computer closed.');
     for (const entry of this.pending.values()) {
       clearTimeout(entry.timer);
       entry.reject(error);
@@ -144,18 +144,18 @@ export class Connection {
 
   private sendAs(id: string, message: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
     if (this.closedReason !== null) {
-      return Promise.reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your Mac.'));
+      return Promise.reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your computer.'));
     }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new LinkError(CLIENT_ERRORS.timeout, 'Your Mac didn’t answer in time.'));
+        reject(new LinkError(CLIENT_ERRORS.timeout, 'Your computer didn’t answer in time.'));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       if (!this.socket.send(JSON.stringify({ ...message, id }))) {
         clearTimeout(timer);
         this.pending.delete(id);
-        reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your Mac.'));
+        reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your computer.'));
       }
     });
   }
@@ -232,5 +232,5 @@ export async function connectToMac(
     }
   }
   if (isCancelled()) throw new LinkError('cancelled', 'Cancelled.');
-  throw pinError ?? lastError ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your Mac isn’t reachable.');
+  throw pinError ?? lastError ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your computer isn’t reachable.');
 }

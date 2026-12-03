@@ -57,7 +57,7 @@ export default function AeroDetails() {
   const forget = () => {
     Alert.alert(
       'Forget this iPhone?',
-      `${mac?.name ?? 'Your Mac'} stops talking to this iPhone. Your conversation and Aero’s memory stay on your Mac. To text Aero here again, set it up ${mac?.icloud ? 'again' : 'from your Mac'}.`,
+      `${mac?.name ?? 'Your computer'} stops talking to this iPhone. Your conversation and Aero’s memory stay on it. To text Aero here again, set it up ${mac?.icloud ? 'again' : 'from your computer'}.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -163,25 +163,29 @@ export default function AeroDetails() {
 
       <Section
         title="Memory"
-        footer="Aero keeps what it learns about you as plain files in the Aero folder in your home folder on your Mac. Open it there to read, change or delete anything."
+        footer="Aero keeps what it learns about you as plain files in the Aero folder in your home folder on your computer. Open it there to read, change or delete anything."
         colors={colors}
       >
-        <Row label="Kept in" value="~/Aero on your Mac" colors={colors} last />
+        <Row label="Kept in" value="~/Aero on your computer" colors={colors} last />
       </Section>
 
       <Section
-        title="Planner"
+        title="Thinking"
         footer={
           planner && !(planner.available && planner.signed_in)
-            ? (planner.detail ?? 'Aero thinks with Claude Code on your Mac. Sign in to it there.')
-            : 'Aero thinks with Claude Code on your Mac, signed in with your own account.'
+            ? (planner.detail ?? 'Aero thinks with Claude Code on your computer. Sign in to it there.')
+            : planner?.kind === 'claude_api'
+              ? 'Aero thinks with Claude, with the API key saved in Aero on your computer.'
+              : 'Aero thinks with Claude Code on your computer, signed in with your own account.'
         }
         colors={colors}
       >
         <View
           style={[styles.row, { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth }]}
         >
-          <Text style={[type.body, styles.rowLabel, { color: colors.label }]}>Claude Code</Text>
+          <Text style={[type.body, styles.rowLabel, { color: colors.label }]}>
+            {planner?.kind === 'claude_api' ? 'Claude API' : 'Claude Code'}
+          </Text>
           {plannerState ? (
             <View style={styles.rowValue}>
               <Icon

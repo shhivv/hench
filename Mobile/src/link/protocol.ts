@@ -16,7 +16,8 @@ export type Status = {
   version: string;
   permissions: { accessibility: boolean; screen_recording: boolean; input_monitoring: boolean };
   planner: {
-    kind: 'claude_code';
+    /** Claude Code on the person's plan, or the Claude API with a key saved on the computer. */
+    kind: 'claude_code' | 'claude_api';
     available: boolean;
     signed_in: boolean;
     model: string;

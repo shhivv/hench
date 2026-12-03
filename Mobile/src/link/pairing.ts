@@ -32,7 +32,7 @@ export function isPairingLink(text: string): boolean {
 export function parsePairingLink(text: string): PairingParseResult {
   const trimmed = text.trim();
   if (!isPairingLink(trimmed)) {
-    return { ok: false, reason: 'not_pairing', message: 'That isn’t a code from Aero on a Mac.' };
+    return { ok: false, reason: 'not_pairing', message: 'That isn’t a code from Aero.' };
   }
   const queryStart = trimmed.indexOf('?');
   const params = parseQuery(queryStart >= 0 ? trimmed.slice(queryStart + 1) : '');
@@ -44,7 +44,7 @@ export function parsePairingLink(text: string): PairingParseResult {
     return {
       ok: false,
       reason: 'unsupported_version',
-      message: 'This Mac needs a newer version of Aero on this iPhone.',
+      message: 'This code needs a newer version of Aero on this iPhone.',
     };
   }
 
@@ -68,7 +68,7 @@ export function parsePairingLink(text: string): PairingParseResult {
   // no longer has.
   return {
     ok: true,
-    offer: { version, macId, macName: macName || 'your Mac', hosts: unique(hosts), port, fingerprint, code },
+    offer: { version, macId, macName: macName || 'your computer', hosts: unique(hosts), port, fingerprint, code },
   };
 }
 
@@ -114,6 +114,6 @@ function invalid(): PairingParseResult {
   return {
     ok: false,
     reason: 'invalid',
-    message: 'This code is incomplete. Show a new one on your Mac and scan it again.',
+    message: 'This code is incomplete. Show a new one in Aero on your computer and scan it again.',
   };
 }

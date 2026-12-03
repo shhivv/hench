@@ -81,7 +81,7 @@ export async function connectToMac(target: MacTarget, isCancelled: () => boolean
 /** A wrong certificate on the local network matters most; then iCloud's reason (it knows more about the Mac). */
 function chooseError(local: LinkError | null, cloud: LinkError | null): LinkError {
   if (local?.code === CLIENT_ERRORS.pinMismatch) return local;
-  return cloud ?? local ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your Mac isn’t reachable.');
+  return cloud ?? local ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your computer isn’t reachable.');
 }
 
 function asLinkError(error: unknown): LinkError {

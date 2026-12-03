@@ -189,7 +189,7 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate {
 
   private func describe(_ error: Error) -> String {
     if pinMismatch {
-      return "The Mac's certificate does not match the one it was paired with."
+      return "The computer's certificate doesn't match the one it was set up with."
     }
     return error.localizedDescription
   }

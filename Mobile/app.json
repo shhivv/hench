@@ -13,9 +13,9 @@
       "supportsTablet": false,
       "icon": "./assets/images/icon.png",
       "infoPlist": {
-        "NSCameraUsageDescription": "Aero scans the code your Mac shows to connect to it.",
-        "NSLocalNetworkUsageDescription": "Aero connects to your Mac on this network.",
-        "NSFaceIDUsageDescription": "Aero asks for Face ID before your Mac buys or deletes anything.",
+        "NSCameraUsageDescription": "Aero scans the code Aero shows on your computer, to connect to it.",
+        "NSLocalNetworkUsageDescription": "Aero connects to your computer on this network.",
+        "NSFaceIDUsageDescription": "Aero asks for Face ID before it buys or deletes anything for you.",
         "NSAlarmKitUsageDescription": "Aero sets timers and alarms when you ask it to.",
         "NSLocationWhenInUseUsageDescription": "Aero uses your location when you ask about what’s near you or how long it takes to get somewhere.",
         "LSApplicationQueriesSchemes": [
@@ -63,7 +63,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Aero scans the code your Mac shows to connect to it.",
+          "cameraPermission": "Aero scans the code Aero shows on your computer, to connect to it.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -71,7 +71,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Aero asks for Face ID before your Mac buys or deletes anything."
+          "faceIDPermission": "Aero asks for Face ID before it buys or deletes anything for you."
         }
       ],
       [

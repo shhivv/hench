@@ -141,7 +141,7 @@ describe('connectToMac through iCloud', () => {
   it('reports a wrong certificate on the local network above iCloud’s reason', async () => {
     const connecting = connectToMac({ ...lan, cloud }).catch((error: unknown) => error);
     await jest.advanceTimersByTimeAsync(0);
-    fail(attempts()[0].id, { kind: 'pin_mismatch', message: 'The Mac’s certificate does not match.' });
+    fail(attempts()[0].id, { kind: 'pin_mismatch', message: 'The computer’s certificate doesn’t match.' });
     await jest.advanceTimersByTimeAsync(0);
     fail(attempts()[1].id);
     await jest.advanceTimersByTimeAsync(0);

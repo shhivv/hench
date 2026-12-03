@@ -125,7 +125,7 @@ export default function Computer() {
               ABOUT
             </Text>
             <View style={[styles.group, { backgroundColor: colors.card }]}>
-              <InfoRow label="Aero on the Mac" value={status?.version ?? '—'} colors={colors} />
+              <InfoRow label="Aero on the computer" value={status?.version ?? '—'} colors={colors} />
               <InfoRow
                 label="Address"
                 value={address === CLOUD_HOST ? 'Through iCloud' : (address ?? '—')}
@@ -351,8 +351,8 @@ function Permissions({
         style={[type.footnote, styles.footer, { color: missing.length > 0 ? colors.orange : colors.secondaryLabel }]}
       >
         {missing.length > 0
-          ? 'Aero can still talk, but needs these to use your computer. Allow them on your Mac in System Settings › Privacy & Security.'
-          : 'Aero needs these to use your computer. Change them on your Mac in System Settings › Privacy & Security.'}
+          ? 'Aero can still talk, but needs these to use your computer. Allow them on the computer in System Settings › Privacy & Security.'
+          : 'Aero needs these to use your computer. Change them on the computer in System Settings › Privacy & Security.'}
       </Text>
     </View>
   );

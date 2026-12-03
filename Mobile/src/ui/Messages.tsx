@@ -67,7 +67,7 @@ export function NoticeCard({ event }: { event: NoticeEvent }) {
         <Text style={[type.subheadline, { color: colors.label }]}>{event.text}</Text>
         {event.action?.kind === 'open_settings_on_mac' ? (
           <Text style={[type.footnote, { color: colors.secondaryLabel, marginTop: 4 }]}>
-            On your Mac: System Settings › Privacy & Security › {PANES[event.action.pane] ?? 'Privacy'}
+            On your computer: System Settings › Privacy & Security › {PANES[event.action.pane] ?? 'Privacy'}
           </Text>
         ) : null}
       </View>

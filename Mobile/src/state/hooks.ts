@@ -82,7 +82,7 @@ export function useAttention(): Attention | null {
   const phase = useLink((state) => state.phase);
   const lastError = useLink((state) => state.lastError);
   const status = useLink((state) => state.status);
-  const macName = useLink((state) => state.mac?.name ?? 'your Mac');
+  const macName = useLink((state) => state.mac?.name ?? 'your computer');
   const away = useMacAway();
 
   if (phase === 'revoked') {
@@ -104,8 +104,8 @@ export function useAttention(): Attention | null {
       message:
         status.planner.detail ??
         (status.planner.available
-          ? 'Claude Code is signed out on your Mac. Sign in to it there so Aero can answer.'
-          : 'Claude Code isn’t set up on your Mac, so Aero can’t answer yet.'),
+          ? 'Claude Code is signed out on your computer. Sign in to it there so Aero can answer.'
+          : 'Claude Code isn’t set up on your computer, so Aero can’t answer yet.'),
     };
   }
   return null;

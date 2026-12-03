@@ -270,7 +270,7 @@ class LinkController {
       );
       this.refreshThreadsSoon();
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Your Mac didn’t take it.';
+      const reason = error instanceof Error ? error.message : 'Your computer didn’t take it.';
       patchOutbox(threadId, (list) =>
         list.map((entry) => (entry.localId === localId ? { ...entry, state: 'failed', error: reason } : entry)),
       );
@@ -843,20 +843,20 @@ function explainPairingError(error: unknown, macName: string): LinkError {
   if (!(error instanceof LinkError)) return new LinkError('internal', 'Something went wrong. Try again.');
   switch (error.code) {
     case 'pairing_expired':
-      return new LinkError(error.code, 'This code has expired. Show a new one on your Mac and scan it again.');
+      return new LinkError(error.code, 'This code has expired. Show a new one in Aero on your computer and scan it again.');
     case 'unauthorized':
-      return new LinkError(error.code, 'This code was already used. Show a new one on your Mac and scan it again.');
+      return new LinkError(error.code, 'This code was already used. Show a new one in Aero on your computer and scan it again.');
     case CLIENT_ERRORS.pinMismatch:
       return new LinkError(
         error.code,
-        `Something answered at ${macName}’s address, but it isn’t the Mac that showed this code. Nothing was sent.`,
+        `Something answered at ${macName}’s address, but it isn’t the computer that showed this code. Nothing was sent.`,
       );
     case CLIENT_ERRORS.unreachable:
     case CLIENT_ERRORS.timeout:
     case CLIENT_ERRORS.disconnected:
       return new LinkError(
         error.code,
-        `Couldn’t reach ${macName}. Check that this iPhone is on the same network, and that Aero is open on the Mac.`,
+        `Couldn’t reach ${macName}. Check that this iPhone is on the same network, and that Aero is open on it.`,
       );
     default:
       return error;

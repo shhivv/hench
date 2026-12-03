@@ -351,7 +351,7 @@ export const MemoryLine = memo(function MemoryLine({ item }: { item: MemoryItem 
   const explain = () =>
     Alert.alert(
       label,
-      `Aero keeps what it learns about you as plain files on your Mac, in ~/Aero/memory${
+      `Aero keeps what it learns about you as plain files on your computer, in ~/Aero/memory${
         files ? ` (this time: ${files})` : ''
       }. You can open, change or delete them there.`,
     );
