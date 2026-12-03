@@ -28,7 +28,6 @@ const KEYS = {
   deviceId: 'aero.device_id',
   mac: 'aero.mac',
   token: 'aero.device_token',
-  relay: 'aero.relay',
 } as const;
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
@@ -95,32 +94,10 @@ export async function saveCloudMac(mac: MacRecord) {
   await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
 }
 
-/** Forgets the Mac, the token and the relay details. The device id stays: it belongs to this install. */
+/** Forgets the Mac and the token. The device id stays: it belongs to this install. */
 export async function forgetPairing() {
   await Promise.all([
     SecureStore.deleteItemAsync(KEYS.token, OPTIONS),
     SecureStore.deleteItemAsync(KEYS.mac, OPTIONS),
-    SecureStore.deleteItemAsync(KEYS.relay, OPTIONS),
   ]);
-}
-
-/**
- * How to reach the paired Mac through the relay: its URL, the Mac's end-to-end key (pinned), and the credential the Mac
- * issued this iPhone for the relay. Every `pair` and `hello` result refreshes it.
- */
-export type RelayRecord = { mac_id: string; url: string; key: string; credential: string };
-
-export async function loadRelay(macId: string): Promise<RelayRecord | null> {
-  const text = await SecureStore.getItemAsync(KEYS.relay, OPTIONS);
-  if (!text) return null;
-  try {
-    const record = JSON.parse(text) as RelayRecord;
-    return record.mac_id === macId && record.url && record.key && record.credential ? record : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveRelay(record: RelayRecord) {
-  await SecureStore.setItemAsync(KEYS.relay, JSON.stringify(record), OPTIONS);
 }

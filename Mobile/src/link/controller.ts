@@ -25,7 +25,7 @@ import {
   type RequestType,
   type ThreadSummary,
 } from './protocol';
-import { connectToMac, relayForOffer, savedRelay } from './transport';
+import { connectToMac } from './transport';
 import {
   appVersion,
   deviceId,
@@ -118,7 +118,7 @@ class LinkController {
     let connection: Connection;
     try {
       connection = await connectToMac(
-        { hosts: offer.hosts, port: offer.port, fingerprint: offer.fingerprint, relay: relayForOffer(offer) },
+        { hosts: offer.hosts, port: offer.port, fingerprint: offer.fingerprint },
         () => generation !== this.generation,
       );
     } catch (error) {
@@ -404,7 +404,6 @@ class LinkController {
           port: mac.port,
           fingerprint: mac.fingerprint,
           lastHost: mac.last_host,
-          relay: await savedRelay(mac.id),
           cloud: { macId: mac.id, deviceId: id },
         },
         cancelled,

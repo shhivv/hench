@@ -81,35 +81,12 @@ describe('parsePairingLink', () => {
   ])('rejects %s', (_label, overrides) => {
     expect(parsePairingLink(link(overrides))).toMatchObject({ ok: false, reason: 'invalid' });
   });
-});
 
-describe('parsePairingLink: the relay', () => {
-  const KEY = 'Xm3Rb9Qo0a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7';
-  const RELAY = 'wss://relay.example.com';
-
-  it('reads the Mac’s key and the relay when both are there', () => {
-    const result = parsePairingLink(link({ k: KEY, r: encodeURIComponent(RELAY) }));
-    expect(result.ok && result.offer.macKey).toBe(KEY);
-    expect(result.ok && result.offer.relay).toBe(RELAY);
-  });
-
-  it('accepts the relay unencoded, and a ws:// relay on a developer’s machine', () => {
-    expect(parsePairingLink(link({ k: KEY, r: RELAY })).ok).toBe(true);
-    const local = parsePairingLink(link({ k: KEY, r: 'ws://127.0.0.1:8787' }));
-    expect(local.ok && local.offer.relay).toBe('ws://127.0.0.1:8787');
-  });
-
-  it.each([
-    ['only a key', { k: KEY }],
-    ['only a relay', { r: RELAY }],
-    ['a short key', { k: KEY.slice(1), r: RELAY }],
-    ['a key in standard base64', { k: KEY.slice(0, 42) + '+', r: RELAY }],
-    ['a relay that is not a WebSocket URL', { k: KEY, r: 'https://relay.example.com' }],
-  ])('ignores %s, keeping the local network', (_label, overrides) => {
-    const result = parsePairingLink(link(overrides));
-    expect(result.ok).toBe(true);
-    expect(result.ok && 'relay' in result.offer).toBe(false);
-    expect(result.ok && 'macKey' in result.offer).toBe(false);
+  it('ignores parameters it doesn’t know, like the relay key and URL in a code from an older Mac', () => {
+    const older = parsePairingLink(
+      link({ k: 'Xm3Rb9Qo0a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7', r: encodeURIComponent('wss://relay.example.com') }),
+    );
+    expect(older).toEqual(parsePairingLink(link()));
   });
 });
 

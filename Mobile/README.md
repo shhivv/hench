@@ -110,7 +110,7 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
 - `src/app/`: screens (expo-router). `index` is the conversation; `thread/[id]` the replies to a message; `aero/` Aero's
   details (a sheet) with `computer` pushed inside it; then Set Up (`connect`) and the full-screen live view.
   `aero://aero` and `aero://thread/<id>` open those screens (handy with `xcrun simctl openurl`).
-- `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network, iCloud, or the relay), the
+- `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network or iCloud), the
   client and the connection controller (sending, queueing, branching, the Mac's work, `device.link`). `cloud.ts` mirrors
   the synced copy, `cloudSocket.ts` is the connection through iCloud, `discovery.ts` what Set Up offers from it, and
   `notifications.ts` when to ask for notifications and where a tap goes.
@@ -120,8 +120,7 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
   chat items with times and receipts (`fold.ts`), and the list of work on the computer (`tasks.ts`).
 - `src/ui/`: shared views. `chat/` is the conversation (bubbles, the work bubble, the message menu); `work.tsx` the
   steps and live picture; the approval sheet and banners.
-- `modules/aero-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint,
-  and the end-to-end encrypted relay channel.
+- `modules/aero-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint.
 - `modules/aero-cloud/`: a local Expo module: a `CKSyncEngine` on the private database with its copy in SQLite, the
   records the phone writes, notification permission, the `Alert` subscription and taps.
 - `modules/aero-device/`: a local Expo module: AlarmKit timers and alarms, one location fix with its place, opening
