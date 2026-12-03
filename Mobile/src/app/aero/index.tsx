@@ -7,7 +7,7 @@ import { link } from '@/link/controller';
 import type { ThreadSummary } from '@/link/protocol';
 import { appVersion } from '@/link/vault';
 import { isMainThread } from '@/state/events';
-import { useMissingPermissions, useNow } from '@/state/hooks';
+import { useMacAway, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
 import { Icon, type SymbolName } from '@/ui/Icon';
@@ -29,16 +29,19 @@ export default function AeroDetails() {
   const working = useLink((state) => state.tasks.some((task) => task.status === 'running'));
   const threads = useLink((state) => state.threads);
   const missing = useMissingPermissions();
+  const away = useMacAway();
   const now = useNow(60_000);
   const side = useMemo(() => threads.filter((thread) => !isMainThread(thread)), [threads]);
 
   const computer =
     phase === 'online'
-      ? working
-        ? { word: 'Working now', color: colors.accent }
-        : missing.length > 0
-          ? { word: 'Needs permission', color: colors.orange }
-          : { word: 'Connected', color: colors.green }
+      ? away
+        ? { word: 'Asleep or offline', color: colors.orange }
+        : working
+          ? { word: 'Working now', color: colors.accent }
+          : missing.length > 0
+            ? { word: 'Needs permission', color: colors.orange }
+            : { word: 'Connected', color: colors.green }
       : phase === 'connecting'
         ? { word: 'Connecting…', color: colors.orange }
         : { word: 'Offline', color: colors.tertiaryLabel };
@@ -46,7 +49,7 @@ export default function AeroDetails() {
   const forget = () => {
     Alert.alert(
       'Forget this iPhone?',
-      `${mac?.name ?? 'Your Mac'} stops talking to this iPhone. Your conversation and Aero’s memory stay on your Mac. To text Aero here again, set it up from your Mac.`,
+      `${mac?.name ?? 'Your Mac'} stops talking to this iPhone. Your conversation and Aero’s memory stay on your Mac. To text Aero here again, set it up ${mac?.icloud ? 'again' : 'from your Mac'}.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -2,10 +2,11 @@ import { router, Stack, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { CLOUD_HOST } from '@/link/cloud';
 import { link } from '@/link/controller';
 import { isWebStep, MAIN_THREAD_ID, type StepEvent, type TaskSummary } from '@/link/protocol';
 import { formatClock, formatDuration, inApps, stepCountLabel } from '@/state/fold';
-import { PERMISSION_NAMES, useMissingPermissions, useNow } from '@/state/hooks';
+import { PERMISSION_NAMES, useMacAway, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink, type LinkState } from '@/state/store';
 import { AppStack, AppTile } from '@/ui/apps';
 import { Icon } from '@/ui/Icon';
@@ -54,13 +55,14 @@ export default function Computer() {
   const tasks = useLink((state) => state.tasks);
   const loaded = useLink((state) => state.tasksLoaded);
   const missing = useMissingPermissions();
+  const away = useMacAway();
   const isFocused = useIsFocused();
   const now = useNow(60_000);
   const [refreshing, setRefreshing] = useState(false);
 
   const running = tasks.find((task) => task.status === 'running');
   const runningId = running?.task_id;
-  // The live picture streams while this screen is in front.
+  // The picture streams while this screen is in front (through iCloud, a screenshot every few seconds).
   useEffect(() => (runningId && isFocused ? link.watch(runningId) : undefined), [runningId, isFocused]);
 
   const sections = useMemo<Section[]>(() => {
@@ -81,9 +83,13 @@ export default function Computer() {
     setRefreshing(false);
   }, []);
 
+  const address = host ?? mac?.last_host ?? mac?.hosts[0];
+  const connected = host === CLOUD_HOST ? 'Connected through iCloud' : 'Connected';
   const connection =
     phase === 'online'
-      ? { word: running ? 'Connected · Aero is working on it' : 'Connected', color: colors.green }
+      ? away
+        ? { word: 'Asleep or offline · Aero gets your messages once it’s back', color: colors.orange }
+        : { word: running ? `${connected} · Aero is working on it` : connected, color: colors.green }
       : phase === 'connecting'
         ? { word: 'Connecting…', color: colors.orange }
         : { word: 'Offline', color: colors.tertiaryLabel };
@@ -120,7 +126,12 @@ export default function Computer() {
             </Text>
             <View style={[styles.group, { backgroundColor: colors.card }]}>
               <InfoRow label="Aero on the Mac" value={status?.version ?? '—'} colors={colors} />
-              <InfoRow label="Address" value={host ?? mac?.last_host ?? mac?.hosts[0] ?? '—'} colors={colors} last />
+              <InfoRow
+                label="Address"
+                value={address === CLOUD_HOST ? 'Through iCloud' : (address ?? '—')}
+                colors={colors}
+                last
+              />
             </View>
           </View>
         }

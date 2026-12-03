@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { link } from '@/link/controller';
 import type { FramePush, StepEvent } from '@/link/protocol';
+import { useLivePicture } from '@/state/hooks';
 import { useLink, type LinkState } from '@/state/store';
 import { AppTile } from '@/ui/apps';
 import { ApprovalHost } from '@/ui/ApprovalSheet';
@@ -24,9 +25,13 @@ function latestStep(state: LinkState, taskId: string): StepEvent | undefined {
   return undefined;
 }
 
-/** The window being worked in, full screen. Pinch to zoom; it keeps updating while the task runs. */
+/**
+ * The window being worked in, full screen. Pinch to zoom; it keeps updating while the task runs (through iCloud, every
+ * few seconds).
+ */
 export default function LiveView() {
   const { taskId } = useLocalSearchParams<{ taskId: string }>();
+  const live = useLivePicture();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const frame = useLink((state) => state.frames[taskId]);
@@ -87,6 +92,11 @@ export default function LiveView() {
                   {shown.window}
                 </Text>
               ) : null}
+              {live ? null : (
+                <Text style={[type.caption, styles.window]} numberOfLines={1}>
+                  Every few seconds
+                </Text>
+              )}
             </View>
           </BlurView>
         ) : null}

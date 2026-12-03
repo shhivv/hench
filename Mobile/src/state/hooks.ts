@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { CLOUD_HOST, isAway } from '@/link/cloud';
+
 import { foldThread, type ChatItem } from './fold';
 import { selectPendingApprovals, useLink, type OutboxMessage, type PendingApproval } from './store';
 
@@ -81,6 +83,7 @@ export function useAttention(): Attention | null {
   const lastError = useLink((state) => state.lastError);
   const status = useLink((state) => state.status);
   const macName = useLink((state) => state.mac?.name ?? 'your Mac');
+  const away = useMacAway();
 
   if (phase === 'revoked') {
     return {
@@ -90,6 +93,9 @@ export function useAttention(): Attention | null {
   }
   if (phase === 'offline') {
     return { kind: 'offline', message: `${lastError ?? `Aero can’t reach ${macName}.`} ${OFFLINE_NOTE}` };
+  }
+  if (phase === 'online' && away) {
+    return { kind: 'offline', message: `${macName} seems to be asleep or offline. Aero gets your messages once it’s back.` };
   }
   if (phase !== 'online' || !status) return null;
   if (!status.planner.available || !status.planner.signed_in) {
@@ -103,6 +109,21 @@ export function useAttention(): Attention | null {
     };
   }
   return null;
+}
+
+/**
+ * Through iCloud, the Mac hasn't renewed its record for a while: asleep, offline, or Aero isn't open on it. (On the
+ * local network a Mac that's away is simply not connected.)
+ */
+export function useMacAway(): boolean {
+  const seenAt = useLink((state) => state.seenAt);
+  const now = useNow(60_000, seenAt !== null);
+  return seenAt !== null && isAway({ seenAt }, now);
+}
+
+/** The picture of the window being worked in is live on the local network; through iCloud, a screenshot every few seconds. */
+export function useLivePicture(): boolean {
+  return useLink((state) => state.host !== CLOUD_HOST);
 }
 
 export const PERMISSION_NAMES = {

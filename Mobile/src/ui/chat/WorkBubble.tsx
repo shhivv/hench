@@ -81,7 +81,7 @@ function Running({
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={`${outcomeTitle(work)}. ${line}. ${elapsed}`}
-        accessibilityHint={expanded ? 'Hides the steps' : 'Shows the steps and the live picture'}
+        accessibilityHint={expanded ? 'Hides the steps' : 'Shows the steps and the picture'}
         style={({ pressed }) => [styles.head, { opacity: pressed ? 0.7 : 1 }]}
       >
         <AppStack apps={work.apps} size={22} ring={colors.incoming} />

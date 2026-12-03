@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MAIN_THREAD_ID } from '@/link/protocol';
+import { useMacAway } from '@/state/hooks';
 import { useLink, type Phase } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
 import { ChatView } from '@/ui/chat/ChatView';
@@ -31,7 +32,8 @@ export default function Conversation() {
 }
 
 /** Said under Aero's name only when it matters; where Aero runs is never the point. */
-function statusLine(phase: Phase): string | null {
+function statusLine(phase: Phase, away: boolean): string | null {
+  if (phase === 'online' && away) return 'Offline';
   switch (phase) {
     case 'connecting':
       return 'Connecting…';
@@ -48,7 +50,8 @@ function AeroHeader() {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const phase = useLink((state) => state.phase);
-  const status = statusLine(phase);
+  const away = useMacAway();
+  const status = statusLine(phase, away);
   return (
     <View style={[styles.header, { paddingTop: insets.top + 2 }]}>
       <Pressable

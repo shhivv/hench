@@ -6,20 +6,25 @@ import { ActivityIndicator, Animated, Easing, LayoutAnimation, Pressable, StyleS
 
 import { isWebStep, type ApprovalEvent, type FramePush, type StepEvent, type TaskStatus } from '@/link/protocol';
 import { stepLook, type StepLook, type WorkEntry } from '@/state/fold';
+import { useLivePicture } from '@/state/hooks';
 
 import { AppTile } from './apps';
 import { Icon, type SymbolName } from './Icon';
 import { type, usePalette, type Palette } from './theme';
 
-/** The newest picture of the window being worked in. Tapping it opens it full screen. */
+/**
+ * The newest picture of the window being worked in: live on the local network, a screenshot every few seconds through
+ * iCloud (no live dot then). Tapping it opens it full screen.
+ */
 export function LiveFrame({ frame, onPress, radius = 14 }: { frame: FramePush; onPress: () => void; radius?: number }) {
   const colors = usePalette();
+  const live = useLivePicture();
   const aspect = frame.width > 0 && frame.height > 0 ? frame.width / frame.height : 1.5;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="imagebutton"
-      accessibilityLabel={`Live picture of ${frame.app}${frame.window && frame.window !== frame.app ? `, ${frame.window}` : ''}`}
+      accessibilityLabel={`${live ? 'Live picture' : 'Picture'} of ${frame.app}${frame.window && frame.window !== frame.app ? `, ${frame.window}` : ''}`}
       accessibilityHint="Opens it full screen"
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
     >
@@ -34,7 +39,7 @@ export function LiveFrame({ frame, onPress, radius = 14 }: { frame: FramePush; o
         cachePolicy="none"
       />
       <BlurView intensity={60} tint="systemChromeMaterialDark" style={styles.caption}>
-        <View style={[styles.liveDot, { backgroundColor: colors.red }]} />
+        {live ? <View style={[styles.liveDot, { backgroundColor: colors.red }]} /> : null}
         <Text style={[type.caption, styles.captionApp]} numberOfLines={1}>
           {frame.app}
         </Text>
