@@ -22,7 +22,7 @@ clients. In these docs, "the host" means Aero SDK running in a process.
 | `AeroSDK` | The MCP server other apps connect to (`AeroServer`): every operation and the task tools, wired to the engine. |
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
 | `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, the Claude Code planner, approvals relayed to the phone, the live view. |
-| `Aero` | The app: the personal assistant. It also hosts Aero SDK, so the SDK runs under the app's permissions; `Aero mcp` is the bridge other apps start. |
+| `Aero` | The app: the personal assistant's Mac side. It runs Aero Link and hosts Aero SDK, so the SDK runs under the app's permissions; its window shows what Aero did on the Mac (following the conversation in-process); `Aero mcp` is the bridge other apps start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Aero`.
 `Mac*` modules never import each other; when one needs another's work (MacAX needs input for a click with no
