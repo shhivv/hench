@@ -30,23 +30,25 @@ writing records, and says so in its `Mac` record.
 | Zone | `Aero` (one custom zone; CKSyncEngine on both sides) |
 | Environment | **Production** on both. The Mac app is Developer ID-signed, which always uses Production, so the iPhone app, debug builds too, sets `com.apple.developer.icloud-container-environment` to `Production`. |
 
-The schema (`Cloud/schema.ckdb`) is imported to Development and deployed to Production once, with
-`xcrun cktool` or the CloudKit Console; Production does not create record types on first save.
+The schema (`Sources/AeroLink/Cloud/schema.ckdb`) is imported to Development and deployed to Production once, with
+`xcrun cktool` and the CloudKit Console (see Setting up); Production does not create record types on first save.
 
 ## Records
 
 All in zone `Aero`. **Plain** fields are visible to Apple (routing and ordering only, never content);
-**encrypted** fields are `encryptedValues`. JSON is UTF-8 JSON in a `String` field (`Bytes` when over 64 KB).
+**encrypted** fields are `encryptedValues`. JSON is UTF-8 JSON in an encrypted `String` field, always (a schema
+field has one type). A record holds at most 1 MB, so the Mac leaves an approval's `image` out of its event in the
+unlikely case it would not fit.
 Record names are given; `<mac>` is the Mac's id (`LinkIdentity`'s id, the same as in pairing links).
 
 | Type | Name | Written by | Plain | Encrypted | Meaning |
 |---|---|---|---|---|---|
 | `Mac` | `mac.<mac>` | Mac | `seenAt` (Date) | `info` (JSON) | The Mac: `{id, name, version, status: Status, allowsPhones, lan: {hosts, port, fingerprint}}`. `status` is the `status` push's object. `seenAt` is renewed every 5 minutes while Aero runs; older than 12 minutes means the Mac is offline. |
 | `Thread` | `thread.<mac>.<thread id>` | Mac | `mac`, `updatedAt` (Date) | `json` | A thread's summary, as `threads.list` gives it. Deleted with the thread. |
-| `Event` | `event.<mac>.<thread id>.<event id>` | Mac | `mac`, `thread`, `seq` (Int64) | `json` | One event, as the `event` push carries it. Saved again whenever it changes (same name), so streaming text and step status coalesce. |
+| `Event` | `event.<mac>.<thread id>.<event id>` | Mac | `mac`, `thread`, `seq` (Int64) | `json` | One event: the `Event` object the `event` push carries in its `event` field. Saved again whenever it changes (same name), so streaming text and step status coalesce. |
 | `Command` | `command.<mac>.<uuid>` | iPhone | `mac`, `device`, `at` (Date) | `json` | One request: exactly the JSON the phone sends on the local network (`{"type": "message.send", "id": "...", ...}`). The Mac handles each once, in `at` order, then deletes it. |
 | `Reply` | `reply.<mac>.<uuid>` | Mac | `mac`, `device` | `json` | The result for the command with the same uuid: exactly the local network's `result` message. The phone deletes it once read; the Mac deletes any older than an hour. |
-| `Frame` | `frame.<mac>.<task id>` | Mac | `seq` (Int64), `at` (Date) | `meta` (JSON) | The screenshot while a phone watches a task: `frame` push fields but `jpeg` is the asset `image` (CKAsset, encrypted by CloudKit). At most one every 3 seconds; deleted when the task ends. |
+| `Frame` | `frame.<mac>.<task id>` | Mac | `seq` (Int64), `at` (Date) | `meta` (JSON) | The screenshot while a phone watches a task: the `frame` push without `data` (`type`, `task_id`, `app`, `window`, `width`, `height`, `format`, `seq`, `at`); the JPEG is the asset `image` (CKAsset, encrypted by CloudKit). At most one every 3 seconds; deleted when the task ends. |
 | `Alert` | `alert.<mac>.<uuid>` | Mac | `mac`, `thread`, `event` | `title`, `body` | Something the person should be told now (see Notifications). Deleted after a day. |
 | `Device` | `device.<device id>` | iPhone | `seenAt` (Date) | `info` (JSON) | The phone: `{id, name, model, os, app}`. Lets the Mac list the iPhones that reach it. |
 
@@ -71,7 +73,9 @@ The Mac handles a command exactly as a request from a paired phone on the local 
 `device.link` (new, CloudKit only): returns `{device_id, token, fingerprint, hosts, port}`, a local-network
 credential for this phone, so it can connect straight to the Mac when they're on the same network without ever
 scanning a QR code. The phone then prefers the local network, as now, and uses CloudKit when the Mac isn't
-reachable there.
+reachable there. `device_id` is the phone's own device id (the command's `device`), for its `hello`; the token
+replaces any the phone had from pairing, and the Mac lists the phone among its paired iPhones under the name in its
+`Device` record. `device.unpair` through CloudKit forgets that credential.
 
 ## Timing
 
@@ -89,7 +93,10 @@ The Mac writes an `Alert` for:
 - an approval waiting for the person;
 - a task that failed.
 
-Its `title` is "Aero" (or the approval's title) and its `body` the message, trimmed to 300 characters.
+Its `title` is "Aero" (or the approval's title) and its `body` the message, trimmed to 300 characters: for an
+approval its `detail`, for a failed task "Aero couldn't finish: " and the error. `thread` and `event` say where it
+leads: the message, the approval, or the failed task's `task` event. A message Aero sends on its own is an
+`assistant` event with no `task_id`.
 
 The phone subscribes (`CKQuerySubscription` on `Alert`, fires on creation) with a notification that has no
 content of its own, only `title` "Aero", `alertBody` "New message", `shouldSendMutableContent` and the record id.
@@ -101,3 +108,45 @@ Its notification service extension fetches the `Alert`, decrypts it and shows th
 - **The live picture.** Screenshots every 3 seconds instead; live only on the same network.
 - **Streaming words.** A message appears whole (or in a few pieces), like a text.
 - **Reaching a Mac that is asleep.** Commands wait in iCloud; the Mac handles them when it wakes, in order.
+
+## Setting up
+
+Once, in the Apple developer account of team `DSQ9H5MXFZ` (developer.apple.com › Certificates, Identifiers &
+Profiles), and on the Mac that builds Aero.
+
+1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.aero.app`.
+2. **The App IDs.** Identifiers › App IDs: `com.aero.app` (macOS; register it if it isn't there), and turn on
+   **iCloud** (CloudKit; Configure: check `iCloud.com.aero.app`) and **Push Notifications**. The iPhone app's
+   `com.aero.mobile` gets the same two, with the same container.
+3. **The Mac's profile.** Profiles › + › Distribution › **Developer ID**, App ID `com.aero.app`, the Developer ID
+   Application certificate that `.aero-signing-identity` pins (`security find-identity -v -p codesigning` shows its
+   hash), then Download. Keep the `.provisionprofile` outside the repository, and put its path in an untracked file at
+   the repository's root:
+
+   ```sh
+   echo "$HOME/Library/Developer/Aero/Aero_Developer_ID.provisionprofile" > .aero-provisioning-profile
+   ```
+
+   `Scripts/build.sh` then embeds it (`Contents/embedded.provisionprofile`) and signs with
+   `Resources/Aero.cloud.entitlements`, after checking that it is for `DSQ9H5MXFZ.com.aero.app`, has not expired,
+   includes the pinned certificate and grants every entitlement in that file; it stops if not, because macOS won't
+   launch an app its profile doesn't cover. Without `.aero-provisioning-profile`, Aero is signed as before and Aero
+   Cloud stays off. A profile lasts a year or so: download a new one when the build says it expired.
+4. **The schema.** Save a CloudKit management token (made in the CloudKit Console, icloud.developer.apple.com, in
+   your account's Settings; `save-token` opens it and asks for the token), then import:
+
+   ```sh
+   xcrun cktool save-token --type management
+   xcrun cktool import-schema --team-id DSQ9H5MXFZ --container-id iCloud.com.aero.app \
+     --environment development --validate --file Sources/AeroLink/Cloud/schema.ckdb
+   ```
+
+   Then in the CloudKit Console, container `iCloud.com.aero.app` › **Deploy Schema Changes…** to Production
+   (cktool imports only to Development). Do the same after any change to the schema; Production only ever adds.
+5. **Build and install** with `bash Scripts/build.sh --install`; it says "Embedding the Developer ID provisioning
+   profile". The Mac must be signed in to iCloud with the same Apple ID as the iPhone. Aero's log
+   (`~/Library/Logs/Aero/aero.log`) says "Aero Cloud is on", or why it is off; the setting is in Aero's Settings ›
+   iPhone.
+
+On the Mac, Aero Cloud runs only in the app's own process, never in `Aero mcp` or the other commands, and only when
+the running app has the iCloud entitlement for the container: CloudKit ends a process that uses it without one.

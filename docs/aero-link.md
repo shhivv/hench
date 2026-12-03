@@ -36,6 +36,8 @@ Both sides follow it exactly; a change to it changes both.
   Cloudflare Worker the Mac keeps a connection open to. The phone and the Mac then encrypt everything end to end
   (Noise NK, with the Mac's key from the QR code), and this protocol runs unchanged inside. The relay, the handshake
   and how the phone chooses between the two are in `aero-relay.md`.
+- Away from the Mac's network, the phone can also reach it through the person's own iCloud: the same requests and
+  pushes, as CloudKit records (`aero-cloud.md`).
 
 ## Pairing
 
