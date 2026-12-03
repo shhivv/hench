@@ -22,6 +22,10 @@ final class HostRuntime {
     private(set) var link: LinkCoordinator?
     /// Why the link is not running, when it failed to start.
     private(set) var linkFailure: String?
+    /// Aero Cloud: iPhones on the person's Apple ID reach Aero through their own iCloud.
+    private(set) var cloud: CloudSync?
+    /// Why Aero Cloud is off, when it is (this copy of Aero is not signed for iCloud).
+    private(set) var cloudOff: String?
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -70,13 +74,29 @@ final class HostRuntime {
             await link.start()
             self.link = link
             Log.info("Aero Link listening for iPhones")
+            await startCloud(link, directory: directory.appendingPathComponent("Cloud", isDirectory: true))
         } catch {
             linkFailure = "\(error)"
             Log.info("Aero Link could not start: \(error)")
         }
     }
 
+    /// Aero Cloud runs only in this, the app's own process, and only when the app is signed with the iCloud
+    /// entitlement: CloudKit ends a process that uses it without one.
+    private func startCloud(_ link: LinkCoordinator, directory: URL) async {
+        if let reason = CloudEntitlement.missing {
+            cloudOff = reason
+            Log.info("Aero Cloud is off: \(reason)")
+            return
+        }
+        let cloud = CloudSync(coordinator: link, store: CloudKitStore(directory: directory), directory: directory)
+        await cloud.start()
+        self.cloud = cloud
+        Log.info("Aero Cloud is on: iPhones on this Apple ID can reach Aero through iCloud")
+    }
+
     func stop() async {
+        await cloud?.stop()
         await link?.stop()
         prompter?.stop()
         await server?.shutdown()

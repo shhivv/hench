@@ -1,3 +1,4 @@
+import AeroLink
 import AppKit
 import ApplicationServices
 import SwiftUI
@@ -26,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var codexSigningIn = false
     /// The main window shows settings in place of the thread pane.
     @Published var showingSettings = false
+    /// "Allow iPhones on my Apple ID": iPhones signed in to the same Apple ID reach Aero through iCloud.
+    @Published var allowsCloudPhones = UserDefaults.standard.object(forKey: CloudSync.allowsPhonesKey) as? Bool ?? true
     var codexReady: Bool { codexAccount != nil }
     var isReady: Bool { accessibilityReady && keyReady && codexReady }
 
@@ -40,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard !didStart else { return }
         didStart = true
         HostRuntime.shared.start()
+        // CloudKit's pushes tell Aero Cloud a phone left a command. Only a copy signed for iCloud can receive them.
+        if CloudEntitlement.missing == nil { NSApp.registerForRemoteNotifications() }
 
         hotkeyManager = HotkeyManager { [weak self] in
             self?.handleHotkey()
@@ -67,6 +72,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
 
         Log.info("setup done")
+    }
+
+    // MARK: - iCloud pushes
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Log.info("Registered for iCloud pushes")
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // Aero Cloud still works without pushes, fetching every 10 seconds.
+        Log.info("Could not register for iCloud pushes: \(error.localizedDescription)")
+    }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        Task { await HostRuntime.shared.cloud?.fetchNow() }
+    }
+
+    /// Turns "Allow iPhones on my Apple ID" on or off.
+    func setAllowsCloudPhones(_ on: Bool) {
+        allowsCloudPhones = on
+        if let cloud = HostRuntime.shared.cloud {
+            Task { await cloud.setAllowsPhones(on) }
+        } else {
+            UserDefaults.standard.set(on, forKey: CloudSync.allowsPhonesKey)
+        }
+    }
+
+    /// What the setting means now, in a line.
+    var cloudPhonesLine: String {
+        if HostRuntime.shared.cloudOff != nil { return "Not available: this copy of Aero isn't signed for iCloud" }
+        return allowsCloudPhones ? "Your iPhone reaches Aero through your iCloud, from anywhere" : "Off: your iPhone reaches Aero only on this network"
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

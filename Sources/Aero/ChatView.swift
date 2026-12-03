@@ -140,6 +140,14 @@ private struct SettingsView: View {
                     }
                 }
 
+                section("iPhone") {
+                    row(setup.allowsCloudPhones && HostRuntime.shared.cloud != nil, "Allow iPhones on my Apple ID", setup.cloudPhonesLine) {
+                        Toggle("", isOn: Binding(get: { setup.allowsCloudPhones }, set: { setup.setAllowsCloudPhones($0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                            .disabled(HostRuntime.shared.cloudOff != nil)
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Screen reading stays on-device. ChatGPT plans each step and writes any text; Jev finds the control. Your request and screen text are sent to OpenAI and TypeSafe.")
                     Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of Aero.")

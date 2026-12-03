@@ -61,6 +61,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
         // Never reached without the entitlement (CloudSync is not made then), but CloudKit would end the process.
         guard CloudEntitlement.missing == nil else { return }
         self.events = events
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let saved = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
         hadState = saved != nil
         let container = CKContainer(identifier: CloudSchema.containerID)
