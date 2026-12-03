@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var showingSettings = false
     /// "Allow iPhones on my Apple ID": iPhones signed in to the same Apple ID reach Aero through iCloud.
     @Published var allowsCloudPhones = UserDefaults.standard.object(forKey: CloudSync.allowsPhonesKey) as? Bool ?? true
+    /// "Text me first": Aero texts when something is worth it (new mail that needs them, its own follow-ups).
+    @Published var textsFirst = UserDefaults.standard.object(forKey: ProactiveEngine.textsFirstKey) as? Bool ?? true
     var codexReady: Bool { codexAccount != nil }
     var isReady: Bool { accessibilityReady && keyReady && codexReady }
 
@@ -102,6 +104,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } else {
             UserDefaults.standard.set(on, forKey: CloudSync.allowsPhonesKey)
         }
+    }
+
+    /// Turns "Text me first" on or off.
+    func setTextsFirst(_ on: Bool) {
+        textsFirst = on
+        if let proactive = HostRuntime.shared.proactive {
+            Task { await proactive.setTextsFirst(on) }
+        } else {
+            UserDefaults.standard.set(on, forKey: ProactiveEngine.textsFirstKey)
+        }
+    }
+
+    var textsFirstLine: String {
+        textsFirst ? "Aero texts you when something needs you, like an email" : "Off: Aero texts first only for reminders you ask for"
     }
 
     /// What the setting means now, in a line.

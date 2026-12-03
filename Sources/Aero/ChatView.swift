@@ -155,6 +155,11 @@ private struct SettingsView: View {
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
                             .disabled(HostRuntime.shared.cloudOff != nil)
                     }
+                    divider
+                    row(setup.textsFirst, "Text me first", setup.textsFirstLine) {
+                        Toggle("", isOn: Binding(get: { setup.textsFirst }, set: { setup.setTextsFirst($0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {

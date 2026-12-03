@@ -2,6 +2,7 @@ import AeroLink
 import Foundation
 import HostEngine
 import AeroSDK
+import MacScripting
 import MCP
 
 /// How the app was started.
@@ -26,6 +27,10 @@ final class HostRuntime {
     private(set) var cloud: CloudSync?
     /// Why Aero Cloud is off, when it is (this copy of Aero is not signed for iCloud).
     private(set) var cloudOff: String?
+    /// Aero texts first: new mail worth it, and follow-ups it set.
+    private(set) var proactive: ProactiveEngine?
+    /// The follow-ups Aero set (the `follow_up` operation), which the proactive engine sends when due.
+    private let followUps = FollowUpStore()
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
@@ -35,6 +40,8 @@ final class HostRuntime {
         HostSetup.prepareMainThread()
         let host = ActionHost()
         HostSetup.install(on: host)
+        // Before the server lists the operations as tools.
+        FollowUpOperation.register(host.operations, store: followUps)
         self.host = host
         Task {
             await host.start()
@@ -75,6 +82,11 @@ final class HostRuntime {
             self.link = link
             Log.info("Aero Link listening for iPhones")
             await startCloud(link, directory: directory.appendingPathComponent("Cloud", isDirectory: true))
+            // Aero texts first: it watches the inboxes (only while Mail runs and Aero may control it) and sends
+            // follow-ups when they come due.
+            let proactive = ProactiveEngine(coordinator: link, followUps: followUps, mail: WatchedMail(MailWatcher(mail: MailApp())))
+            await proactive.start()
+            self.proactive = proactive
         } catch {
             linkFailure = "\(error)"
             Log.info("Aero Link could not start: \(error)")
@@ -96,6 +108,7 @@ final class HostRuntime {
     }
 
     func stop() async {
+        await proactive?.stop()
         await cloud?.stop()
         await link?.stop()
         prompter?.stop()
