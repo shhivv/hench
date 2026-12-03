@@ -30,6 +30,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     private var loops: [Task<Void, Never>] = []
     /// Told of every change phones should see, in order: Aero Cloud mirrors them into iCloud.
     private var observer: (@Sendable (LinkChange) -> Void)?
+    /// Aero's own window on this Mac, in this process: told of the same changes, each until it stops watching.
+    private var watchers: [UUID: AsyncStream<LinkChange>.Continuation] = [:]
     /// Phones watching the live view through iCloud (`icloud:<device id>`), each until its watch expires.
     private var cloudWatchers: [String: Date] = [:]
     /// Aero's own turns (texting first), each waiting for its end, by task id; and those stopped for taking too long.
@@ -196,6 +198,53 @@ public actor LinkCoordinator: LinkServerDelegate {
         threads.values.filter { !$0.isHidden }
     }
 
+    // MARK: On this Mac
+
+    /// Who answers from Aero's own window: the person at this Mac.
+    static let personHere = Caller(.local, name: "app:person")
+
+    /// For Aero's own window on this Mac, in this process: every thread phones see as it is now, and the status, then
+    /// every change after them, in order (pictures for phones watching through iCloud aside), until the stream ends.
+    public func watch() -> (threads: [LinkThread], status: LinkStatus, changes: AsyncStream<LinkChange>) {
+        let id = UUID()
+        let (changes, continuation) = AsyncStream.makeStream(of: LinkChange.self)
+        continuation.onTermination = { [weak self] _ in Task { await self?.unwatch(id) } }
+        watchers[id] = continuation
+        return (allThreads(), status(), changes)
+    }
+
+    private func unwatch(_ id: UUID) {
+        watchers[id] = nil
+    }
+
+    /// Stops the person's running task, as `task.stop` does for a phone.
+    public func stopTask(_ taskID: String) throws {
+        guard let run = running, run.taskID == taskID, !runningHidden else { throw LinkError.notFound("That task is not running.") }
+        run.run.stop()
+    }
+
+    /// Answers an approval from this Mac, as `approval.respond` does for a phone.
+    public func answerApproval(_ approvalID: String, approve: Bool) async throws {
+        try await respond(approvalID, approve: approve, caller: Self.personHere)
+    }
+
+    /// A picture of the window the person's running task works in, taken now; nil when nothing runs, it hasn't worked
+    /// in a window yet, or the window can't be captured (no Screen Recording permission, closed).
+    public func livePicture(maxSide: Int = 1200) async -> LinkFrame? {
+        guard let run = running, !runningHidden, let target = run.liveTarget,
+              let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID),
+              let frame = await WindowFrames.capture(windowID: windowID, maxSide: maxSide, quality: 0.7) else { return nil }
+        let app = target.pid.flatMap { RunningApps.info($0)?.name } ?? ""
+        return LinkFrame(taskID: run.taskID, app: app, window: frame.title, width: frame.width, height: frame.height, seq: 0,
+                         at: LinkClock.nowMs(), jpeg: frame.jpeg)
+    }
+
+    /// Tells Aero Cloud and this Mac's own window of a change phones should see.
+    private func tell(_ change: LinkChange) {
+        observer?(change)
+        for watcher in watchers.values { watcher.yield(change) }
+    }
+
     /// Aero says something on its own, not in answer to a message (a reminder, something it noticed): an `assistant`
     /// event with no task, in the main thread unless another is given. Phones get it like any event, and through
     /// iCloud it also comes as a notification. The thread's planner hears of it with the thread's next turn, once.
@@ -312,7 +361,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             if running?.threadID == thread.id { running?.run.stop() }
             threads[thread.id] = nil
             try? FileManager.default.removeItem(at: threadURL(thread.id))
-            observer?(.threadDeleted(thread.id))
+            tell(.threadDeleted(thread.id))
             return [:]
         case "message.send", "task.start":
             // task.start: what phones before the conversation sent; it now means a message.
@@ -325,17 +374,14 @@ public actor LinkCoordinator: LinkServerDelegate {
             let tasks = allThreads().flatMap(\.tasks).sorted { $0.startedAt > $1.startedAt }.prefix(limit)
             return ["tasks": try JSONValue.encode(Array(tasks))]
         case "task.stop":
-            guard let run = running, run.taskID == body["task_id"]?.stringValue, !runningHidden else {
-                throw LinkError.notFound("That task is not running.")
-            }
-            run.run.stop()
+            try stopTask(body["task_id"]?.stringValue ?? "")
             return [:]
         case "approval.respond":
             guard let id = body["approval_id"]?.stringValue, let decision = body["decision"]?.stringValue,
                   decision == "approve" || decision == "deny" else {
                 throw LinkError.invalid("approval.respond needs approval_id and a decision of approve or deny")
             }
-            try await respond(id, approve: decision == "approve", device: device)
+            try await respond(id, approve: decision == "approve", caller: Caller(.remote, name: "phone:\(device.name)"))
             return [:]
         case "live.watch":
             if let connection {
@@ -418,7 +464,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         guard current != lastStatus else { return }
         lastStatus = current
         server.broadcast(["type": "status", "status": LinkWire.object(current)])
-        observer?(.status(current))
+        tell(.status(current))
     }
 
     /// Checks the planner (for Claude Code: installed and signed in).
@@ -800,11 +846,10 @@ public actor LinkCoordinator: LinkServerDelegate {
         return event
     }
 
-    private func respond(_ id: String, approve: Bool, device: PairedDevice) async throws {
+    private func respond(_ id: String, approve: Bool, caller: Caller) async throws {
         guard let request = await host.approvals.get(id), await host.approvals.decision(for: id) == nil else {
             throw LinkError.notFound("This was already answered, or it expired.")
         }
-        let caller = Caller(.remote, name: "phone:\(device.name)")
         do {
             if let taskID = request.taskID {
                 _ = try await host.tasks.respond(taskID, .approval(approve: approve, actionHash: approve ? request.actionHash : nil, signature: nil),
@@ -871,7 +916,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         threads[threadID] = thread
         if !thread.isHidden {
             server.broadcast(["type": "event", "thread_id": threadID, "event": LinkWire.object(stored)])
-            observer?(.event(threadID: threadID, event: stored, thread: thread.summary))
+            tell(.event(threadID: threadID, event: stored, thread: thread.summary))
         }
         if !(event.kind == "assistant" && event.streaming == true) { scheduleSave(threadID) }
     }

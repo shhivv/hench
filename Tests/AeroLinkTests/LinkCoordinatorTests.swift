@@ -320,6 +320,50 @@ final class LinkCoordinatorTests: XCTestCase {
         _ = try await push(where: taskEvent("done"))
     }
 
+    func testThisMacSeesThePhonesConversationAndCanStopAndAnswer() async throws {
+        let (threads, status, changes) = await link.watch()
+        XCTAssertEqual(threads.map(\.id), ["main"], "the window starts from the threads phones see")
+        XCTAssertFalse(status.busy)
+        let seen = SeenChanges()
+        let watching = Task { for await change in changes { seen.add(change) } }
+        defer { watching.cancel() }
+
+        FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
+        let sent = try await request(["type": "message.send", "text": "Send the draft to Sam"])
+        let taskID = try XCTUnwrap((sent["data"] as? [String: Any])?["task_id"] as? String)
+        let user = try await seen.event { $0.kind == "user" && $0.taskID == taskID }
+        XCTAssertEqual(user.text, "Send the draft to Sam", "what a phone sends shows on the Mac")
+        _ = try await seen.event { $0.kind == "step" && $0.taskID == taskID && $0.status == "done" }
+        _ = try await seen.status { $0.runningTask?.taskID == taskID }
+
+        let approval = await host.approvals.request(taskID: nil, actionHash: "hash-2", summary: "Actions that send need approval: act in Mail",
+                                                    op: "act", target: "com.apple.mail", risks: [.send],
+                                                    subject: ApprovalSubject(appName: "Mail", control: "Send"))
+        let asked = try await seen.event { $0.kind == "approval" && $0.status == "pending" }
+        XCTAssertEqual(asked.approvalID, approval.id)
+        try await link.answerApproval(approval.id, approve: false)
+        let decision = await host.approvals.decision(for: approval.id)
+        XCTAssertEqual(decision, .denied)
+        _ = try await seen.event { $0.kind == "approval" && $0.status == "denied" }
+        _ = try await push { message in
+            let event = message["event"] as? [String: Any] ?? [:]
+            return event["kind"] as? String == "approval" && event["status"] as? String == "denied"
+        }
+        do {
+            try await link.answerApproval(approval.id, approve: true)
+            XCTFail("an answered approval can't be answered again")
+        } catch {}
+
+        try await link.stopTask(taskID)
+        let ended = try await seen.event { $0.kind == "task" && $0.taskID == taskID && $0.status != "running" }
+        XCTAssertEqual(ended.status, "stopped")
+        _ = try await push(where: taskEvent("stopped"))
+        do {
+            try await link.stopTask(taskID)
+            XCTFail("it no longer runs")
+        } catch {}
+    }
+
     func testAPhoneThatUnpairsIsForgottenOnTheMac() async throws {
         XCTAssertTrue(link.pairing.isPaired("phone-1"))
         let answer = try await request(["type": "device.unpair"])
@@ -338,5 +382,42 @@ final class LinkCoordinatorTests: XCTestCase {
         XCTAssertEqual(event(ended)["task_id"] as? String, taskID)
         let status = try await request(["type": "status"])
         XCTAssertEqual((status["data"] as? [String: Any])?["busy"] as? Bool, false)
+    }
+}
+
+/// What Aero's own window was told, collected as it comes.
+private final class SeenChanges: @unchecked Sendable {
+    private let lock = NSLock()
+    private var changes: [LinkChange] = []
+
+    func add(_ change: LinkChange) {
+        lock.withLock { changes.append(change) }
+    }
+
+    func event(within seconds: Double = 10, where matches: (LinkEvent) -> Bool) async throws -> LinkEvent {
+        try await first(within: seconds) { change in
+            if case .event(_, let event, _) = change, matches(event) { return event }
+            return nil
+        }
+    }
+
+    func status(within seconds: Double = 10, where matches: (LinkStatus) -> Bool) async throws -> LinkStatus {
+        try await first(within: seconds) { change in
+            if case .status(let status) = change, matches(status) { return status }
+            return nil
+        }
+    }
+
+    private func first<T>(within seconds: Double, _ pick: (LinkChange) -> T?) async throws -> T {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if let found = lock.withLock({ changes.lazy.compactMap(pick).first }) { return found }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        throw Missing(seconds: seconds)
+    }
+
+    struct Missing: Error {
+        let seconds: Double
     }
 }

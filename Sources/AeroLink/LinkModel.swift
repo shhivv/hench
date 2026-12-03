@@ -266,10 +266,10 @@ public struct LinkThread: Codable, Hashable, Sendable {
         }
     }
 
-    static let webTools: Set<String> = ["web_search", "web_fetch", "WebSearch", "WebFetch"]
+    public static let webTools: Set<String> = ["web_search", "web_fetch", "WebSearch", "WebFetch"]
     /// Tools whose steps are not work on the Mac (docs/aero-device.md): Aero's reply says what they did.
-    static let quietTools: Set<String> = Set([FollowUpOperation.name, "reminders_create", "weather", "maps_search", "maps_directions"]
-                                             + PhoneOperations.names)
+    public static let quietTools: Set<String> = Set([FollowUpOperation.name, "reminders_create", "weather", "maps_search", "maps_directions"]
+                                                    + PhoneOperations.names)
 
     static func trimmedTitle(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
