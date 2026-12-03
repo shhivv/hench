@@ -113,8 +113,8 @@ final class ApprovalPrompter {
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
 
-        let deny = NSButton(title: "Don't Allow", target: nil, action: nil)
-        let allow = NSButton(title: "Allow Once", target: nil, action: nil)
+        let deny = NSButton(title: "Don’t Allow", target: nil, action: nil)
+        let allow = NSButton(title: "Allow", target: nil, action: nil)
         // No key equivalents: Return and Escape typed into another app must not decide.
         deny.keyEquivalent = ""
         allow.keyEquivalent = ""

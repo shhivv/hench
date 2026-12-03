@@ -228,7 +228,7 @@ function SheetContent({
             onPress={() => answer('deny')}
             disabled={!!busy || expired}
             accessibilityRole="button"
-            accessibilityLabel={`Don't allow: ${action}`}
+            accessibilityLabel={`Don’t Allow: ${action}`}
             style={({ pressed }) => [
               styles.button,
               { backgroundColor: colors.fill, opacity: expired ? 0.4 : pressed ? 0.7 : 1 },
@@ -237,7 +237,7 @@ function SheetContent({
             {busy === 'deny' ? (
               <ActivityIndicator color={colors.label} />
             ) : (
-              <Text style={[type.headline, { color: colors.label }]}>Don’t allow</Text>
+              <Text style={[type.headline, { color: colors.label }]}>Don’t Allow</Text>
             )}
           </Pressable>
           <Pressable
