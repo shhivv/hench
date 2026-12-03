@@ -4,7 +4,7 @@ import HostKit
 import MCP
 
 /// The task-level tools: a planner hands over a whole task and polls for the checked result.
-/// Calls answer within `wait_s` (at most 100 s), well inside OpenAI's 120 s tunnel limit.
+/// Calls answer within `wait_s` (at most 100 s), inside the 120 s many MCP clients wait for a call.
 enum TaskTools {
     static let maxWait: Double = 100
 

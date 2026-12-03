@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Aero: a personal assistant for the Mac (the Aero app), built on Aero SDK, the layer
+// Aero: a personal assistant you text from the iPhone; the Aero app is its Mac side, built on Aero SDK, the layer
 // any planner or app hands Mac tasks to.
 // Each step goes down a channel ladder (data APIs and shell, app scripting,
 // accessibility, per-process input, foreground input, vision), is checked, and

@@ -6,7 +6,7 @@ import HostKit
 import MacSystem
 
 /// Aero Link's center: answers paired phones, holds the conversation (the main thread and side threads), answers each
-/// message with a task of the planner's (Claude Code driving Aero SDK, for now), relays approvals both ways, and sends
+/// message with a task of Claude's (through Claude Code or the Claude API, acting with Aero SDK), relays approvals both ways, and sends
 /// the live view of the window being worked in.
 public actor LinkCoordinator: LinkServerDelegate {
     public nonisolated let server: LinkServer
