@@ -4,7 +4,8 @@ One iMessage-style conversation with Aero, your personal agent: you text it like
 back, remembers, and gets things done, using your computer when something needs doing (in your own apps, while you can
 watch, asking before anything risky). The app is about Aero, not the Mac: the Mac is Aero's host (it keeps the
 conversation and the memory) and a computer Aero can use. It speaks Aero Link (`../docs/aero-link.md`) to Aero.app on
-the Mac.
+the Mac: straight to it on the same network, and through the person's own iCloud away from it (Aero Cloud,
+`../docs/aero-cloud.md`).
 
 Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild -p ios`) and not checked in.
 
@@ -26,6 +27,26 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
   everything it has done by day, and the Mac's Aero version and address), Threads, Memory, Planner, and Forget This
   iPhone.
 - Approvals come up as a sheet over any screen, Aero's details and the live picture included.
+
+## Aero Cloud
+
+Away from the Mac's network the app reaches it through CloudKit, in the person's private iCloud database (container
+`iCloud.com.aero.app`, zone `Aero`, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
+Macs with Aero on it and, with one, just connects (with more, you pick); then it asks the Mac for a local-network
+credential (`device.link`), so the phone goes straight to the Mac whenever they share a network. The QR code stays for
+iCloud signed out or another Apple ID.
+
+Through iCloud, reads (the conversation, threads, the computer's work) come at once from the copy synced to the phone,
+offline too; the rest are `Command` records the Mac answers with a `Reply` within a second or two while it's awake;
+the picture of the window Aero works in is a screenshot every few seconds. Notifications come from the Mac's `Alert`
+records: the push says only "New message", and the notification service extension (`AeroNotifications`) fetches and
+decrypts the real words on the phone. Permission is asked after your first exchange with Aero.
+
+To try it you need, once: the App IDs `com.aero.mobile` and `com.aero.mobile.notifications` with iCloud (CloudKit,
+container `iCloud.com.aero.app`) and Push Notifications (Xcode's automatic signing does this when building for a
+device), the schema deployed to Production (`../docs/aero-cloud.md`, Setting up), and the simulator or iPhone signed in
+to iCloud with the Mac's Apple ID (in the Simulator: Settings › Sign in). An older build without the native module
+simply has no iCloud.
 
 ## Develop against the mock Mac
 
@@ -79,12 +100,18 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
 - `src/app/`: screens (expo-router). `index` is the conversation; `thread/[id]` the replies to a message; `aero/` Aero's
   details (a sheet) with `computer` pushed inside it; then Set Up (`connect`) and the full-screen live view.
   `aero://aero` and `aero://thread/<id>` open those screens (handy with `xcrun simctl openurl`).
-- `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network or the relay), the client and
-  the connection controller (sending, queueing, branching, the Mac's work).
+- `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network, iCloud, or the relay), the
+  client and the connection controller (sending, queueing, branching, the Mac's work, `device.link`). `cloud.ts` mirrors
+  the synced copy, `cloudSocket.ts` is the connection through iCloud, `discovery.ts` what Set Up offers from it, and
+  `notifications.ts` when to ask for notifications and where a tap goes.
 - `src/state/`: the store, applying events by id and `seq` and counting replies (`events.ts`), folding a thread into
   chat items with times and receipts (`fold.ts`), and the list of work on the computer (`tasks.ts`).
 - `src/ui/`: shared views. `chat/` is the conversation (bubbles, the work bubble, the message menu); `work.tsx` the
   steps and live picture; the approval sheet and banners.
 - `modules/aero-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint,
   and the end-to-end encrypted relay channel.
+- `modules/aero-cloud/`: a local Expo module: a `CKSyncEngine` on the private database with its copy in SQLite, the
+  records the phone writes, notification permission, the `Alert` subscription and taps.
+- `plugins/withAeroCloud.js`: adds the notification service extension (`plugins/aero-notifications/`) to the generated
+  project, with the app's iCloud entitlements. The app's own entitlements and iOS 17 are in `app.json`.
 - `tools/mock-mac.mjs`: a stand-in for the Mac side; `tools/frames/` holds the window pictures it sends.
