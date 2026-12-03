@@ -1,4 +1,5 @@
 import Foundation
+import HostKit
 import Network
 import Security
 
@@ -12,23 +13,24 @@ public protocol LinkServerDelegate: AnyObject, Sendable {
     func linkServer(_ server: LinkServer, closed connection: UUID)
 }
 
-/// One connection, from accept to close. Touched only on the server's queue.
+/// One connection, from accept to close: direct, or through the relay. Touched only on the server's queue.
 final class LinkConnection {
     let id = UUID()
-    let connection: NWConnection
+    let channel: LinkChannel
     let address: String
     var device: PairedDevice?
     var watchingLive = false
     var frameInFlight = false
     var closing = false
 
-    init(connection: NWConnection, address: String) {
-        self.connection = connection
+    init(channel: LinkChannel, address: String) {
+        self.channel = channel
         self.address = address
     }
 }
 
-/// Aero Link's listener: WebSocket over TLS with the Mac's pinned identity, on every interface. A connection must
+/// Aero Link's listener: WebSocket over TLS with the Mac's pinned identity, on every interface; and, when a relay is
+/// configured, the phones that reach this Mac through it (end-to-end encrypted, docs/aero-relay.md). A connection must
 /// pair or say hello with a device token first, within 10 seconds; until then nothing else is answered.
 public final class LinkServer: @unchecked Sendable {
     public static let basePort: UInt16 = 47800
@@ -47,13 +49,35 @@ public final class LinkServer: @unchecked Sendable {
     private var connections: [UUID: LinkConnection] = [:]
     private var listeningPort: UInt16?
     private var stopped = false
+    private var relay: RelayClient?
+    private let relayLock = NSLock()
+    private var configuredRelay: RelaySettings?
+    private let revocations: RelayRevocations
 
     public init(identity: LinkIdentity, pairing: PairingStore, macID: String, macName: String) {
         self.identity = identity
         self.pairing = pairing
         self.macID = macID
         self.macName = macName
+        revocations = RelayRevocations(directory: pairing.directory)
+        pairing.onChange = { [weak self] change in self?.queue.async { self?.pairingChanged(change) } }
     }
+
+    /// The relay this Mac uses, if any. Set it before `start()` to choose one (tests do); otherwise `start()` uses the
+    /// configured relay (`RelaySettings.configuredURL()`) with this Mac's keys from the keychain.
+    public var relaySettings: RelaySettings? {
+        get { relayLock.withLock { configuredRelay } }
+        set { relayLock.withLock { configuredRelay = newValue } }
+    }
+
+    /// The pairing link's relay parameters: `k`, this Mac's end-to-end key, and `r`, the relay. None without a relay.
+    public var relayPairingItems: [URLQueryItem] {
+        guard let settings = relaySettings else { return [] }
+        return [URLQueryItem(name: "k", value: settings.keys.agreementPublicKey), URLQueryItem(name: "r", value: settings.url.absoluteString)]
+    }
+
+    /// Whether this Mac is connected to its relay now.
+    public var relayConnected: Bool { queue.sync { relay?.state == .ready } }
 
     /// The port it listens on, once listening.
     public var port: UInt16? { queue.sync { listeningPort } }
@@ -63,6 +87,7 @@ public final class LinkServer: @unchecked Sendable {
             self.stopped = false
             self.listen(on: Self.basePort)
         }
+        startRelay()
     }
 
     public func stop() {
@@ -71,8 +96,11 @@ public final class LinkServer: @unchecked Sendable {
             listener?.cancel()
             listener = nil
             listeningPort = nil
-            connections.values.forEach { $0.connection.cancel() }
+            relay?.stop()
+            relay = nil
+            let all = connections.values
             connections.removeAll()
+            all.forEach { $0.channel.cancel() }
         }
     }
 
@@ -128,36 +156,22 @@ public final class LinkServer: @unchecked Sendable {
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
-        let link = LinkConnection(connection: connection, address: Self.address(of: connection.endpoint))
+        adopt(DirectChannel(connection: connection, queue: queue), address: Self.address(of: connection.endpoint))
+    }
+
+    /// A phone's connection, direct or through the relay: from here on both are handled the same way.
+    private func adopt(_ channel: LinkChannel, address: String) {
+        let link = LinkConnection(channel: channel, address: address)
         connections[link.id] = link
-        connection.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .ready: self?.receive(link)
-            case .failed, .cancelled: self?.forget(link)
-            default: break
-            }
-        }
-        connection.start(queue: queue)
+        channel.start(onMessage: { [weak self] data in
+            guard let self, self.connections[link.id] != nil, !link.closing else { return }
+            self.handle(data, from: link)
+        }, onClose: { [weak self] in
+            self?.forget(link)
+        })
         queue.asyncAfter(deadline: .now() + Self.authDeadline) { [weak self] in
             guard let self, link.device == nil, self.connections[link.id] != nil else { return }
             self.close(link)
-        }
-    }
-
-    private func receive(_ link: LinkConnection) {
-        link.connection.receiveMessage { [weak self] data, context, _, error in
-            guard let self else { return }
-            if error != nil {
-                self.close(link)
-                return
-            }
-            if let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata,
-               metadata.opcode == .close {
-                self.close(link)
-                return
-            }
-            if let data, !data.isEmpty { self.handle(data, from: link) }
-            if self.connections[link.id] != nil, !link.closing { self.receive(link) }
         }
     }
 
@@ -169,7 +183,7 @@ public final class LinkServer: @unchecked Sendable {
 
     private func close(_ link: LinkConnection) {
         link.closing = true
-        link.connection.cancel()
+        link.channel.cancel()
         forget(link)
     }
 
@@ -223,6 +237,7 @@ public final class LinkServer: @unchecked Sendable {
                                                   address: link.address)
             }
             link.device = device
+            if let relay = relayCredential(for: device.id) { data["relay"] = relay }
             reply(link, id: id, data: data)
             delegate?.linkServer(self, connected: device, connection: link.id)
         } catch let error as LinkError {
@@ -246,13 +261,12 @@ public final class LinkServer: @unchecked Sendable {
         }
     }
 
-    private func send(_ message: [String: Any], to link: LinkConnection, completion: (() -> Void)? = nil) {
+    private func send(_ message: [String: Any], to link: LinkConnection, acknowledged: Bool = false, completion: (() -> Void)? = nil) {
         guard !link.closing, let data = LinkWire.data(message) else {
             completion?()
             return
         }
-        let context = NWConnection.ContentContext(identifier: "message", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
-        link.connection.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { _ in completion?() })
+        link.channel.send(data, acknowledged: acknowledged) { completion?() }
     }
 
     // MARK: For the coordinator
@@ -270,7 +284,7 @@ public final class LinkServer: @unchecked Sendable {
         queue.async {
             for link in self.connections.values where link.device != nil && link.watchingLive && !link.frameInFlight {
                 link.frameInFlight = true
-                self.send(message, to: link) { [weak self] in self?.queue.async { link.frameInFlight = false } }
+                self.send(message, to: link, acknowledged: true) { [weak self] in self?.queue.async { link.frameInFlight = false } }
             }
         }
     }
@@ -302,6 +316,60 @@ public final class LinkServer: @unchecked Sendable {
     /// Ids of the phones connected now.
     public var connectedDeviceIDs: Set<String> {
         queue.sync { Set(connections.values.compactMap { $0.device?.id }) }
+    }
+
+    // MARK: The relay
+
+    private func startRelay() {
+        if let settings = relaySettings {
+            queue.async { self.runRelay(settings) }
+            return
+        }
+        guard let url = RelaySettings.configuredURL() else { return }
+        // The keychain may be slow (or ask the user) the first time: read it off the server's queue.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            do {
+                let settings = RelaySettings(url: url, keys: try RelayKeys.loadOrCreate())
+                guard let self else { return }
+                self.relaySettings = settings
+                self.queue.async { self.runRelay(settings) }
+            } catch {
+                HostLog.logger("relay").error("no relay: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    private func runRelay(_ settings: RelaySettings) {
+        guard !stopped, relay == nil else { return }
+        let client = RelayClient(settings: settings, macID: macID, queue: queue, revocations: revocations)
+        client.adopt = { [weak self] session in self?.adopt(session, address: session.address) }
+        relay = client
+        client.setPairingCode(pairing.openCode)
+        client.start()
+    }
+
+    /// Keeps the relay in step with pairing: the open code (as a ticket), and revoked devices.
+    private func pairingChanged(_ change: PairingStore.Change) {
+        switch change {
+        case .codeIssued(let code, let expires):
+            relay?.setPairingCode((code, expires))
+        case .codeUsed:
+            relay?.setPairingCode(nil)
+        case .revoked(let deviceID):
+            guard relaySettings != nil else { return }
+            // Credentials issued up to now stop working at the relay. Sent a second later, so a phone that unpaired
+            // itself gets its answer before the relay closes it.
+            revocations.add(deviceID, before: LinkClock.nowMs())
+            queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.relay?.syncRevocations() }
+        }
+    }
+
+    /// What a phone needs to reach this Mac through the relay, sent with `pair` and `hello` results: the relay, this
+    /// Mac's end-to-end key, and a fresh credential for the relay, signed by this Mac.
+    private func relayCredential(for deviceID: String) -> [String: Any]? {
+        guard let settings = relaySettings,
+              let credential = try? settings.keys.credential(macID: macID, deviceID: deviceID, issuedAt: LinkClock.nowMs()) else { return nil }
+        return ["url": settings.url.absoluteString, "key": settings.keys.agreementPublicKey, "credential": credential]
     }
 
     static func address(of endpoint: NWEndpoint) -> String {
