@@ -272,11 +272,14 @@ struct NoiseSession {
     /// The same on both sides: it covers the prologue (with the Mac's id), the Mac's static key and both ephemeral keys.
     let handshakeHash: Data
 
-    mutating func encrypt(_ plaintext: Data) throws -> Data { try sender.seal(plaintext, ad: Data()) }
-    mutating func decrypt(_ sealed: Data) throws -> Data { try receiver.open(sealed, ad: Data()) }
+    /// `ad` is authenticated but not encrypted: the frame's kind byte, for Aero's frames.
+    mutating func encrypt(_ plaintext: Data, ad: Data = Data()) throws -> Data { try sender.seal(plaintext, ad: ad) }
+    mutating func decrypt(_ sealed: Data, ad: Data = Data()) throws -> Data { try receiver.open(sealed, ad: ad) }
 }
 
-/// Messages over an open session, as frames: split into fragments when long, reassembled on the other side.
+/// Messages over an open session, as frames: split into fragments when long, reassembled on the other side. Each
+/// frame's kind byte is the associated data of its encryption, so the relay cannot change where a message ends or
+/// whether it asks for an ack.
 struct RelayE2EChannel {
     private var noise: NoiseSession
     private var partial = Data()
@@ -308,14 +311,14 @@ struct RelayE2EChannel {
             let end = min(offset + size, message.endIndex)
             let last = end == message.endIndex
             let kind = last ? (wantsAck ? RelayE2E.Kind.messageWantingAck : RelayE2E.Kind.message) : RelayE2E.Kind.fragment
-            frames.append(Data([kind]) + (try noise.encrypt(Data(message[offset..<end]))))
+            frames.append(Data([kind]) + (try noise.encrypt(Data(message[offset..<end]), ad: Data([kind]))))
             offset = end
         } while offset < message.endIndex
         return frames
     }
 
     mutating func ack() throws -> Data {
-        Data([RelayE2E.Kind.ack]) + (try noise.encrypt(Data()))
+        Data([RelayE2E.Kind.ack]) + (try noise.encrypt(Data(), ad: Data([RelayE2E.Kind.ack])))
     }
 
     mutating func open(_ frame: Data) throws -> Incoming {
@@ -323,7 +326,7 @@ struct RelayE2EChannel {
         let body = Data(frame.dropFirst())
         switch kind {
         case RelayE2E.Kind.message, RelayE2E.Kind.messageWantingAck, RelayE2E.Kind.fragment:
-            let plaintext = try noise.decrypt(body)
+            let plaintext = try noise.decrypt(body, ad: Data([kind]))
             guard partial.count + plaintext.count <= maxMessage else { throw NoiseError.tooLong }
             partial.append(plaintext)
             if kind == RelayE2E.Kind.fragment { return .partial }
@@ -331,7 +334,7 @@ struct RelayE2EChannel {
             partial = Data()
             return .message(message, wantsAck: kind == RelayE2E.Kind.messageWantingAck)
         case RelayE2E.Kind.ack:
-            guard try noise.decrypt(body).isEmpty else { throw NoiseError.badMessage }
+            guard try noise.decrypt(body, ad: Data([kind])).isEmpty else { throw NoiseError.badMessage }
             return .ack
         default:
             throw NoiseError.badMessage

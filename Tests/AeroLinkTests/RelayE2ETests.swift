@@ -74,14 +74,23 @@ final class RelayE2ETests: XCTestCase {
         var macChannel = AeroLink.RelayE2EChannel(macNoise, maxMessage: 1 << 20)
         let ping = Data(#"{"type":"ping","id":"1"}"#.utf8)
         let frame3 = try phoneChannel.seal(ping)
-        XCTAssertEqual(frame3.map(\.hex), ["03cbda2e3d84d2d5c30c904538d4172e2e05feec10a4c5d8b90a55e788db35eb64e0f4a426008228f7"])
+        XCTAssertEqual(frame3.map(\.hex), ["03cbda2e3d84d2d5c30c904538d4172e2e05feec10a4c5d8b924878dca322ad1f018f8b0a983ce40d3"])
         XCTAssertEqual(try macChannel.open(frame3[0]), .message(ping, wantsAck: false))
         let answer = Data(#"{"type":"result","id":"1","ok":true,"data":{"at":0}}"#.utf8)
         let frame4 = try macChannel.seal(answer)
         XCTAssertEqual(frame4.map(\.hex), [
-            "036aa878ae31903b6fe7383b7025f99f820e8c4545675f947a2c08d9dde9a4f414f79482a55ca4413e57b356e9ebe6994f929959d4657379b9e249b635c09674d305652b4a",
+            "036aa878ae31903b6fe7383b7025f99f820e8c4545675f947a2c08d9dde9a4f414f79482a55ca4413e57b356e9ebe6994f929959d40862b143802adac386e165eb27839a52",
         ])
         XCTAssertEqual(try phoneChannel.open(frame4[0]), .message(answer, wantsAck: false))
+
+        // "abc" wanting an ack, in fragments of two bytes; then the phone's ack.
+        let frame5 = try macChannel.seal(Data("abc".utf8), wantsAck: true, fragment: 2)
+        XCTAssertEqual(frame5.map(\.hex), ["04303de589f3d52b0c420952494198ffb49ec2", "054fa2fb455d04e75ad89f522e254996cd7d"])
+        XCTAssertEqual(try phoneChannel.open(frame5[0]), .partial)
+        XCTAssertEqual(try phoneChannel.open(frame5[1]), .message(Data("abc".utf8), wantsAck: true))
+        let frame6 = try phoneChannel.ack()
+        XCTAssertEqual(frame6.hex, "06f0dbb9b415b2da7aecea2a97235865d8")
+        XCTAssertEqual(try macChannel.open(frame6), .ack)
     }
 
     func testAPhoneWithTheWrongKeyOrChangedBytesGetsNothing() throws {
@@ -107,12 +116,17 @@ final class RelayE2ETests: XCTestCase {
         var real = AeroLink.NoiseResponder(staticKey: mac, prologue: AeroLink.RelayE2E.prologue(macID: macID))
         XCTAssertThrowsError(try real.readMessage1(try elsewhere.writeMessage1()))
 
-        // After the handshake: a changed byte, a replay, or a dropped frame is refused.
+        // After the handshake: a changed byte (the kind byte too), a replay, or a dropped frame is refused.
         var (phoneChannel, macChannel) = try Self.pair(macID: macID, mac: mac)
         let frames = try phoneChannel.seal(Data("one".utf8)) + phoneChannel.seal(Data("two".utf8))
         var changed = frames[0]
         changed[changed.count - 1] ^= 0x01
         XCTAssertThrowsError(try macChannel.open(changed))
+        for kind in [RelayE2E.Kind.fragment, RelayE2E.Kind.messageWantingAck, RelayE2E.Kind.ack] {
+            var relabelled = frames[0]
+            relabelled[relabelled.startIndex] = kind
+            XCTAssertThrowsError(try macChannel.open(relabelled), "a message relabelled as kind \(kind)")
+        }
         XCTAssertEqual(try macChannel.open(frames[0]), .message(Data("one".utf8), wantsAck: false))
         XCTAssertThrowsError(try macChannel.open(frames[0]), "a replayed frame")
         let three = try phoneChannel.seal(Data("three".utf8))

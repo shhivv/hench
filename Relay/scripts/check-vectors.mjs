@@ -141,6 +141,8 @@ const aero = handshakeNK({
 });
 const ping = Buffer.from('{"type":"ping","id":"1"}');
 const answer = Buffer.from('{"type":"result","id":"1","ok":true,"data":{"at":0}}');
+// A frame is its kind byte, then the encryption of its plaintext with the kind byte as associated data.
+const frame = (kind, key, counter, plaintext) => hex(Buffer.concat([Buffer.from([kind]), seal(key, counter, Buffer.from([kind]), plaintext)]));
 const printed = {
   'mac static public (k)': b64url(publicOf(x25519Private(bytesFrom(0x00)))),
   'frame 1 (phone → Mac)': hex(Buffer.concat([Buffer.from([0x01]), aero.message1])),
@@ -148,8 +150,11 @@ const printed = {
   'handshake hash': hex(aero.hash),
   'phone sends with': hex(aero.phoneSends),
   'Mac sends with': hex(aero.macSends),
-  'frame 3 (phone → Mac, ping, counter 0)': hex(Buffer.concat([Buffer.from([0x03]), seal(aero.phoneSends, 0, Buffer.alloc(0), ping)])),
-  'frame 4 (Mac → phone, its result, counter 0)': hex(Buffer.concat([Buffer.from([0x03]), seal(aero.macSends, 0, Buffer.alloc(0), answer)])),
+  'frame 3 (phone → Mac, ping, counter 0)': frame(0x03, aero.phoneSends, 0, ping),
+  'frame 4 (Mac → phone, its result, counter 0)': frame(0x03, aero.macSends, 0, answer),
+  'frame 5 (Mac → phone, "abc" wanting an ack, sent as fragment "ab" then "c", counters 1 and 2)':
+    `${frame(0x04, aero.macSends, 1, Buffer.from('ab'))} ${frame(0x05, aero.macSends, 2, Buffer.from('c'))}`,
+  'frame 6 (phone → Mac, the ack, counter 1)': frame(0x06, aero.phoneSends, 1, Buffer.alloc(0)),
   'pairing ticket for code Zm9vYmFyYmF6cXV4MTIzNA': b64url(sha256(Buffer.from('aero-relay/1 pairing-ticket\nZm9vYmFyYmF6cXV4MTIzNA'))),
 };
 
