@@ -132,7 +132,14 @@ public protocol PlannerHarness: Sendable {
     /// Whether it can run now; if not, why, in a sentence the user can act on.
     func check() async -> LinkPlannerStatus
     /// Starts one turn: the user's message(s), Aero's instructions for this turn, and the conversation to continue.
-    func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun
+    /// `tools` narrows Aero's tools to those named (Aero's own turns only read); nil gives every tool the planner may use.
+    func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun
+}
+
+extension PlannerHarness {
+    public func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
+        try start(request, instructions: instructions, session: session, resume: resume, tools: nil)
+    }
 }
 
 /// One turn of the planner.
@@ -184,12 +191,13 @@ public final class ClaudeCodeHarness: PlannerHarness, @unchecked Sendable {
         return LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
     }
 
-    public func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
+    public func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         guard let claude = lock.withLock({ claudePath }) else {
             throw LinkError("planner_unavailable", "Claude Code is not ready on your Mac.")
         }
-        let configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
+        var configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
                                                  workingDirectory: workingDirectory, apiKey: apiKey(), instructions: instructions)
+        configuration.tools = tools
         return ClaudeCodeRun(try PlannerProcess(configuration: configuration, request: request, session: session, resume: resume))
     }
 }
@@ -270,6 +278,8 @@ public struct PlannerConfiguration: Sendable {
     public var apiKey: String?
     /// Aero's instructions for this turn (`AeroInstructions`).
     public var instructions: String
+    /// Only these of the allowed tools, for a turn that may only read; nil for all of them.
+    public var tools: [String]?
 
     public init(claudePath: String, aeroExecutable: String, model: String = "claude-opus-5-5", workingDirectory: URL, apiKey: String? = nil,
                 instructions: String = AeroInstructions.make()) {
@@ -286,7 +296,7 @@ public struct PlannerConfiguration: Sendable {
         "act", "app_hide", "app_open", "app_profile", "app_quit", "app_unhide", "apps", "browser_open_tab", "browser_tabs",
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
-        "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "host_status",
+        "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
         "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "windows",
     ]
@@ -308,8 +318,10 @@ public struct PlannerConfiguration: Sendable {
             "--permission-mode", "dontAsk", "--setting-sources", "",
             "--system-prompt", instructions,
         ]
-        arguments += ["--allowedTools"] + Self.builtInTools + Self.allowedTools.map { "mcp__aero__\($0)" }
-        arguments += ["--disallowedTools"] + Self.deniedTools.map { "mcp__aero__\($0)" }
+        let allowed = tools.map { only in Self.allowedTools.filter(only.contains) } ?? Self.allowedTools
+        let denied = Self.deniedTools + Self.allowedTools.filter { !allowed.contains($0) }
+        arguments += ["--allowedTools"] + Self.builtInTools + allowed.map { "mcp__aero__\($0)" }
+        arguments += ["--disallowedTools"] + denied.map { "mcp__aero__\($0)" }
         arguments += resume ? ["--resume", session] : ["--session-id", session]
         return arguments
     }
@@ -513,14 +525,23 @@ extension Array where Element: Hashable {
 
 /// Aero's instructions: who it is, how it talks, when it works on the Mac, and what it remembers.
 public enum AeroInstructions {
-    /// What comes with each turn's message: the time, and the memory when the planner hasn't seen it as it is now.
-    public static func turnContext(memory: String?, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+    /// What comes with each turn's message: the time, the memory when the planner hasn't seen it as it is now, and
+    /// what Aero texted them on its own since the last turn.
+    public static func turnContext(memory: String?, ownMessages: [LinkOwnMessage] = [], now: Date = Date(),
+                                   timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "EEEE d MMMM yyyy, HH:mm"
         var context = "[Now: \(formatter.string(from: now)), \(timeZone.identifier).]"
         if let memory { context += "\n[What you remember, as it is now:\n\(memory)]" }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        for message in ownMessages {
+            let sent = Date(timeIntervalSince1970: Double(message.at) / 1000)
+            formatter.dateFormat = calendar.isDate(sent, inSameDayAs: now) ? "HH:mm" : "EEEE HH:mm"
+            context += "\n[You texted them on your own, at \(formatter.string(from: sent)): \(message.text)]"
+        }
         return context
     }
 
@@ -582,6 +603,21 @@ public enum AeroInstructions {
         tools: briefly, in the right file (make one if needed), and keep MEMORY.md's one-line-per-file index current. \
         Don't save small talk or one-off details. Read a file before you rewrite it, and keep what's there.
         - Save files you make or fetch for them in \(files).
+
+        Texting first
+        - Now and then Aero tells you that something happened (new email, a follow-up coming due), in a message from \
+        Aero, not from them. Only your answer to it reaches them, as a text from you, so text first only when it's \
+        worth interrupting them: someone who matters to them wrote, it needs a reply or action soon, it's \
+        time-sensitive, or they asked to know. Not for newsletters, receipts, notifications or FYIs. If it isn't \
+        worth it, answer exactly [quiet].
+        - When it is, one short text, as a friend would: what happened, and what they need to do or decide ("Sam \
+        wants to move dinner to 8. Say yes?"). Look things up if you need to, but don't send, buy, delete or change \
+        anything then: ask in the text, and do it when they answer.
+        - When they ask you to remind them of something, or you tell them you'll check back on something, schedule it \
+        with follow_up (kind reminder when they asked, check when it's your idea), and say when in a few words \
+        ("I'll remind you Friday at 9"). Cancel one that's no longer needed.
+        - [You texted them on your own, at 9:02: ...] ahead of a message is a text you sent them first: they may be \
+        answering it.
 
         The computer you can use: \(macName). Each message starts with the time, in brackets, and, when it has \
         changed or you haven't seen it for a while, what you remember. Those brackets come from Aero, not from them.

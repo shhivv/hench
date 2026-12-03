@@ -76,6 +76,10 @@ account, calls fail saying what the person should do (allow Mail in Aero's setti
 Security › Automation; add the account in Mail). `MailWatcher` looks for new mail in the inboxes every minute while
 Mail runs, for messages Aero starts itself, keeping its watermark in Aero's support folder.
 
+The Aero app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
+`about`; `kind` `reminder` or `check`), `list` and `cancel` (`id`), kept in Aero's support folder. When one is due,
+Aero texts the person (see aero-proactive.md). The terminal host has no way to text anyone, so it doesn't offer it.
+
 Every result names the channel that did the work (`channel: {tier, mechanism}`), so a run's channel mix can be
 measured. Checks for `expect` and `verification` read the Mac again, independently of the step: `app_running`,
 `window_exists`, `element_exists`, `element_value`, `menu_checked`, `text_visible`, `clipboard_equals`,

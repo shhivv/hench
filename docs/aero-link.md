@@ -130,13 +130,20 @@ is for following one thing up without crowding the main thread.
 every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed` or
 `stopped`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
 `task_id`. Most tasks are only words: no steps. A task with steps is **work on the Mac**, which the phone shows as
-such and `tasks.list` lists. Searching the web (steps with `tool` `web_search` or `web_fetch`) and remembering
-(`memory` events) are not work on the Mac.
+such and `tasks.list` lists. Searching the web (steps with `tool` `web_search` or `web_fetch`), setting follow-ups
+(`follow_up`: "Reminder set for Friday 9:00") and remembering (`memory` events) are not work on the Mac.
+
+Aero also texts first: an `assistant` event with no `task_id` in the main thread is a message Aero sent on its own
+(an email that needs them, a reminder they asked for), and through iCloud it also comes as a notification. Aero
+decides what to send in turns of its own, in a hidden thread that phones never see: it is not in `threads.list` or
+`tasks.list`, `thread.get` answers `not_found`, and none of its events are sent. See `aero-proactive.md`.
 
 The Mac does one task at a time. A message sent while Aero is busy waits: its `user` event has `queued: true` until
 its task starts, when it is sent again with `queued: false` and the `task_id` (the result of `message.send` then has
 no `task_id`). Messages waiting in the same thread are answered together, in one task, in the order they were sent.
-`task.stop` stops the running task; messages still waiting are answered after it.
+`task.stop` stops the running task; messages still waiting are answered after it. A turn of Aero's own never makes
+the person wait: `status` shows Aero free while it runs, and a message sent then stops it and is answered as soon as
+it has (the result has no `task_id`).
 
 ### Pushes (Mac → phone)
 

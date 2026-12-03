@@ -12,24 +12,37 @@ final class ScriptedHarness: PlannerHarness, @unchecked Sendable {
         var waits = false
     }
 
+    /// What a turn was started with.
+    struct Start {
+        var request: String
+        var session: String
+        var resume: Bool
+        var tools: [String]?
+    }
+
     private let lock = NSLock()
     private var turns: [Turn] = []
     private var runs: [ScriptedRun] = []
+    private var starts: [Start] = []
 
     func then(_ turn: Turn) { lock.withLock { turns.append(turn) } }
 
     /// The turn now running, once it has started.
     var current: ScriptedRun? { lock.withLock { runs.last } }
 
+    /// Every turn started, in order.
+    var started: [Start] { lock.withLock { starts } }
+
     func check() async -> LinkPlannerStatus {
         LinkPlannerStatus(available: true, signedIn: true, model: "test")
     }
 
-    func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
+    func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         lock.withLock {
             let turn = turns.isEmpty ? Turn(updates: [.textEnded(id: "t1", text: "Done.")]) : turns.removeFirst()
             let run = ScriptedRun(turn)
             runs.append(run)
+            starts.append(Start(request: request, session: session, resume: resume, tools: tools))
             return run
         }
     }

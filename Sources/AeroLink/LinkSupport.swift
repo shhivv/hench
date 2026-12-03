@@ -48,13 +48,23 @@ func constantTimeEqual(_ a: String, _ b: String) -> Bool {
     return difference == 0
 }
 
-/// Writes JSON to `url` atomically, readable only by the user.
-func writePrivately<T: Encodable>(_ value: T, to url: URL) throws {
+/// Writes JSON to `url` atomically, readable only by the user. `readable`: indented, with ISO 8601 dates (read it
+/// back with `readPrivately`).
+func writePrivately<T: Encodable>(_ value: T, to url: URL, readable: Bool = false) throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                             attributes: [.posixPermissions: 0o700])
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
+    encoder.outputFormatting = readable ? [.sortedKeys, .prettyPrinted] : [.sortedKeys]
+    if readable { encoder.dateEncodingStrategy = .iso8601 }
     let data = try encoder.encode(value)
     try data.write(to: url, options: .atomic)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+}
+
+/// Reads what `writePrivately(_:to:readable: true)` wrote.
+func readPrivately<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try? decoder.decode(type, from: data)
 }
