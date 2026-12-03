@@ -39,9 +39,11 @@ type Step =
   | { kind: 'error'; title: string; message: string; again: 'scan' | 'look' };
 
 const ICON = require('../../assets/images/icon.png');
-/** While no Mac is found, Set Up keeps looking this often (Aero may be opening on the Mac right now). */
+/** While no computer is found, Set Up keeps looking this often (Aero may be opening on one right now). */
 const LOOK_AGAIN_MS = 5_000;
-const NONE_FOUND = 'Aero isn’t on a computer with your Apple ID yet. Open Aero on your Mac and choose Pair iPhone, then point this camera at the code.';
+/** Nothing on this Apple ID yet: Set Up keeps looking, and connects by itself once Aero opens on a computer. */
+const NONE_FOUND =
+  'Open Aero on your computer and this iPhone connects by itself, through your Apple ID. If that computer uses another Apple ID, choose Pair iPhone in Aero there and scan the code.';
 
 /**
  * Setting up. The Apple ID is the pairing (docs/aero-cloud.md): Aero looks for the Macs with Aero on the person's
@@ -152,7 +154,7 @@ export default function Connect() {
     setStep((current) => {
       if (current.kind !== 'scan') return current;
       if (!isPairingLink(data)) {
-        return current.hint ? current : { ...current, hint: 'That isn’t a code from Aero. Look for Pair iPhone on your Mac.' };
+        return current.hint ? current : { ...current, hint: 'That isn’t a code from Aero. Look for Pair iPhone in Aero on your computer.' };
       }
       const result = parsePairingLink(data);
       void Haptics.selectionAsync();
@@ -222,7 +224,7 @@ export default function Connect() {
             title={step.account === 'noAccount' ? 'Sign in to iCloud' : 'iCloud isn’t available'}
             body={
               step.account === 'noAccount'
-                ? 'Aero finds your computer through your Apple ID. Open Settings, sign in with the Apple ID your Mac uses, and come back here.'
+                ? 'Aero finds your computer through your Apple ID. Open Settings, sign in with the Apple ID your computer uses, and come back here.'
                 : 'Aero finds your computer through your Apple ID, and iCloud isn’t answering right now. Try again in a moment.'
             }
           />
@@ -237,8 +239,8 @@ export default function Connect() {
             colors={colors}
             symbol="laptopcomputer"
             tint={colors.accentText}
-            title={step.macs.length === 1 ? `Let this iPhone in on ${step.macs[0].name}` : 'Let this iPhone in on your Mac'}
-            body="Aero found your computer, but it doesn’t allow iPhones on your Apple ID. On your Mac, open Aero’s settings and turn on Allow iPhones on my Apple ID."
+            title={step.macs.length === 1 ? `Let this iPhone in on ${step.macs[0].name}` : 'Let this iPhone in on your computer'}
+            body="Aero found your computer, but it doesn’t allow iPhones on your Apple ID. On your computer, open Aero’s settings and turn on Allow iPhones on my Apple ID."
           />
           <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
           <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={scanInstead} />
@@ -396,7 +398,7 @@ function Scan({
   instruction?: string;
   active: boolean;
   onScanned: (data: string) => void;
-  /** Back to finding the Mac through iCloud. */
+  /** Back to finding the computer through iCloud. */
   onBack?: () => void;
 }) {
   const { width } = useWindowDimensions();
@@ -415,7 +417,7 @@ function Scan({
         <Icon name="camera.fill" size={28} color={colors.secondaryLabel} />
         <Text style={[type.subheadline, styles.centerText, { color: colors.secondaryLabel }]}>
           {permission.canAskAgain
-            ? 'Aero uses the camera only to scan the code on your Mac.'
+            ? 'Aero uses the camera only to scan the code Aero shows on your computer.'
             : 'Camera access is off for Aero. Turn it on in Settings to scan the code.'}
         </Text>
         <Pressable
@@ -434,7 +436,7 @@ function Scan({
       <View style={styles.cameraMessage}>
         <Icon name="camera.badge.ellipsis" size={28} color={colors.secondaryLabel} />
         <Text style={[type.subheadline, styles.centerText, { color: colors.secondaryLabel }]}>
-          The camera isn’t available. Open the pairing link from your Mac instead.
+          The camera isn’t available. Open the pairing link from your computer instead.
         </Text>
       </View>
     );
@@ -473,7 +475,10 @@ function Scan({
       <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: hint ? colors.orange : colors.secondaryLabel }]}>
         {hint ??
           instruction ??
-          'To set up, open Aero on your Mac and choose Pair iPhone. Then point this camera at the code.'}
+          // With iCloud there to go back to, the code is for a computer on another Apple ID.
+          (onBack
+            ? 'For a computer on another Apple ID: open Aero there and choose Pair iPhone, then point this camera at the code.'
+            : 'Open Aero on your computer and choose Pair iPhone, then point this camera at the code.')}
       </Text>
       {onBack ? <SecondaryButton colors={colors} label="Find It Through iCloud" onPress={onBack} /> : null}
     </Welcome>
@@ -514,7 +519,7 @@ function Confirm({
         symbol="laptopcomputer"
         tint={colors.accentText}
         title={`Set up Aero with ${offer.macName}?`}
-        body="Aero keeps your conversation and its memory on this Mac, and uses it when something needs doing. It checks with you before it sends, buys or deletes anything."
+        body="Aero keeps your conversation and its memory on this computer, and uses it when something needs doing. It checks with you before it sends, buys or deletes anything."
       >
         {replacing ? (
           <Text style={[type.footnote, styles.centerText, styles.replacing, { color: colors.secondaryLabel }]}>
