@@ -17,7 +17,8 @@ import PackageDescription
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
 //   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use
-//   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view
+//   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view,
+//                 texting first (new mail, follow-ups)
 //   Aero          the Aero app: the personal assistant, and the signed process that hosts Aero SDK
 //   aero-sdk      command line: bridge to the running Aero, or serve in-process for development
 let package = Package(
@@ -42,7 +43,7 @@ let package = Package(
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
-        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "HostEngine", "MCP"], path: "Sources/AeroLink",
+        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "MacScripting", "HostEngine", "MCP"], path: "Sources/AeroLink",
                 // Aero Cloud's CloudKit schema, imported with cktool, not built.
                 exclude: ["Cloud/schema.ckdb"]),
         .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
@@ -59,6 +60,6 @@ let package = Package(
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
         .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK", "HostEngine", "HostKit", "MCP"]),
-        .testTarget(name: "AeroLinkTests", dependencies: ["AeroLink", "AeroSDK", "HostEngine", "HostKit"]),
+        .testTarget(name: "AeroLinkTests", dependencies: ["AeroLink", "AeroSDK", "HostEngine", "HostKit", "MacScripting"]),
     ]
 )

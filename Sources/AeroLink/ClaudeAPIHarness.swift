@@ -171,9 +171,10 @@ public final class ClaudeAPIHarness: PlannerHarness, @unchecked Sendable {
                                  detail: ready ? nil : endpoint.missingCredentials)
     }
 
-    public func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
+    public func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         guard endpoint.credentials() != nil else { throw LinkError("planner_unavailable", endpoint.missingCredentials) }
-        let run = ClaudeAPIRun(harness: self, request: request, instructions: instructions, session: session, resume: resume)
+        let run = ClaudeAPIRun(harness: self, request: request, instructions: instructions, session: session, resume: resume,
+                               only: tools.map(Set.init))
         run.begin()
         return run
     }
@@ -277,6 +278,8 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     private let instructions: String
     private let sessionID: String
     private let resume: Bool
+    /// Only these of Aero's tools, when given.
+    private let only: Set<String>?
     private let lock = NSLock()
     private var stopped = false
     private var failure: String?
@@ -295,8 +298,9 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     numbers, links and file paths. Answer with the summary only, in plain text.]
     """
 
-    init(harness: ClaudeAPIHarness, request: String, instructions: String, session: String, resume: Bool) {
+    init(harness: ClaudeAPIHarness, request: String, instructions: String, session: String, resume: Bool, only: Set<String>? = nil) {
         self.harness = harness; self.request = request; self.instructions = instructions; sessionID = session; self.resume = resume
+        self.only = only
         (updates, continuation) = AsyncStream<PlannerUpdate>.makeStream()
     }
 
@@ -343,7 +347,8 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
         lock.withLock { toolbox = box }
         defer { if let box { Task { await box.close() } } }
         continuation.yield(.started(aeroConnected: box != nil))
-        let definitions = box?.definitions ?? []
+        let only = self.only
+        let definitions = (box?.definitions ?? []).filter { only?.contains($0["name"]?.stringValue ?? "") ?? true }
 
         // A long conversation is replaced by Claude's own summary of it, before this turn.
         var opening: [JSONValue] = []
@@ -394,6 +399,8 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
                         result = .text("This call was cut off before its input was complete, so it didn't run. Try again with a shorter input.", isError: true)
                     } else if let raw = response.invalidInputs[id] {
                         result = .text(Self.json(["INVALID_JSON": .string(raw)]), isError: true)
+                    } else if let only, !only.contains(call["name"]?.stringValue ?? "") {
+                        result = .text("Aero has no tool named \(call["name"]?.stringValue ?? "") in this conversation.", isError: true)
                     } else if let box {
                         result = await box.call(call["name"]?.stringValue ?? "", input: call["input"] ?? [:])
                     } else {

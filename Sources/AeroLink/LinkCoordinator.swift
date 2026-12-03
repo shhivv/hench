@@ -30,6 +30,11 @@ public actor LinkCoordinator: LinkServerDelegate {
     private var observer: (@Sendable (LinkChange) -> Void)?
     /// Phones watching the live view through iCloud (`icloud:<device id>`), each until its watch expires.
     private var cloudWatchers: [String: Date] = [:]
+    /// Aero's own turns (texting first), each waiting for its end, by task id; and those stopped for taking too long.
+    private var proactiveWaits: [String: CheckedContinuation<ProactiveTurnEnd, Never>] = [:]
+    private var proactiveTimedOut: Set<String> = []
+    /// The person's turns started since launch, so the proactive engine can tell Aero was busy between two looks.
+    private var turnsStarted = 0
 
     /// How long a `live.watch` through iCloud lasts; the phone renews it while the picture is on screen.
     static let cloudWatchLifetime: TimeInterval = 45
@@ -180,25 +185,89 @@ public actor LinkCoordinator: LinkServerDelegate {
         deviceID.hasPrefix(cloudDevicePrefix) ? String(deviceID.dropFirst(cloudDevicePrefix.count)) : nil
     }
 
-    /// Every thread as it is now, for mirroring into iCloud.
+    /// Every thread phones see, as it is now, for mirroring into iCloud.
     func allThreads() -> [LinkThread] {
-        Array(threads.values)
+        threads.values.filter { !$0.isHidden }
     }
 
     /// Aero says something on its own, not in answer to a message (a reminder, something it noticed): an `assistant`
     /// event with no task, in the main thread unless another is given. Phones get it like any event, and through
-    /// iCloud it also comes as a notification. The planner does not see it by itself: whoever posts it passes it into
-    /// the conversation's next turn if Aero should remember saying it.
+    /// iCloud it also comes as a notification. The thread's planner hears of it with the thread's next turn, once.
     @discardableResult
     public func post(_ text: String, in threadID: String = LinkThread.mainID) throws -> LinkEvent {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LinkError.invalid("The message is empty.") }
-        guard threads[threadID] != nil else { throw LinkError.notFound("That conversation no longer exists.") }
+        guard let thread = threads[threadID], !thread.isHidden else { throw LinkError.notFound("That conversation no longer exists.") }
         var event = LinkEvent(id: "aero-\(UUID().uuidString.lowercased())", kind: "assistant")
         event.text = trimmed
         event.streaming = false
+        threads[threadID]?.ownMessages.append(LinkOwnMessage(text: trimmed, at: event.at))
         emit(event, in: threadID)
         return threads[threadID]?.event(event.id) ?? event
+    }
+
+    // MARK: Aero's own turns
+
+    /// Whether Aero is busy with the person (a turn of theirs running, or messages waiting), and how many of their
+    /// turns have started since launch.
+    public func activity() -> LinkActivity {
+        LinkActivity(busy: (running != nil && !runningHidden) || !waitingMessages().isEmpty, turns: turnsStarted)
+    }
+
+    /// Runs one turn of Aero's own (texting first) in the hidden thread, with only `tools`, and waits for its end. It
+    /// starts only when Aero is free; a message from the person stops it (`.interrupted`), and so does taking longer
+    /// than `limit` (`.failed`). The phone never sees it: whoever asked posts what it came to, if anything. The request
+    /// comes after the conversation with them since the last such turn, so Aero knows what they already talked about.
+    public func proactiveTurn(_ request: String, tools: [String], limit: TimeInterval = 300) async -> ProactiveTurnEnd {
+        guard running == nil, waitingMessages().isEmpty else { return .busy }
+        let id = LinkThread.proactiveID
+        if threads[id] == nil { threads[id] = .proactive() }
+        // What an earlier turn left unanswered (Aero quit before it started), and all but the latest events, go.
+        threads[id]?.events.removeAll { $0.kind == "user" && $0.taskID == nil }
+        if let count = threads[id]?.events.count, count > 400 { threads[id]?.events.removeFirst(count - 400) }
+        let message = LinkEvent.user([lately(), request].compactMap { $0 }.joined(separator: "\n\n"))
+        emit(message, in: id)
+        let taskID: String?
+        do {
+            taskID = try startTask(in: id, tools: tools)
+        } catch {
+            threads[id]?.events.removeAll { $0.id == message.id }
+            return .failed((error as? LinkError)?.message ?? "\(error)")
+        }
+        guard let taskID else { return .busy }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+            await self?.stopProactive(taskID)
+        }
+        return await withCheckedContinuation { proactiveWaits[taskID] = $0 }
+    }
+
+    private func stopProactive(_ taskID: String) {
+        guard let run = running, run.taskID == taskID else { return }
+        proactiveTimedOut.insert(taskID)
+        run.run.stop()
+    }
+
+    /// The conversation in the main thread since Aero's last turn of its own, for the next: what they already know.
+    private func lately() -> String? {
+        let since = threads[LinkThread.proactiveID]?.events.last { $0.kind == "task" }?.startedAt ?? 0
+        let said = (threads[LinkThread.mainID]?.events ?? []).filter {
+            ($0.kind == "user" || $0.kind == "assistant") && $0.at > since && !($0.text ?? "").isEmpty && $0.streaming != true
+        }.suffix(8)
+        guard !said.isEmpty else { return nil }
+        let lines = said.map { "\($0.kind == "user" ? "Them" : "You"): \(StepDescriber.trim($0.text ?? "", 400))" }
+        return "[Your conversation with them since you last looked, newest last:\n\(lines.joined(separator: "\n"))]"
+    }
+
+    /// The person's messages waiting for their turn, oldest first, by thread.
+    private func waitingMessages() -> [(threadID: String, at: Int64)] {
+        threads.values.filter { !$0.isHidden }.compactMap { thread in
+            thread.events.first { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }.map { (thread.id, $0.at) }
+        }.sorted { $0.at < $1.at }
+    }
+
+    private var runningHidden: Bool {
+        running.map { threads[$0.threadID]?.isHidden ?? false } ?? false
     }
 
     public nonisolated func linkServer(_ server: LinkServer, connected device: PairedDevice, connection: UUID) {
@@ -220,7 +289,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             return try JSONValue.encode(status())
         case "threads.list":
             let limit = max(1, min(body["limit"]?.intValue ?? 50, 200))
-            let sides = threads.values.filter { !$0.isMain }.sorted { $0.updatedAt > $1.updatedAt }
+            let sides = threads.values.filter { !$0.isMain && !$0.isHidden }.sorted { $0.updatedAt > $1.updatedAt }
             let ordered = (threads[LinkThread.mainID].map { [$0] } ?? []) + sides
             return ["threads": try JSONValue.encode(Array(ordered.prefix(limit).map(\.summary)))]
         case "thread.get":
@@ -244,10 +313,12 @@ public actor LinkCoordinator: LinkServerDelegate {
             return try await send(text, threadID: body["thread_id"]?.stringValue ?? LinkThread.mainID)
         case "tasks.list":
             let limit = max(1, min(body["limit"]?.intValue ?? 50, 200))
-            let tasks = threads.values.flatMap(\.tasks).sorted { $0.startedAt > $1.startedAt }.prefix(limit)
+            let tasks = allThreads().flatMap(\.tasks).sorted { $0.startedAt > $1.startedAt }.prefix(limit)
             return ["tasks": try JSONValue.encode(Array(tasks))]
         case "task.stop":
-            guard let run = running, run.taskID == body["task_id"]?.stringValue else { throw LinkError.notFound("That task is not running.") }
+            guard let run = running, run.taskID == body["task_id"]?.stringValue, !runningHidden else {
+                throw LinkError.notFound("That task is not running.")
+            }
             run.run.stop()
             return [:]
         case "approval.respond":
@@ -305,7 +376,9 @@ public actor LinkCoordinator: LinkServerDelegate {
     }
 
     private func thread(_ body: JSONValue) throws -> LinkThread {
-        guard let id = body["thread_id"]?.stringValue, let thread = threads[id] else { throw LinkError.notFound("That conversation no longer exists.") }
+        guard let id = body["thread_id"]?.stringValue, let thread = threads[id], !thread.isHidden else {
+            throw LinkError.notFound("That conversation no longer exists.")
+        }
         return thread
     }
 
@@ -313,12 +386,14 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     func status() -> LinkStatus {
         let permissions = PermissionsReport.current()
+        // A turn of Aero's own is not shown: the person's next message stops it.
+        let shown = runningHidden ? nil : running
         return LinkStatus(
             mac: .init(id: server.macID, name: server.macName), version: version,
             permissions: .init(accessibility: permissions.accessibility, screenRecording: permissions.screenRecording,
                                inputMonitoring: permissions.inputMonitoring),
-            planner: planner, busy: running != nil,
-            runningTask: running.map { .init(taskID: $0.taskID, threadID: $0.threadID) },
+            planner: planner, busy: shown != nil,
+            runningTask: shown.map { .init(taskID: $0.taskID, threadID: $0.threadID) },
             queued: threads.values.reduce(0) { $0 + $1.events.filter { $0.queued == true }.count }
         )
     }
@@ -342,12 +417,18 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// Adds the user's message to the thread, and answers it now if Aero is free; otherwise it waits its turn.
     private func send(_ text: String, threadID: String) async throws -> JSONValue {
-        guard threads[threadID] != nil else { throw LinkError.notFound("That conversation no longer exists.") }
+        guard let thread = threads[threadID], !thread.isHidden else { throw LinkError.notFound("That conversation no longer exists.") }
         if !planner.available { await refreshPlanner() }
         guard planner.available else {
             throw LinkError("planner_unavailable", planner.detail ?? "Aero can't think right now: its planner is not ready on your Mac.")
         }
         var message = LinkEvent.user(text)
+        if let run = running, runningHidden {
+            // The person comes first: Aero's own turn stops (it is tried again later), and theirs starts once it has.
+            run.run.stop()
+            emit(message, in: threadID)
+            return ["thread_id": .string(threadID), "event_id": .string(message.id)]
+        }
         if running != nil {
             message.queued = true
             emit(message, in: threadID)
@@ -368,13 +449,9 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// Starts the oldest waiting message's thread, if Aero is free.
     private func startNext() {
-        guard running == nil else { return }
-        let waiting = threads.values.compactMap { thread in
-            thread.events.first { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }.map { (thread.id, $0.at) }
-        }
-        guard let next = waiting.min(by: { $0.1 < $1.1 }) else { return }
+        guard running == nil, let next = waitingMessages().first else { return }
         do {
-            _ = try startTask(in: next.0)
+            _ = try startTask(in: next.threadID)
         } catch {
             // The planner can't run: the messages stay queued, and the phone sees why in the status.
             planner = LinkPlannerStatus(available: false, signedIn: planner.signedIn, model: planner.model,
@@ -384,7 +461,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     }
 
     /// Answers the thread's unanswered messages (the one just sent, or all those waiting) in one task. Returns its id.
-    private func startTask(in threadID: String) throws -> String? {
+    /// `tools` narrows the planner's tools (Aero's own turns).
+    private func startTask(in threadID: String, tools: [String]? = nil) throws -> String? {
         guard running == nil, var thread = threads[threadID] else { return nil }
         let messages = thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
         guard !messages.isEmpty else { return nil }
@@ -392,16 +470,18 @@ public actor LinkCoordinator: LinkServerDelegate {
         let resume = thread.plannerSession != nil
         let session = thread.plannerSession ?? UUID().uuidString.lowercased()
         // The instructions stay the same from turn to turn (so the conversation stays cached); what changes (the
-        // time, the memory) comes with the message.
+        // time, the memory, what Aero texted them on its own) comes with the message.
         let memory = home.briefing()
         let digest = SHA256.hash(data: Data(memory.utf8)).map { String(format: "%02x", $0) }.joined()
         let sendMemory = !resume || thread.memoryDigest != digest || thread.turnsSinceMemory >= 20
-        var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil)]
+        var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil, ownMessages: thread.ownMessages)]
         if let context = branchContext(thread) { parts.append(context) }
         parts.append(messages.compactMap(\.text).joined(separator: "\n\n"))
         let instructions = AeroInstructions.make(macName: server.macName, home: home)
-        let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume)
+        let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume, tools: tools)
         thread.plannerSession = session
+        thread.ownMessages = []
+        if !thread.isHidden { turnsStarted += 1 }
         if sendMemory {
             thread.memoryDigest = digest
             thread.turnsSinceMemory = 0
@@ -413,7 +493,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         let now = LinkClock.nowMs()
         // The person is away from the Mac: it must not fall asleep halfway through.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
-                                                             reason: "Answering a message from Aero on iPhone")
+                                                             reason: thread.isHidden ? "Aero is deciding whether to text you"
+                                                                 : "Answering a message from Aero on iPhone")
         running = RunningTask(taskID: taskID, threadID: thread.id, run: run, startedAt: now,
                               describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }),
                               activity: activity)
@@ -616,6 +697,16 @@ public actor LinkCoordinator: LinkServerDelegate {
             let words = threads[run.threadID]?.events.last { $0.taskID == taskID && $0.kind == "assistant" }?.text
             task.summary = words.map { StepDescriber.trim($0, 300) }
         }
+        if let wait = proactiveWaits.removeValue(forKey: taskID) {
+            let words = threads[run.threadID]?.events.last { $0.taskID == taskID && $0.kind == "assistant" && !($0.text ?? "").isEmpty }?.text
+            if proactiveTimedOut.remove(taskID) != nil {
+                wait.resume(returning: .failed("It took too long."))
+            } else if task.status == "stopped" {
+                wait.resume(returning: .interrupted)
+            } else {
+                wait.resume(returning: failure.map(ProactiveTurnEnd.failed) ?? .answered(words ?? ""))
+            }
+        }
         // Steps still running, and text still streaming, ended with the task.
         for event in threads[run.threadID]?.events ?? [] where event.taskID == taskID {
             if event.kind == "step", event.status == "running" {
@@ -645,7 +736,12 @@ public actor LinkCoordinator: LinkServerDelegate {
     private func watchApprovals() async {
         let pending = await host.approvals.pending()
         let pendingIDs = Set(pending.map(\.id))
-        if let run = running {
+        if let run = running, runningHidden {
+            // Aero's own turns only read: anything that would send, buy, delete or close is refused, never asked.
+            for request in pending where request.taskID == nil && request.createdAtMs >= run.startedAt {
+                try? await host.approvals.deny(id: request.id)
+            }
+        } else if let run = running {
             for request in pending where shownApprovals[request.id] == nil && request.taskID == nil {
                 let eventID = "\(run.taskID)-approval-\(request.id)"
                 shownApprovals[request.id] = (run.threadID, eventID)
@@ -714,7 +810,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// The live picture of the window the task works in: to phones on the local network that watch, up to 3 a second;
     /// and to the observer (for phones watching through iCloud), at most one every `cloudFrameInterval`.
     private func sendLiveFrame() async {
-        guard let run = running, let target = run.liveTarget else { return }
+        guard let run = running, !runningHidden, let target = run.liveTarget else { return }
         let now = Date()
         cloudWatchers = cloudWatchers.filter { $0.value > now }
         let toPhones = server.hasWatchers
@@ -758,8 +854,10 @@ public actor LinkCoordinator: LinkServerDelegate {
         guard var thread = threads[threadID] else { return }
         let stored = thread.upsert(event)
         threads[threadID] = thread
-        server.broadcast(["type": "event", "thread_id": threadID, "event": LinkWire.object(stored)])
-        observer?(.event(threadID: threadID, event: stored, thread: thread.summary))
+        if !thread.isHidden {
+            server.broadcast(["type": "event", "thread_id": threadID, "event": LinkWire.object(stored)])
+            observer?(.event(threadID: threadID, event: stored, thread: thread.summary))
+        }
         if !(event.kind == "assistant" && event.streaming == true) { scheduleSave(threadID) }
     }
 

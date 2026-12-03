@@ -120,10 +120,22 @@ public struct LinkThreadSummary: Codable, Hashable, Sendable {
     }
 }
 
+/// A message Aero sent on its own (texting first), kept for the planner until the thread's next turn.
+public struct LinkOwnMessage: Codable, Hashable, Sendable {
+    public var text: String
+    public var at: Int64
+
+    public init(text: String, at: Int64) {
+        self.text = text; self.at = at
+    }
+}
+
 /// A conversation with Aero: the main thread, or a side thread branched from one message. Its events, and the planner
-/// session that its next message resumes.
+/// session that its next message resumes. One more, hidden, is where Aero's own turns run (texting first): phones
+/// never see it, and it is never mirrored to iCloud.
 public struct LinkThread: Codable, Hashable, Sendable {
     public static let mainID = "main"
+    public static let proactiveID = "proactive"
 
     public var id: String
     public var title: String
@@ -131,12 +143,15 @@ public struct LinkThread: Codable, Hashable, Sendable {
     public var updatedAt: Int64
     public var status: String
     public var preview: String
-    /// "main" or "side".
+    /// "main", "side", or "proactive" (hidden).
     public var kind: String
     public var parent: LinkEventRef?
     public var events: [LinkEvent]
     /// The planner's session id, so the next message continues the same conversation. Never sent to phones.
     public var plannerSession: String?
+    /// What Aero sent here on its own since the thread's last turn: the planner hears of it with the next. Never sent
+    /// to phones.
+    public var ownMessages: [LinkOwnMessage] = []
     /// The memory the planner last saw in this session (a digest), and how many turns ago: memory is sent again when
     /// it changed, and every so often. Never sent to phones.
     public var memoryDigest: String?
@@ -154,7 +169,13 @@ public struct LinkThread: Codable, Hashable, Sendable {
         LinkThread(id: mainID, title: "Aero", kind: "main", now: now)
     }
 
+    public static func proactive(now: Int64 = LinkClock.nowMs()) -> LinkThread {
+        LinkThread(id: proactiveID, title: "Texting first", kind: "proactive", now: now)
+    }
+
     public var isMain: Bool { kind == "main" }
+    /// Aero's own turns: never listed, sent to phones or mirrored.
+    public var isHidden: Bool { kind == "proactive" }
 
     public var summary: LinkThreadSummary {
         LinkThreadSummary(id: id, title: title, createdAt: createdAt, updatedAt: updatedAt, status: status, preview: preview, kind: kind,
@@ -176,6 +197,7 @@ public struct LinkThread: Codable, Hashable, Sendable {
         plannerSession = try container.decodeIfPresent(String.self, forKey: .plannerSession)
         memoryDigest = try container.decodeIfPresent(String.self, forKey: .memoryDigest)
         turnsSinceMemory = try container.decodeIfPresent(Int.self, forKey: .turnsSinceMemory) ?? 0
+        ownMessages = try container.decodeIfPresent([LinkOwnMessage].self, forKey: .ownMessages) ?? []
         nextSeq = try container.decode(Int.self, forKey: .nextSeq)
     }
 
@@ -218,8 +240,8 @@ public struct LinkThread: Codable, Hashable, Sendable {
             guard let taskID = event.taskID else { continue }
             switch event.kind {
             case "step":
-                // Searching the web is not work on the Mac.
-                if let tool = event.tool, LinkThread.webTools.contains(tool) { continue }
+                // Searching the web and setting follow-ups are not work on the Mac.
+                if let tool = event.tool, LinkThread.webTools.contains(tool) || tool == FollowUpOperation.name { continue }
                 if steps[taskID] == nil { order.append(taskID) }
                 steps[taskID, default: []].append(event)
             case "user":
@@ -253,7 +275,7 @@ public struct LinkThread: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, status, preview, kind, parent, events
         case createdAt = "created_at", updatedAt = "updated_at", plannerSession = "planner_session", nextSeq = "next_seq",
-             memoryDigest = "memory_digest", turnsSinceMemory = "turns_since_memory"
+             memoryDigest = "memory_digest", turnsSinceMemory = "turns_since_memory", ownMessages = "own_messages"
     }
 }
 
