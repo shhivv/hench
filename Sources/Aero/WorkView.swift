@@ -18,8 +18,10 @@ struct WorkView: View {
                     Button(work.stopping.contains(record.id) ? "Stopping…" : "Stop") { work.stop(record) }
                         .buttonStyle(PillButtonStyle()).disabled(work.stopping.contains(record.id))
                         .help("Stops what Aero is doing on this computer")
+                        .transition(.opacity)
                 }
             }
+            .moves(with: record.isLive, within: record.id)
             .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
             .frame(height: 52, alignment: .bottom)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
@@ -31,6 +33,8 @@ struct WorkView: View {
                     if let pending = record.pending {
                         ApprovalCard(approval: pending, deciding: pending.approvalID.map(work.deciding.contains) ?? false,
                                      answer: { work.answer(pending, allow: $0) })
+                            .id(pending.id)
+                            .arrives()
                     }
                     ForEach(record.notices, id: \.id) { notice in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -38,10 +42,14 @@ struct WorkView: View {
                             Text(notice.text ?? "").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        .arrives()
                     }
-                    if let picture = work.picture(for: record) { PictureView(picture: picture, live: record.isLive) }
+                    if let picture = work.picture(for: record) { PictureView(picture: picture, live: record.isLive).transition(.opacity) }
                     steps
                 }
+                .moves(with: record.pending?.id, within: record.id)
+                .moves(with: record.notices.count, within: record.id)
+                .moves(with: work.picture(for: record) != nil, within: record.id)
                 .padding(.horizontal, 24).padding(.vertical, 20)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -70,16 +78,20 @@ struct WorkView: View {
             label(WorkText.stepCount(record.steps.count))
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(record.entries.enumerated()), id: \.element.id) { index, entry in
-                    if index > 0 { Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, 42) }
-                    switch entry {
-                    case .step(let step): StepRow(step: step, look: StepLook(step, in: record.state))
-                    case .approval(let approval): ApprovalRow(approval: approval)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if index > 0 { Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, 42) }
+                        switch entry {
+                        case .step(let step): StepRow(step: step, look: StepLook(step, in: record.state))
+                        case .approval(let approval): ApprovalRow(approval: approval)
+                        }
                     }
+                    .arrives(from: .bottom)
                 }
             }
             .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
         }
+        .moves(with: record.entries.count, within: record.id)
     }
 
     private func label(_ text: String) -> some View {
@@ -94,8 +106,8 @@ private struct OutcomeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                icon
-                Text(WorkText.outcome(record)).font(.system(size: 13, weight: .semibold))
+                ZStack { icon }
+                Text(WorkText.outcome(record)).font(.system(size: 13, weight: .semibold)).contentTransition(.opacity)
                 Spacer()
                 timing.font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.tertiary)
             }
@@ -103,21 +115,24 @@ private struct OutcomeCard: View {
                 Text(words).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                     .foregroundStyle(record.isLive ? Theme.secondary : Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .transition(.opacity)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(record.isLive ? Theme.accent.opacity(0.4) : Theme.border))
+        .moves(with: record.wordsChange, within: record.id)
     }
 
     @ViewBuilder private var icon: some View {
         switch record.state {
-        case .working: ProgressView().controlSize(.small)
-        case .waiting: Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.attention)
-        case .done: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.success)
-        case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.failure)
-        case .stopped: Image(systemName: "stop.fill").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+        case .working: ProgressView().controlSize(.small).swaps()
+        case .waiting: Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.attention).swaps()
+        case .done: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.success).swaps()
+        case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.failure).swaps()
+        case .stopped: Image(systemName: "stop.fill").font(.system(size: 10)).foregroundStyle(Theme.tertiary).swaps()
         }
     }
 
@@ -154,14 +169,18 @@ private struct ApprovalCard: View {
                 Button("Allow") { answer(true) }.buttonStyle(PillButtonStyle(prominent: true))
                 Button("Don’t Allow") { answer(false) }.buttonStyle(PillButtonStyle())
                 Spacer()
-                if deciding {
-                    ProgressView().controlSize(.small)
-                } else if let expires = approval.expiresAt {
-                    Text("Waits until \(Date(milliseconds: expires).formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+                ZStack(alignment: .trailing) {
+                    if deciding {
+                        ProgressView().controlSize(.small).transition(.opacity)
+                    } else if let expires = approval.expiresAt {
+                        Text("Waits until \(Date(milliseconds: expires).formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+                            .transition(.opacity)
+                    }
                 }
             }
             .disabled(deciding)
+            .moves(with: deciding)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -176,10 +195,15 @@ private struct PictureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(nsImage: picture.image).resizable().aspectRatio(contentMode: .fit)
-                .frame(maxHeight: 360)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            ZStack {
+                Image(nsImage: picture.image).resizable().aspectRatio(contentMode: .fit)
+                    .id(picture.at)
+                    .transition(.opacity)
+            }
+            .frame(maxHeight: 360)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            .animation(Motion.picture, value: picture.at)
             HStack(spacing: 6) {
                 if live && picture.live {
                     Circle().fill(Theme.failure).frame(width: 6, height: 6)
@@ -222,9 +246,10 @@ private struct StepRow: View {
                 }
             }
             Spacer(minLength: 8)
-            status
+            ZStack { status }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
+        .moves(with: look)
     }
 
     private var quiet: Bool { look == .workedAround || look == .retrying || look == .stopped }
@@ -240,11 +265,12 @@ private struct StepRow: View {
 
     @ViewBuilder private var status: some View {
         switch look {
-        case .running: ProgressView().controlSize(.mini)
-        case .done: Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.success)
-        case .workedAround, .retrying: Image(systemName: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-        case .failed: Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.failure)
-        case .stopped: Image(systemName: "minus.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
+        case .running: ProgressView().controlSize(.mini).swaps()
+        case .done: Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.success).swaps()
+        case .workedAround, .retrying:
+            Image(systemName: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(Theme.tertiary).swaps()
+        case .failed: Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.failure).swaps()
+        case .stopped: Image(systemName: "minus.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.tertiary).swaps()
         }
     }
 }
@@ -254,17 +280,19 @@ private struct ApprovalRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint)
+            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint).replacesSymbol()
                 .frame(width: 18, height: 18).background(RoundedRectangle(cornerRadius: 5).fill(Theme.raised))
             VStack(alignment: .leading, spacing: 2) {
                 Text((approval.title ?? "Allow this?").replacingOccurrences(of: #"\?+\s*$"#, with: "", options: .regularExpression))
                     .font(.system(size: 13))
                 Text(WorkText.approval(approval.status)).font(.system(size: 11))
                     .foregroundStyle(approval.status == "pending" ? Theme.attention : Theme.secondary)
+                    .contentTransition(.opacity)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
+        .moves(with: approval.status)
     }
 
     private var symbol: String {
