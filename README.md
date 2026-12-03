@@ -1,5 +1,7 @@
 # Aero
 
+*Previously known as Third Hand.*
+
 Aero is a personal assistant you text, like a person: one ongoing conversation, from the Aero app on your iPhone
 (`Mobile/`). It has access to your computers. The Mac runs Aero and is its server: each message is answered by Claude
 (your own Claude Code, on your Claude plan), which acts on the Mac through **Aero SDK** ([docs](docs/aero-sdk.md)), the
@@ -92,4 +94,4 @@ Issues and pull requests are welcome. Please include your macOS version, the app
 
 ## License
 
-[MIT](LICENSE) — Shiv Shanmugam · [shiv@tryisle.com](mailto:shiv@tryisle.com)
+[MIT](LICENSE) — Shiv Shanmugam
