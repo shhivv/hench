@@ -118,7 +118,11 @@ Profiles), and on the Mac that builds Aero.
 1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.aero.app`.
 2. **The App IDs.** Identifiers › App IDs: `com.aero.app` (macOS; register it if it isn't there), and turn on
    **iCloud** (CloudKit; Configure: check `iCloud.com.aero.app`) and **Push Notifications**. The iPhone app's
-   `com.aero.mobile` gets the same two, with the same container.
+   `com.aero.mobile` gets the same two, with the same container. `com.aero.app` also needs **WeatherKit**, on both
+   its Capabilities and its App Services tabs, for the `weather` tool (aero-device.md): `Resources/Aero.cloud.entitlements`
+   claims it, so a profile made before WeatherKit was turned on stops the build ("doesn't grant
+   com.apple.developer.weatherkit") until you download a new one (step 3). WeatherKit can take up to half an hour
+   to start answering for a new App ID.
 3. **The Mac's profile.** Profiles › + › Distribution › **Developer ID**, App ID `com.aero.app`, the Developer ID
    Application certificate that `.aero-signing-identity` pins (`security find-identity -v -p codesigning` shows its
    hash), then Download. Keep the `.provisionprofile` outside the repository, and put its path in an untracked file at
