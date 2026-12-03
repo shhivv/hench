@@ -1,16 +1,37 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 
 import { link } from '@/link/controller';
-import { useLink } from '@/state/store';
+import { onNotificationOpened } from '@/link/notifications';
+import { MAIN_THREAD_ID } from '@/link/protocol';
+import { useLink, type LinkState } from '@/state/store';
 import { ApprovalHost } from '@/ui/ApprovalSheet';
 import { usePalette } from '@/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
 export const unstable_settings = { anchor: 'index' };
+
+/** Runs `action` once this iPhone knows its Mac: at once, or when launching is done. */
+function whenPaired(action: () => void) {
+  const ready = (state: LinkState) => state.phase !== 'booting' && state.mac !== null;
+  if (ready(useLink.getState())) {
+    action();
+    return;
+  }
+  const unsubscribe = useLink.subscribe((state) => {
+    if (!ready(state)) return;
+    unsubscribe();
+    action();
+  });
+}
+
+function openThread(thread: string | undefined) {
+  router.dismissTo('/');
+  if (thread && thread !== MAIN_THREAD_ID) router.push({ pathname: '/thread/[id]', params: { id: thread } });
+}
 
 /**
  * One conversation with Aero, as in Messages, with reply threads pushed over it, Aero's details (and the computer it
@@ -28,6 +49,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (phase !== 'booting') void SplashScreen.hideAsync();
   }, [phase]);
+
+  // A tapped notification opens the conversation, or the thread it's about.
+  useEffect(() => onNotificationOpened(({ thread }) => whenPaired(() => openThread(thread))), []);
 
   const theme = useMemo(() => {
     const base = colors.scheme === 'dark' ? DarkTheme : DefaultTheme;

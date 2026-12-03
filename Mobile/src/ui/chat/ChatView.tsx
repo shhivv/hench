@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import { link } from '@/link/controller';
+import { showingThread } from '@/link/notifications';
 import { MAIN_THREAD_ID, type AssistantEvent } from '@/link/protocol';
 import { repliesLabel, repliesTo, type Replies } from '@/state/events';
 import { runningTaskId, runningWork, type ChatItem, type GroupPosition, type MineItem } from '@/state/fold';
@@ -85,6 +86,8 @@ export function ChatView({
   const [overlay, setOverlay] = useState(0);
 
   useEffect(() => link.viewThread(threadId), [threadId]);
+  // A notification about what's on screen would only repeat it.
+  useEffect(() => (isFocused ? showingThread(threadId) : undefined), [isFocused, threadId]);
 
   const live = runningWork(items);
   const liveKey = live?.key;
