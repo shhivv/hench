@@ -33,6 +33,13 @@ describe('applyToTasks', () => {
   const asked: Event = { id: 'u1', seq: 1, at: 1000, kind: 'user', text: 'Email Sam', task_id: 'T1' };
   const running: Event = { id: 'tk', seq: 2, at: 1001, kind: 'task', task_id: 'T1', status: 'running', started_at: 1001 };
 
+  it('leaves out a task whose only steps are quiet ones (a timer on the iPhone, the weather)', () => {
+    const timer: StepEvent = { ...step('q1', 3, 'Aero'), tool: 'iphone_timer' };
+    const weather: StepEvent = { ...step('q2', 4, 'Aero'), tool: 'weather' };
+    const { history } = play([asked, running, timer, weather]);
+    expect(history.every((tasks) => tasks.length === 0)).toBe(true);
+  });
+
   it('leaves out a task that is only words', () => {
     const words: Event = { id: 'a1', seq: 3, at: 1002, kind: 'assistant', task_id: 'T1', text: 'Hi!', streaming: false };
     const done: Event = { ...running, seq: 4, status: 'done', ended_at: 1500 } as Event;

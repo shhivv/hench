@@ -12,7 +12,7 @@ import { askForNotifications, keepNotificationsCurrent } from './notifications';
 import type { PairingOffer } from './pairing';
 import {
   DEFAULT_PORT,
-  isWebStep,
+  isWorkStep,
   MAIN_THREAD_ID,
   type Event,
   type EventPush,
@@ -781,7 +781,7 @@ function withoutFrame(frames: Record<string, FramePush>, event: Event) {
  */
 function celebrate(previous: Event | undefined, event: Event, thread: readonly Event[]) {
   if (event.kind !== 'task' || previous?.kind !== 'task' || previous.status !== 'running') return;
-  if (!thread.some((other) => other.kind === 'step' && other.task_id === event.task_id && !isWebStep(other))) return;
+  if (!thread.some((other) => other.kind === 'step' && other.task_id === event.task_id && isWorkStep(other))) return;
   if (event.status === 'done') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   else if (event.status === 'failed') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
 }

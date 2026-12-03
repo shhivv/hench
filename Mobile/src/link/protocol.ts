@@ -90,8 +90,20 @@ export type StepEvent = EventBase & {
 /** Steps that search or read the web: shown, but not work on the Mac. */
 export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
 
-/** Tools whose steps the chat doesn't show: setting a reminder is said in Aero's reply, not shown as work. */
-export const QUIET_TOOLS: readonly string[] = ['follow_up'];
+/**
+ * Tools whose steps the chat doesn't show: setting a reminder, a timer or an alarm, opening something on the iPhone,
+ * and finding the location, places, travel times or the weather are said in Aero's reply, not shown as work.
+ */
+export const QUIET_TOOLS: readonly string[] = [
+  'follow_up',
+  'iphone_timer',
+  'iphone_alarm',
+  'iphone_location',
+  'iphone_open',
+  'maps_search',
+  'maps_directions',
+  'weather',
+];
 
 export function isQuietStep(step: Pick<StepEvent, 'tool'>): boolean {
   return QUIET_TOOLS.includes(step.tool);
@@ -99,6 +111,11 @@ export function isQuietStep(step: Pick<StepEvent, 'tool'>): boolean {
 
 export function isWebStep(step: Pick<StepEvent, 'tool'>): boolean {
   return WEB_TOOLS.includes(step.tool);
+}
+
+/** A step that is work on the computer: not on the web, and not one the chat keeps quiet. */
+export function isWorkStep(step: Pick<StepEvent, 'tool'>): boolean {
+  return !isWebStep(step) && !isQuietStep(step);
 }
 
 /** Aero saved something to its memory (plain files in ~/Aero on the Mac): a quiet line, not work on the Mac. */
