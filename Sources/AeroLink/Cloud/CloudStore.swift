@@ -73,4 +73,7 @@ public protocol CloudStore: AnyObject, Sendable {
     func send() async
     /// Fetches what other devices changed now (on a push, and every few seconds in case one was missed).
     func fetch() async
+    /// Deletes zone `Aero`, and so everything Aero keeps in this iCloud, and forgets what this store knew: the next
+    /// `start` makes the zone again, empty. Phones drop their copy when they see the zone deleted. Called stopped.
+    func eraseAll() async throws
 }

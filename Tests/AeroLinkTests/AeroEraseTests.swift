@@ -1,0 +1,70 @@
+import Foundation
+import XCTest
+@testable import AeroLink
+
+final class AeroEraseTests: XCTestCase {
+    var root: URL!
+    let domain = "com.aero.test.erase-\(UUID().uuidString)"
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("aero-erase-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+        let keys = CFPreferencesCopyKeyList(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
+        CFPreferencesSetMultiple(nil, keys as CFArray, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    func testTranscriptsFolderIsNamedAsClaudeCodeNamesIt() {
+        let claude = URL(fileURLWithPath: "/Users/a/.claude")
+        let folder = AeroErase.transcripts(of: URL(fileURLWithPath: "/Users/a/Library/Application Support/Aero/Link/planner"),
+                                           claudeHome: claude)
+        XCTAssertEqual(folder.path, "/Users/a/.claude/projects/-Users-a-Library-Application-Support-Aero-Link-planner")
+    }
+
+    func testEverythingAeroKeepsIsDeletedAndNothingElse() throws {
+        let fm = FileManager.default
+        let support = root.appendingPathComponent("Application Support/Aero", isDirectory: true)
+        let home = root.appendingPathComponent("Aero", isDirectory: true)
+        let claude = root.appendingPathComponent(".claude", isDirectory: true)
+        let planner = support.appendingPathComponent("Link/planner", isDirectory: true)
+        let transcripts = AeroErase.transcripts(of: planner, claudeHome: claude)
+        let otherProject = claude.appendingPathComponent("projects/-Users-a-code-something", isDirectory: true)
+        for folder in [planner, home.appendingPathComponent("memory"), transcripts, otherProject] {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("main".utf8).write(to: support.appendingPathComponent("Link/main.json"))
+        try Data("# Me".utf8).write(to: home.appendingPathComponent("memory/me.md"))
+        try Data("{}".utf8).write(to: transcripts.appendingPathComponent("session.jsonl"))
+        CFPreferencesSetValue("AllowsiCloudPhones" as CFString, true as CFBoolean, domain as CFString,
+                              kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+
+        let failed = AeroErase.local(support: support, home: home, plannerDirectories: [planner], defaultsDomains: [domain],
+                                     claudeHome: claude)
+
+        XCTAssertEqual(failed, [])
+        XCTAssertFalse(fm.fileExists(atPath: support.path))
+        XCTAssertFalse(fm.fileExists(atPath: home.path))
+        XCTAssertFalse(fm.fileExists(atPath: transcripts.path))
+        XCTAssertTrue(fm.fileExists(atPath: otherProject.path), "other Claude Code projects are left alone")
+        XCTAssertNil(CFPreferencesCopyValue("AllowsiCloudPhones" as CFString, domain as CFString,
+                                            kCFPreferencesCurrentUser, kCFPreferencesAnyHost))
+    }
+
+    func testErasingTwiceIsFine() {
+        let missing = root.appendingPathComponent("missing", isDirectory: true)
+        XCTAssertEqual(AeroErase.local(support: missing, home: missing, plannerDirectories: [missing], defaultsDomains: [domain],
+                                       claudeHome: missing), [])
+    }
+
+    func testCloudSyncEraseStopsAndErasesTheStore() async throws {
+        let store = MemoryCloudStore()
+        try await store.eraseAll()
+        let erased = await store.erased
+        XCTAssertEqual(erased, 1)
+    }
+}

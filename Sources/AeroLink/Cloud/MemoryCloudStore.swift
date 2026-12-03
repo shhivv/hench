@@ -82,6 +82,16 @@ public actor MemoryCloudStore: CloudStore {
         await events?(.fetched(saved: [], deleted: deleted))
     }
 
+    public private(set) var erased = 0
+
+    public func eraseAll() async throws {
+        records = [:]
+        waitingSaves = [:]
+        waitingOrder = []
+        waitingDeletes = []
+        erased += 1
+    }
+
     /// iCloud forgets everything (another account, or the zone deleted).
     public func reset() async {
         records = [:]

@@ -146,6 +146,13 @@ public actor CloudSync: PhoneActionMailbox {
         started = false
     }
 
+    /// Stops, then deletes everything Aero keeps in this iCloud (see `CloudStore.eraseAll`). Throws when iCloud can't
+    /// be reached, so the caller can say so instead of leaving a copy behind; sync stays stopped either way.
+    public func eraseAll() async throws {
+        await stop()
+        try await store.eraseAll()
+    }
+
     /// Fetches now: on a push, so a phone's command is answered at once.
     public func fetchNow() async {
         await store.fetch()

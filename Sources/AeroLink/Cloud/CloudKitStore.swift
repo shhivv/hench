@@ -94,6 +94,25 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
         delivery = nil
     }
 
+    public func eraseAll() async throws {
+        await stop()
+        guard CloudEntitlement.missing == nil else { return }
+        let database = CKContainer(identifier: CloudSchema.containerID).privateCloudDatabase
+        do {
+            _ = try await database.deleteRecordZone(withID: zoneID)
+        } catch let error as CKError where error.code == .zoneNotFound || error.code == .userDeletedZone {
+            // Already gone: nothing of Aero's is left in this iCloud.
+        }
+        content = [:]
+        versions = [:]
+        sentVersions = [:]
+        systemFields = [:]
+        loggedErrors = []
+        hadState = false
+        try? FileManager.default.removeItem(at: stateURL)
+        try? FileManager.default.removeItem(at: zoneMarker)
+    }
+
     private func tell(_ event: CloudStoreEvent) {
         outbox?.yield(event)
     }
