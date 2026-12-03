@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { memo } from 'react';
-import { ActivityIndicator, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import type { FramePush } from '@/link/protocol';
 import { formatClock, formatDuration, outcomeTitle, stepCountLabel, workLine, type WorkItem } from '@/state/fold';
@@ -8,8 +9,10 @@ import { useNow } from '@/state/hooks';
 
 import { AppStack } from '../apps';
 import { Icon } from '../Icon';
+import { fadeIn, fadeOut, layoutSpring } from '../motion';
 import { type, usePalette, type Palette } from '../theme';
 import { LiveFrame, Pulse, StepList, StopButton } from '../work';
+import { Disclosure } from './Bubbles';
 
 type Props = {
   work: WorkItem;
@@ -28,20 +31,24 @@ type Props = {
 export const WorkBubble = memo(
   function WorkBubble({ work, expanded, highlighted, frame, onToggle, onStop, onOpenLive }: Props) {
     const colors = usePalette();
+    // Shown running at first: when it ends, the finished line fades in where the bubble was.
+    const [startedRunning] = useState(work.state === 'running');
     const toggle = () => {
-      LayoutAnimation.configureNext(LayoutAnimation.create(240, 'easeInEaseOut', 'opacity'));
       void Haptics.selectionAsync();
       onToggle(work.key);
     };
     const border = highlighted ? { borderColor: colors.accent, borderWidth: 2 } : { borderColor: 'transparent', borderWidth: 2 };
     return (
-      <View style={[styles.bubble, border, { backgroundColor: colors.incoming }]}>
+      // It grows and shrinks (opening, a new step, finishing) rather than jump; what's inside is clipped to it.
+      <Animated.View layout={layoutSpring} style={[styles.bubble, border, { backgroundColor: colors.incoming }]}>
         {work.state === 'running' ? (
           <Running work={work} expanded={expanded} frame={frame} colors={colors} onToggle={toggle} onStop={onStop} onOpenLive={onOpenLive} />
         ) : (
-          <Finished work={work} expanded={expanded} colors={colors} onToggle={toggle} />
+          <Animated.View entering={startedRunning ? fadeIn : undefined}>
+            <Finished work={work} expanded={expanded} colors={colors} onToggle={toggle} />
+          </Animated.View>
         )}
-      </View>
+      </Animated.View>
     );
   },
   (a, b) =>
@@ -100,31 +107,35 @@ function Running({
             ) : (
               <ActivityIndicator size="small" color={colors.secondaryLabel} style={styles.smallSpinner} />
             )}
-            <Text
+            {/* Each new step crossfades in over the last, rather than jump. */}
+            <Animated.Text
+              key={line}
+              entering={fadeIn}
+              exiting={fadeOut}
               style={[type.footnote, { color: waiting ? colors.orange : colors.secondaryLabel, flex: 1 }]}
               numberOfLines={1}
             >
               {line}
-            </Text>
+            </Animated.Text>
           </View>
         </View>
       </Pressable>
       {expanded ? (
-        <View style={styles.body}>
+        <Animated.View entering={fadeIn} exiting={fadeOut} style={styles.body}>
           {frame ? (
-            <View style={styles.frame}>
+            <Animated.View entering={fadeIn} style={styles.frame}>
               <LiveFrame frame={frame} onPress={() => onOpenLive(work.taskId)} />
-            </View>
+            </Animated.View>
           ) : null}
           <StepList entries={work.entries} state={work.state} />
-        </View>
+        </Animated.View>
       ) : null}
       <View style={[styles.footer, { borderTopColor: colors.separator }]}>
         <Pressable onPress={onToggle} hitSlop={8} style={styles.disclosure} accessibilityElementsHidden importantForAccessibility="no">
           <Text style={[type.footnote, { color: colors.secondaryLabel }]}>
             {expanded ? 'Hide' : stepCountLabel(work.stepCount)}
           </Text>
-          <Icon name={expanded ? 'chevron.up' : 'chevron.down'} size={10} weight="semibold" color={colors.secondaryLabel} />
+          <Disclosure open={expanded} size={10} color={colors.secondaryLabel} />
         </Pressable>
         <StopButton compact onStop={() => onStop(work.taskId)} />
       </View>
@@ -166,18 +177,22 @@ function Finished({
           {outcomeTitle(work)}
           <Text style={{ color: colors.secondaryLabel }}> · {stepCountLabel(work.stepCount)}</Text>
         </Text>
-        <Icon name={expanded ? 'chevron.up' : 'chevron.down'} size={11} weight="semibold" color={colors.tertiaryLabel} />
+        <Disclosure open={expanded} size={11} color={colors.tertiaryLabel} />
       </Pressable>
       {error ? <Text style={[type.footnote, styles.error, { color: colors.red }]}>{error}</Text> : null}
       {expanded ? (
-        <View style={[styles.body, styles.finishedBody, { borderTopColor: colors.separator }]}>
+        <Animated.View
+          entering={fadeIn}
+          exiting={fadeOut}
+          style={[styles.body, styles.finishedBody, { borderTopColor: colors.separator }]}
+        >
           <StepList entries={work.entries} state={work.state} />
           {work.durationMs != null ? (
             <Text style={[type.footnote, styles.duration, { color: colors.secondaryLabel }]}>
               {stepCountLabel(work.stepCount)} in {formatDuration(work.durationMs)}
             </Text>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );

@@ -2,7 +2,16 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { isWebStep, type ApprovalEvent, type FramePush, type StepEvent, type TaskStatus } from '@/link/protocol';
 import { stepLook, type StepLook, type WorkEntry } from '@/state/fold';
@@ -10,6 +19,8 @@ import { useLivePicture } from '@/state/hooks';
 
 import { AppTile } from './apps';
 import { Icon, type SymbolName } from './Icon';
+import { entrance, fadeIn } from './motion';
+import { Swap } from './Moving';
 import { type, usePalette, type Palette } from './theme';
 
 /**
@@ -61,17 +72,18 @@ const VISIBLE_STEPS = 6;
 /** A task's steps and the approvals they asked for, in order. Long lists start folded to the latest. */
 export function StepList({ entries, state }: { entries: readonly WorkEntry[]; state: TaskStatus }) {
   const colors = usePalette();
+  const reduced = useReducedMotion();
   const [showAll, setShowAll] = useState(false);
+  // What was there when the list showed just shows; steps taken while it's open come in, and so do earlier ones shown.
+  const [known] = useState(() => new Set(entries.slice(Math.max(0, entries.length - VISIBLE_STEPS)).map(entryId)));
   const hidden = showAll ? 0 : Math.max(0, entries.length - VISIBLE_STEPS);
   const shown = entries.slice(hidden);
+  const enter = (entry: WorkEntry) => (known.has(entryId(entry)) ? undefined : entrance('lift', reduced));
   return (
     <View>
       {hidden > 0 ? (
         <Pressable
-          onPress={() => {
-            LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity'));
-            setShowAll(true);
-          }}
+          onPress={() => setShowAll(true)}
           accessibilityRole="button"
           accessibilityLabel={`Show ${hidden} earlier ${hidden === 1 ? 'step' : 'steps'}`}
           style={styles.earlier}
@@ -83,15 +95,21 @@ export function StepList({ entries, state }: { entries: readonly WorkEntry[]; st
           </Text>
         </Pressable>
       ) : null}
-      {shown.map((entry) =>
-        entry.kind === 'step' ? (
-          <StepRow key={entry.step.id} step={entry.step} look={stepLook(entry.step, state)} colors={colors} />
-        ) : (
-          <ApprovalRow key={entry.approval.id} approval={entry.approval} colors={colors} />
-        ),
-      )}
+      {shown.map((entry) => (
+        <Animated.View key={entryId(entry)} entering={enter(entry)}>
+          {entry.kind === 'step' ? (
+            <StepRow step={entry.step} look={stepLook(entry.step, state)} colors={colors} />
+          ) : (
+            <ApprovalRow approval={entry.approval} colors={colors} />
+          )}
+        </Animated.View>
+      ))}
     </View>
   );
+}
+
+function entryId(entry: WorkEntry): string {
+  return entry.kind === 'step' ? entry.step.id : entry.approval.id;
 }
 
 const STEP_LOOK: Record<StepLook, { symbol?: SymbolName; tint: keyof Palette; word: string }> = {
@@ -140,11 +158,13 @@ function StepRow({ step, look, colors }: { step: StepEvent; look: StepLook; colo
         ) : null}
       </View>
       <View style={styles.rowStatus}>
-        {look === 'running' ? (
-          <ActivityIndicator size="small" color={colors.secondaryLabel} />
-        ) : symbol ? (
-          <Icon name={symbol} size={look === 'workedAround' || look === 'retrying' ? 13 : 16} weight="semibold" color={colors[tint]} />
-        ) : null}
+        <Swap state={look}>
+          {look === 'running' ? (
+            <ActivityIndicator size="small" color={colors.secondaryLabel} />
+          ) : symbol ? (
+            <Icon name={symbol} size={look === 'workedAround' || look === 'retrying' ? 13 : 16} weight="semibold" color={colors[tint]} />
+          ) : null}
+        </Swap>
       </View>
     </View>
   );
@@ -162,14 +182,20 @@ function ApprovalRow({ approval, colors }: { approval: ApprovalEvent; colors: Pa
   const what = approval.title.replace(/\?+\s*$/, '');
   return (
     <View style={styles.row} accessible accessibilityLabel={`${what}: ${word}`}>
-      <View style={[styles.approvalIcon, { backgroundColor: colors.tertiaryFill }]}>
-        <Icon name={symbol} size={12} color={colors[tint]} />
-      </View>
+      <Swap state={approval.status}>
+        <View style={[styles.approvalIcon, { backgroundColor: colors.tertiaryFill }]}>
+          <Icon name={symbol} size={12} color={colors[tint]} />
+        </View>
+      </Swap>
       <View style={styles.rowText}>
         <Text style={[type.subheadline, { color: colors.label }]}>{what}</Text>
-        <Text style={[type.footnote, { color: approval.status === 'pending' ? colors.orange : colors.secondaryLabel }]}>
+        <Animated.Text
+          key={approval.status}
+          entering={fadeIn}
+          style={[type.footnote, { color: approval.status === 'pending' ? colors.orange : colors.secondaryLabel }]}
+        >
           {word}
-        </Text>
+        </Animated.Text>
       </View>
     </View>
   );
@@ -209,30 +235,15 @@ export function StopButton({ onStop, compact }: { onStop: () => Promise<unknown>
   );
 }
 
-/** A slow breathing dot that says "this is live". */
+/** A slow breathing dot that says "this is live", on the UI thread. */
 export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
-  const [value] = useState(() => new Animated.Value(0));
+  const breath = useSharedValue(0);
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(value, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [value]);
-  return (
-    <Animated.View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: color,
-        opacity: value.interpolate({ inputRange: [0, 1], outputRange: [1, 0.3] }),
-      }}
-    />
-  );
+    breath.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
+    return () => cancelAnimation(breath);
+  }, [breath]);
+  const style = useAnimatedStyle(() => ({ opacity: 1 - 0.7 * breath.value }));
+  return <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]} />;
 }
 
 const styles = StyleSheet.create({
