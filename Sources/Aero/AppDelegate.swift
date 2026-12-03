@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var browsersLine = ""
     @Published var askingBrowsers = false
     private var browsersCheckedAt = Date.distantPast
+    /// Aero may control Mail, which holds the person's email, and how that stands, in a line.
+    @Published var mailReady = false
+    @Published var mailLine = ""
+    @Published var askingMail = false
     @Published var keyReady = false
     @Published var codexAccount: String?
     @Published var codexSigningIn = false
@@ -68,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self.apiKey = KeychainHelper.getAPIKey()
             self.keyReady = self.apiKey != nil
             if let tokens = KeychainHelper.getCodexTokens() { self.useCodex(tokens) }
+            KeychainHelper.removeComposioKey()
             if !self.isReady, !HostLaunch.headless { self.showSetup() }
         }
 
@@ -167,10 +172,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if accessibilityReady && hotkeyManager?.isRunning == false { hotkeyManager?.start() }
         if !accessibilityReady && hotkeyManager?.isRunning == true { hotkeyManager?.stop() }
         shortcutReady = hotkeyManager?.isRunning == true
-        // The browsers' consent changes only when someone answers, so it is read every few seconds, not every one.
-        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers {
+        // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
+        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail {
             browsersCheckedAt = Date()
             (browsersReady, browsersLine) = BrowserAccess.summary()
+            (mailReady, mailLine) = MailAccess.summary()
+        }
+    }
+
+    /// Asks macOS to let Aero use Mail, for email.
+    func requestMailAccess() {
+        guard !askingMail else { return }
+        askingMail = true
+        Task {
+            await MailAccess.request()
+            askingMail = false
+            browsersCheckedAt = .distantPast
+            refreshPermissions()
         }
     }
 

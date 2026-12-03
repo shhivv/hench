@@ -24,36 +24,56 @@ public struct StepDescriber: Sendable {
     private var snapshotOrder: [String] = []
     /// App names by pid, learned from results (and looked up for pids never seen).
     private var appNames: [Int32: String] = [:]
+    /// Emails by id, and people's names by address, learned from email results.
+    private var emails: [String: (from: String, subject: String)] = [:]
+    private var emailOrder: [String] = []
+    private var people: [String: String] = [:]
     private let lookUpApp: @Sendable (Int32) -> (name: String, bundleID: String?)?
 
     public init(lookUpApp: @escaping @Sendable (Int32) -> (name: String, bundleID: String?)? = { _ in nil }) {
         self.lookUpApp = lookUpApp
     }
 
-    /// The tool's own name, without Claude Code's `mcp__aero__` prefix.
-    /// Email goes through Gmail's API, not a window: its steps show as Gmail.
+    /// Email goes through Mail's scripting, not its window: its steps show as Mail, naming people and subjects from
+    /// what earlier email results said.
     func describeEmail(_ name: String, _ input: JSONValue) -> Step {
-        let gmail = LinkApp(name: "Gmail")
+        let app = LinkApp(name: "Mail", bundleID: "com.apple.mail")
         func step(_ title: String, _ detail: String? = nil, fold: String? = nil) -> Step {
-            Step(title: title, detail: detail, app: gmail, windowID: nil, foldKey: fold)
+            Step(title: title, detail: detail, app: app, windowID: nil, foldKey: fold)
         }
-        let to = (input["to"]?.arrayValue?.compactMap(\.stringValue) ?? input["to"]?.stringValue.map { [$0] } ?? [])
+        let to = (input["to"]?.arrayValue?.compactMap(\.stringValue) ?? input["to"]?.stringValue.map { [$0] } ?? []).map(person)
         let who = to.isEmpty ? nil : (to.count == 1 ? to[0] : "\(to[0]) and \(to.count - 1) more")
         let subject = input["subject"]?.stringValue.map { Self.trim($0, 80) }
+        let message = (input["id"] ?? input["reply_to"])?.stringValue.flatMap { emails[$0] }
         switch name {
         case "email_status": return step("Checking your email", fold: "email")
-        case "email_connect": return step("Getting a link to connect Gmail")
         case "email_search":
             let query = input["query"]?.stringValue ?? ""
-            return step(query.isEmpty ? "Checking your inbox" : "Searching your email for “\(Self.trim(query, 40))”", fold: "email")
-        case "email_read": return step(input["thread_id"] != nil ? "Reading the conversation" : "Reading an email", fold: "email")
+            if !query.isEmpty { return step("Searching your email for “\(Self.trim(query, 40))”", fold: "email") }
+            return step(input["unread_only"]?.boolValue == true ? "Checking for new email" : "Checking your email", fold: "email")
+        case "email_read":
+            return step(message.map { $0.subject.isEmpty ? "Reading an email from \($0.from)" : "Reading “\(Self.trim($0.subject, 50))”" }
+                        ?? "Reading an email", fold: "email")
         case "email_draft":
-            return step(who.map { "Drafting an email to \($0)" } ?? (input["thread_id"] != nil ? "Drafting a reply" : "Drafting an email"), subject)
-        case "email_send": return step(who.map { "Sending an email to \($0)" } ?? "Sending an email", subject)
-        default: return step(who.map { "Replying to \($0)" } ?? "Replying in Gmail")
+            if input["reply_to"] != nil { return step(message.map { "Drafting a reply to \($0.from)" } ?? "Drafting a reply", message?.subject) }
+            return step(who.map { "Drafting an email to \($0)" } ?? "Drafting an email", subject)
+        case "email_send": return step(who.map { "Sending to \($0)" } ?? "Sending an email", subject)
+        default: return step(message.map { "Replying to \($0.from)" } ?? "Replying to an email", message?.subject)
         }
     }
 
+    /// "Sam Lee" for "Sam Lee <sam@example.com>", or for an address an earlier result named; else the address.
+    func person(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if let open = trimmed.lastIndex(of: "<"), trimmed.hasSuffix(">") {
+            let name = trimmed[..<open].trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"")))
+            if !name.isEmpty { return name }
+            return people[String(trimmed[trimmed.index(after: open)..<trimmed.index(before: trimmed.endIndex)]).lowercased()] ?? trimmed
+        }
+        return people[trimmed.lowercased()] ?? trimmed
+    }
+
+    /// The tool's own name, without Claude Code's `mcp__aero__` prefix.
     public static func bareName(_ tool: String) -> String {
         tool.hasPrefix("mcp__") ? String(tool.split(separator: "_", omittingEmptySubsequences: true).dropFirst(2).joined(separator: "_")) : tool
     }
@@ -90,7 +110,7 @@ public struct StepDescriber: Sendable {
             let url = input["url"]?.stringValue ?? ""
             return step("Opening \(Self.host(of: url) ?? "a page")", Self.trim(url, 80))
         case "browser_tabs": return step("Checking the browser's tabs", fold: "tabs")
-        case "email_status", "email_connect", "email_search", "email_read", "email_draft", "email_send", "email_reply":
+        case "email_status", "email_search", "email_read", "email_draft", "email_send", "email_reply":
             return describeEmail(name, input)
         case "web_search", "WebSearch":
             let query = input["query"]?.stringValue
@@ -163,6 +183,7 @@ public struct StepDescriber: Sendable {
     /// Reads what a result says about a window (its snapshot, app, window and element names), for later steps.
     public mutating func learn(tool: String, input: JSONValue, output: JSONValue?) {
         guard let output else { return }
+        if Self.bareName(tool).hasPrefix("email_") { learnEmails(output) }
         var results = [output]
         if let fresh = output["snapshot_result"] ?? output["fresh"] { results.append(fresh) }
         for result in results {
@@ -182,6 +203,24 @@ public struct StepDescriber: Sendable {
             snapshots[id] = SnapshotInfo(pid: result["pid"]?.intValue.map(Int32.init), windowID: result["window_id"]?.intValue.map(UInt32.init),
                                          application: result["application"]?.stringValue, labels: labels)
             if snapshotOrder.count > 12 { snapshots[snapshotOrder.removeFirst()] = nil }
+        }
+    }
+
+    /// Who each email is from and its subject (email_search's messages, email_read's message), and the names of the
+    /// people on them, so later steps say "Reading “Lunch?”" and "Sending to Sam Lee".
+    private mutating func learnEmails(_ output: JSONValue) {
+        for message in output["messages"]?.arrayValue ?? [output] {
+            for address in [message["from"]] + (message["to"]?.arrayValue ?? []).map(Optional.some) {
+                guard let text = address?.stringValue, let open = text.lastIndex(of: "<"), text.hasSuffix(">") else { continue }
+                let name = text[..<open].trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"")))
+                let email = text[text.index(after: open)..<text.index(before: text.endIndex)].lowercased()
+                if !name.isEmpty, people.count < 200 { people[email] = name }
+            }
+            guard let id = message["id"]?.stringValue else { continue }
+            let from = message["from"]?.stringValue.map(person) ?? "someone"
+            if emails[id] == nil { emailOrder.append(id) }
+            emails[id] = (from, message["subject"]?.stringValue ?? "")
+            if emailOrder.count > 100 { emails[emailOrder.removeFirst()] = nil }
         }
     }
 
