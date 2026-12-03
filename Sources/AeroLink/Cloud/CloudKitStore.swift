@@ -33,7 +33,10 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
     private let zoneID = CKRecordZone.ID(zoneName: CloudSchema.zoneName)
     private let log = HostLog.logger("cloud")
     private var engine: CKSyncEngine?
-    private var events: (@Sendable (CloudStoreEvent) async -> Void)?
+    /// What to tell Aero Cloud, delivered in order by one task. The engine's callbacks never wait for Aero Cloud: it
+    /// answers a fetched command by sending, and the engine may not send until its callback has returned.
+    private var outbox: AsyncStream<CloudStoreEvent>.Continuation?
+    private var delivery: Task<Void, Never>?
     /// What to save, by name, until iCloud has it.
     private var content: [String: CloudRecord] = [:]
     /// Each record's version, and the version last handed to the engine: a record changed since it was sent is sent again.
@@ -60,7 +63,9 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
         guard engine == nil else { return }
         // Never reached without the entitlement (CloudSync is not made then), but CloudKit would end the process.
         guard CloudEntitlement.missing == nil else { return }
-        self.events = events
+        let (stream, continuation) = AsyncStream.makeStream(of: CloudStoreEvent.self)
+        outbox = continuation
+        delivery = Task { for await event in stream { await events(event) } }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let saved = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
         hadState = saved != nil
@@ -84,7 +89,13 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
     public func stop() async {
         await engine?.cancelOperations()
         engine = nil
-        events = nil
+        outbox?.finish()
+        outbox = nil
+        delivery = nil
+    }
+
+    private func tell(_ event: CloudStoreEvent) {
+        outbox?.yield(event)
     }
 
     public func save(_ records: [CloudRecord]) async {
@@ -144,7 +155,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
             // The zone was deleted (iCloud data reset, or another device): make it again and write everything again.
             if changes.deletions.contains(where: { $0.zoneID == zoneID }) {
                 forget(syncEngine)
-                await events?(.reset)
+                tell(.reset)
             }
         case .fetchedRecordZoneChanges(let changes):
             await fetched(changes)
@@ -202,7 +213,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
             guard hadState || signedOut else { return }
             signedOut = false
             forget(syncEngine)
-            await events?(.reset)
+            tell(.reset)
         case .signOut:
             log.info("iCloud: signed out")
             signedOut = true
@@ -210,7 +221,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
         case .switchAccounts:
             log.info("iCloud: switched accounts")
             forget(syncEngine)
-            await events?(.reset)
+            tell(.reset)
         @unknown default:
             break
         }
@@ -240,7 +251,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
             deleted.append((deletion.recordID.recordName, deletion.recordType))
         }
         guard !saved.isEmpty || !deleted.isEmpty else { return }
-        await events?(.fetched(saved: saved, deleted: deleted))
+        tell(.fetched(saved: saved, deleted: deleted))
     }
 
     private func sentChanges(_ sent: CKSyncEngine.Event.SentRecordZoneChanges, _ syncEngine: CKSyncEngine) async {
@@ -297,13 +308,13 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
         for name in deleted { systemFields[name] = nil }
         if zoneMissing {
             forget(syncEngine)
-            await events?(.reset)
+            tell(.reset)
         }
         if !again.isEmpty {
             syncEngine.state.add(pendingRecordZoneChanges: again)
             if sending { sendAgain = true } else { Task { await self.send() } }
         }
-        if !saved.isEmpty || !deleted.isEmpty { await events?(.sent(saved: saved, deleted: deleted)) }
+        if !saved.isEmpty || !deleted.isEmpty { tell(.sent(saved: saved, deleted: deleted)) }
     }
 
     // MARK: Records
