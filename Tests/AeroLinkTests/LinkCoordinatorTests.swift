@@ -167,7 +167,7 @@ final class LinkCoordinatorTests: XCTestCase {
         // The arguments were written one per line, so the many-line instructions are read from the whole record.
         let recorded = arguments.joined(separator: "\n")
         XCTAssertTrue(arguments.contains("--system-prompt"))
-        XCTAssertTrue(recorded.contains("clone"), "Aero's instructions go in the system prompt")
+        XCTAssertTrue(recorded.contains("personal agent"), "Aero's instructions go in the system prompt")
         XCTAssertFalse(recorded.contains("[Now: "), "which stay the same from turn to turn")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("home/memory/MEMORY.md").path), "the memory folder is made")
 

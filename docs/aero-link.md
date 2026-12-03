@@ -1,10 +1,12 @@
 # Aero Link: the iPhone app and the Mac
 
-Aero Link is how the Aero iPhone app talks to Aero on the user's Mac. Aero is the user's clone: they text it, as they
-would a person, in one ongoing conversation. It answers, remembers, and when a message needs it, does the work on
-the Mac through Aero SDK, in the user's own apps and browser, where the user is already signed in. The phone shows
-that work as it happens (each step, and a live picture of the window being worked in), and asks the user to approve
-anything risky. The Mac holds everything: the conversation, the memory and the files.
+Aero Link is how the Aero iPhone app talks to the Mac that hosts Aero. Aero is the user's personal agent: they text
+it, as they would a person, in one ongoing conversation. It answers, remembers and acts for them with what it has
+access to: the web, their email, and their computer. When a message needs something done on the computer, Aero does it
+through Aero SDK, in the user's own apps and browser, where the user is already signed in; the phone can show that work
+(each step, and a live picture), and asks the user to approve anything risky. The Mac is also Aero's host: it holds
+the conversation, the memory and the files, because it has the room. In the app, the computer is something Aero can
+use, not where Aero is.
 
 ```
 iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
