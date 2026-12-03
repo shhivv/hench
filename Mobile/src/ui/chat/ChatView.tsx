@@ -57,7 +57,7 @@ export function ChatView({
 }: {
   threadId: string;
   placeholder: string;
-  /** Shown from Aero's side while the thread is empty: composed here, not history. */
+  /** Aero’s first message, at the top of the conversation: composed here, not history. */
   greeting?: string[];
   /** A bar over the top of the chat, which scrolls under it (with any banner below it). */
   header?: ReactNode;
@@ -121,26 +121,21 @@ export function ChatView({
       ? `Waiting · Aero’s busy in ${runningThread === MAIN_THREAD_ID ? 'the conversation' : 'another thread'}`
       : 'Waiting for Aero';
 
-  const showGreeting = !!greeting && items.length === 0 && (loaded || (phase !== 'online' && phase !== 'connecting'));
+  // The greeting is Aero's first message: it stays at the top once the conversation starts, under its first time.
+  const showGreeting = !!greeting && (items.length > 0 || loaded || (phase !== 'online' && phase !== 'connecting'));
   const rows = useMemo<Row[]>(() => {
-    if (showGreeting && greeting) {
-      return greeting
-        .map((text, index): Row => ({
-          type: 'greeting',
-          key: `greeting:${index}`,
-          text,
-          position:
-            greeting.length === 1
-              ? 'single'
-              : index === 0
-                ? 'first'
-                : index === greeting.length - 1
-                  ? 'last'
-                  : 'middle',
-        }))
-        .reverse();
-    }
-    return items.slice().reverse();
+    if (!showGreeting || !greeting) return items.slice().reverse();
+    const greetingRows = greeting.map(
+      (text, index): Row => ({
+        type: 'greeting',
+        key: `greeting:${index}`,
+        text,
+        position:
+          greeting.length === 1 ? 'single' : index === 0 ? 'first' : index === greeting.length - 1 ? 'last' : 'middle',
+      }),
+    );
+    const lead = items[0]?.type === 'time' ? 1 : 0;
+    return [...items.slice(0, lead), ...greetingRows, ...items.slice(lead)].reverse();
   }, [items, showGreeting, greeting]);
 
   // A request from elsewhere (the computer's history) to show one item: scroll to it, open it, and mark it for a moment.
