@@ -92,7 +92,11 @@ final class MailTests: XCTestCase {
                        MailboxRef(account: google, path: ["[Gmail]", "All Mail"]), "a message's reference gives its mailbox")
         XCTAssertEqual(MailScripts.mailbox(from: reference([["class": "account", "name": "Work"], ["class": "mailbox", "name": "Projects/2026"]])),
                        MailboxRef(account: .name("Work"), path: ["Projects/2026"]))
+        XCTAssertEqual(MailScripts.mailbox(from: reference([["class": "«class mact»", "id": "6F1C-GOOGLE"], ["class": "«class mbxp»", "name": "INBOX"],
+                                                            ["class": "«class mssg»", "id": 7]])),
+                       MailboxRef(account: google, path: ["INBOX"]), "read the same without Mail's dictionary")
         XCTAssertNil(MailScripts.mailbox(from: reference([["class": "mailbox", "name": "INBOX"]])), "no account")
+        XCTAssertNil(MailScripts.mailbox(from: reference([["class": "«class mbxp»", "name": "INBOX"], ["class": "«class mbxp»", "name": "x"]])))
         XCTAssertNil(MailScripts.mailbox(from: reference([account, ["class": "mailbox", "index": 1]])), "only names address a mailbox again")
         XCTAssertNil(MailScripts.mailbox(from: "INBOX"))
     }
