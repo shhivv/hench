@@ -156,6 +156,8 @@ public struct LinkThread: Codable, Hashable, Sendable {
     /// it changed, and every so often. Never sent to phones.
     public var memoryDigest: String?
     public var turnsSinceMemory: Int = 0
+    /// Work here that needs the screen, waiting for their computer to be unlocked, oldest first. Never sent to phones.
+    public var unlockWaits: [LinkUnlockWait] = []
     /// The next `seq` to give an event.
     public var nextSeq: Int
 
@@ -198,6 +200,7 @@ public struct LinkThread: Codable, Hashable, Sendable {
         memoryDigest = try container.decodeIfPresent(String.self, forKey: .memoryDigest)
         turnsSinceMemory = try container.decodeIfPresent(Int.self, forKey: .turnsSinceMemory) ?? 0
         ownMessages = try container.decodeIfPresent([LinkOwnMessage].self, forKey: .ownMessages) ?? []
+        unlockWaits = try container.decodeIfPresent([LinkUnlockWait].self, forKey: .unlockWaits) ?? []
         nextSeq = try container.decode(Int.self, forKey: .nextSeq)
     }
 
@@ -279,7 +282,8 @@ public struct LinkThread: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, status, preview, kind, parent, events
         case createdAt = "created_at", updatedAt = "updated_at", plannerSession = "planner_session", nextSeq = "next_seq",
-             memoryDigest = "memory_digest", turnsSinceMemory = "turns_since_memory", ownMessages = "own_messages"
+             memoryDigest = "memory_digest", turnsSinceMemory = "turns_since_memory", ownMessages = "own_messages",
+             unlockWaits = "unlock_waits"
     }
 }
 

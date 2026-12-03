@@ -39,6 +39,15 @@ public actor LinkCoordinator: LinkServerDelegate {
     private var proactiveTimedOut: Set<String> = []
     /// The person's turns started since launch, so the proactive engine can tell Aero was busy between two looks.
     private var turnsStarted = 0
+    /// Whether their computer's screen is locked: each turn says so, and work that needs it waits for an unlock.
+    private let screen: ScreenLockSource
+    /// When the screen last unlocked, and how long after that work waiting for it starts (apps' windows come back).
+    private var unlockedAt: Date?
+    let unlockSettle: TimeInterval
+    /// Work waiting for an unlock longer than this is let go.
+    static let longestUnlockWait: TimeInterval = 24 * 60 * 60
+    /// What Aero texts, once, when work has to wait for their computer to be unlocked.
+    static let waitingText = "Your computer's locked, so I'll do this as soon as it's unlocked."
 
     /// How long a `live.watch` through iCloud lasts; the phone renews it while the picture is on screen.
     static let cloudWatchLifetime: TimeInterval = 45
@@ -66,8 +75,16 @@ public actor LinkCoordinator: LinkServerDelegate {
         var lastCloudFrame: Int?
         var lastCloudFrameAt: Date?
         var toldScreenRecording = false
-        /// Whether the Mac's state (Accessibility, a locked screen) was checked for this task's work.
+        /// Whether the Mac's state (Accessibility) was checked for this task's work.
         var checkedTheMac = false
+        /// `wait_for_unlock` calls in flight, by call id: what's left to do.
+        var unlockCalls: [String: String] = [:]
+        /// What's left to do once the screen is unlocked, when the planner asked to wait for it.
+        var waitsForUnlock: String?
+        /// Calls refused at once because the screen is locked: kept out of the steps.
+        var lockedCalls: Set<String> = []
+        /// This turn picks up work that waited for an unlock: the person was told already.
+        var resumed = false
         /// Keeps the Mac from idle sleep while the task runs.
         let activity: NSObjectProtocol
     }
@@ -76,19 +93,24 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// The planner is the person's Claude Code (`plannerOverride`: an executable to use instead, for tests).
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
-                home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions()) {
+                home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(), screen: ScreenLockSource? = nil,
+                unlockSettle: TimeInterval = 2) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
         self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
-                  phone: phone)
+                  phone: phone, screen: screen, unlockSettle: unlockSettle)
     }
 
-    /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts.
+    /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts. `screen` is the
+    /// host's unless given (tests); `unlockSettle` is how long after an unlock waiting work starts.
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
-                model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions()) {
+                model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(),
+                screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2) {
         self.host = host
         self.phone = phone
+        self.screen = screen ?? host.screen
+        self.unlockSettle = unlockSettle
         self.version = version
         self.harness = harness
         self.home = home
@@ -106,11 +128,15 @@ public actor LinkCoordinator: LinkServerDelegate {
         server.delegate = self
         server.start()
         await phone.attach(local: server)
+        let lockChanges = screen.changes()
         loops = [
             repeating(every: 0.4) { await $0.watchApprovals() },
             repeating(every: 1.0 / 3.0) { await $0.sendLiveFrame() },
             repeating(every: 2) { await $0.broadcastStatusIfChanged() },
             repeating(every: 60) { await $0.refreshPlanner() },
+            Task { [weak self] in
+                for await locked in lockChanges { await self?.screenChanged(locked: locked) }
+            },
         ]
     }
 
@@ -217,10 +243,18 @@ public actor LinkCoordinator: LinkServerDelegate {
         watchers[id] = nil
     }
 
-    /// Stops the person's running task, as `task.stop` does for a phone.
+    /// Stops the person's running task, as `task.stop` does for a phone; a task waiting for their computer to be
+    /// unlocked stops waiting.
     public func stopTask(_ taskID: String) throws {
-        guard let run = running, run.taskID == taskID, !runningHidden else { throw LinkError.notFound("That task is not running.") }
-        run.run.stop()
+        if let run = running, run.taskID == taskID, !runningHidden {
+            run.run.stop()
+            return
+        }
+        guard let thread = threads.values.first(where: { $0.unlockWaits.contains { $0.taskID == taskID } }) else {
+            throw LinkError.notFound("That task is not running.")
+        }
+        threads[thread.id]?.unlockWaits.removeAll { $0.taskID == taskID }
+        endWaiting(taskID, in: thread.id, status: "stopped", error: nil)
     }
 
     /// Answers an approval from this Mac, as `approval.respond` does for a phone.
@@ -508,40 +542,98 @@ public actor LinkCoordinator: LinkServerDelegate {
         }
     }
 
-    /// Starts the oldest waiting message's thread, if Aero is free.
+    /// Starts the oldest waiting message's thread, if Aero is free; with none, work that waited for their computer to
+    /// be unlocked, once it is.
     private func startNext() {
-        guard running == nil, let next = waitingMessages().first else { return }
+        guard running == nil else { return }
+        expireUnlockWaits()
+        let next: (threadID: String, wait: LinkUnlockWait?)
+        if let message = waitingMessages().first {
+            next = (message.threadID, nil)
+        } else if let wait = nextUnlockWait() {
+            next = (wait.threadID, wait.wait)
+        } else {
+            return
+        }
         do {
-            _ = try startTask(in: next.threadID)
+            _ = try startTask(in: next.threadID, resuming: next.wait)
         } catch {
-            // The planner can't run: the messages stay queued, and the phone sees why in the status.
+            // The planner can't run: the messages (and the work) stay waiting, and the phone sees why in the status.
             planner = LinkPlannerStatus(available: false, signedIn: planner.signedIn, model: planner.model,
                                         detail: (error as? LinkError)?.message ?? "\(error)")
             broadcastStatusIfChanged()
         }
     }
 
-    /// Answers the thread's unanswered messages (the one just sent, or all those waiting) in one task. Returns its id.
-    /// `tools` narrows the planner's tools (Aero's own turns).
-    private func startTask(in threadID: String, tools: [String]? = nil) throws -> String? {
+    // MARK: Waiting for an unlock
+
+    /// The oldest work waiting for an unlock, once the screen is unlocked and has been for `unlockSettle`.
+    private func nextUnlockWait(now: Date = Date()) -> (threadID: String, wait: LinkUnlockWait)? {
+        guard !screen.isLocked else { return nil }
+        if let unlockedAt, now.timeIntervalSince(unlockedAt) < unlockSettle { return nil }
+        return threads.values.filter { !$0.isHidden }
+            .flatMap { thread in thread.unlockWaits.map { (threadID: thread.id, wait: $0) } }
+            .min { $0.wait.since < $1.wait.since }
+    }
+
+    /// The screen locked or unlocked. Once unlocked (and settled), work that waited for it starts.
+    private func screenChanged(locked: Bool) async {
+        guard !locked else { return }
+        unlockedAt = Date()
+        guard threads.values.contains(where: { !$0.unlockWaits.isEmpty }) else { return }
+        if unlockSettle > 0 { try? await Task.sleep(nanoseconds: UInt64(unlockSettle * 1_000_000_000)) }
+        startNext()
+    }
+
+    /// Lets go of work that waited longer than `longestUnlockWait`: their computer stayed locked.
+    func expireUnlockWaits(now: Date = Date()) {
+        let oldest = Int64((now.timeIntervalSince1970 - Self.longestUnlockWait) * 1000)
+        for thread in threads.values {
+            for wait in thread.unlockWaits where wait.since < oldest {
+                threads[thread.id]?.unlockWaits.removeAll { $0.taskID == wait.taskID }
+                endWaiting(wait.taskID, in: thread.id, status: "failed", error: "Your computer stayed locked for a day, so I let this go.")
+            }
+        }
+    }
+
+    /// Ends a task that was waiting for an unlock: stopped from the phone, or let go.
+    private func endWaiting(_ taskID: String, in threadID: String, status: String, error: String?) {
+        var task = threads[threadID]?.event("\(taskID)-task") ?? LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
+        task.status = status
+        task.summary = status == "stopped" ? "Stopped" : nil
+        task.error = error
+        task.endedAt = LinkClock.nowMs()
+        task.at = task.endedAt ?? task.at
+        emit(task, in: threadID)
+        save(threadID)
+        broadcastStatusIfChanged()
+    }
+
+    /// Answers the thread's unanswered messages (the one just sent, or all those waiting) in one task, or picks up work
+    /// that waited for an unlock (`resuming`), as the same task. Returns its id. `tools` narrows the planner's tools
+    /// (Aero's own turns).
+    private func startTask(in threadID: String, tools: [String]? = nil, resuming wait: LinkUnlockWait? = nil) throws -> String? {
         guard running == nil, var thread = threads[threadID] else { return nil }
-        let messages = thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
-        guard !messages.isEmpty else { return nil }
-        let taskID = UUID().uuidString.lowercased()
+        let messages = wait != nil ? [] : thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
+        guard !messages.isEmpty || wait != nil else { return nil }
+        let taskID = wait?.taskID ?? UUID().uuidString.lowercased()
         let resume = thread.plannerSession != nil
         let session = thread.plannerSession ?? UUID().uuidString.lowercased()
         // The instructions stay the same from turn to turn (so the conversation stays cached); what changes (the
-        // time, the memory, what Aero texted them on its own) comes with the message.
+        // time, whether their computer is locked, the memory, what Aero texted them on its own) comes with the message.
         let memory = home.briefing()
         let digest = SHA256.hash(data: Data(memory.utf8)).map { String(format: "%02x", $0) }.joined()
         let sendMemory = !resume || thread.memoryDigest != digest || thread.turnsSinceMemory >= 20
-        var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil, ownMessages: thread.ownMessages)]
+        var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil, ownMessages: thread.ownMessages,
+                                                  screenLocked: screen.isLocked)]
         if let context = branchContext(thread) { parts.append(context) }
-        parts.append(messages.compactMap(\.text).joined(separator: "\n\n"))
+        if let wait { parts.append(AeroInstructions.unlocked(wait.task)) }
+        if !messages.isEmpty { parts.append(messages.compactMap(\.text).joined(separator: "\n\n")) }
         let instructions = AeroInstructions.make(macName: server.macName, home: home)
         let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume, tools: tools)
         thread.plannerSession = session
         thread.ownMessages = []
+        if let wait { thread.unlockWaits.removeAll { $0.taskID == wait.taskID } }
         if !thread.isHidden { turnsStarted += 1 }
         if sendMemory {
             thread.memoryDigest = digest
@@ -559,6 +651,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         running = RunningTask(taskID: taskID, threadID: thread.id, run: run, startedAt: now,
                               describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }),
                               activity: activity)
+        running?.resumed = wait != nil
         for var message in messages {
             message.queued = nil
             message.taskID = taskID
@@ -624,10 +717,6 @@ public actor LinkCoordinator: LinkServerDelegate {
                          "Aero can't use apps on your computer until it has Accessibility permission. On the computer: System Settings › Privacy & Security › Accessibility › Aero.",
                          taskID: taskID, settingsPane: "accessibility"), in: threadID)
         }
-        if Self.screenLocked() {
-            emit(.notice("\(taskID)-locked", "warning", "Your computer's screen is locked, so Aero can't see its windows until it's unlocked.",
-                         taskID: taskID), in: threadID)
-        }
     }
 
     private func pump(_ run: PlannerRun, taskID: String) async {
@@ -654,6 +743,17 @@ public actor LinkCoordinator: LinkServerDelegate {
             run.texts[id] = text
             emitText(id, text, streaming: false, run: run)
         case .toolStarted(let id, let tool, let input):
+            let name = StepDescriber.bareName(tool)
+            if name == UnlockOperation.name {
+                // Not work on the Mac: the text and the wait come when the turn ends.
+                run.unlockCalls[id] = (input["task"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return
+            }
+            if screen.isLocked, host.operations.operation(named: name)?.spec.needsScreen == true {
+                // Refused at once while the screen is locked: no step for the person to see fail.
+                run.lockedCalls.insert(id)
+                return
+            }
             if let writes = memoryCall(tool, input) {
                 // Aero's own notes: not work on the Mac. A write shows as a quiet line; a read shows nothing.
                 run.memoryCalls[id] = writes
@@ -691,6 +791,14 @@ public actor LinkCoordinator: LinkServerDelegate {
             emit(event, in: run.threadID)
             if let window = run.describer.window(of: input, output: nil) { run.liveTarget = window }
         case .toolFinished(let id, let output, let isError):
+            if let task = run.unlockCalls.removeValue(forKey: id) {
+                // Asked twice in a turn for different things: both wait.
+                if !isError, !task.isEmpty, run.waitsForUnlock != task {
+                    run.waitsForUnlock = [run.waitsForUnlock, task].compactMap { $0 }.joined(separator: "\n")
+                }
+                return
+            }
+            if run.lockedCalls.remove(id) != nil { return }
             if let writes = run.memoryCalls.removeValue(forKey: id) {
                 guard writes, var event = threads[run.threadID]?.event("\(taskID)-memory-\(id)") else { return }
                 event.status = isError ? "failed" : "done"
@@ -747,7 +855,14 @@ public actor LinkCoordinator: LinkServerDelegate {
         var task = threads[run.threadID]?.event("\(taskID)-task") ?? LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.endedAt = LinkClock.nowMs()
         task.at = task.endedAt ?? task.at
-        if run.run.wasStopped {
+        // The planner handed over what can only be done in a window: the task waits for an unlock, without Claude.
+        let waits = run.run.wasStopped || (threads[run.threadID]?.isHidden ?? true) ? nil : run.waitsForUnlock
+        if let waits {
+            task.status = "waiting"
+            task.endedAt = nil
+            task.error = nil
+            threads[run.threadID]?.unlockWaits.append(LinkUnlockWait(taskID: taskID, task: waits, since: LinkClock.nowMs()))
+        } else if run.run.wasStopped {
             task.status = "stopped"
             task.summary = "Stopped"
         } else if let failure {
@@ -784,6 +899,14 @@ public actor LinkCoordinator: LinkServerDelegate {
         // An approval nobody answered can't approve anything now.
         let unanswered = shownApprovals.filter { $0.value.threadID == run.threadID }.map(\.key)
         Task { [host] in for id in unanswered { await host.approvals.cancel(id: id) } }
+        if waits != nil, !run.resumed {
+            // Once per task, after the planner's own words: its own text, so the person is told (and notified) like
+            // any text from Aero. A turn that picks the work up and has to wait again says nothing more.
+            var text = LinkEvent(id: "\(taskID)-waiting", kind: "assistant")
+            text.text = Self.waitingText
+            text.streaming = false
+            emit(text, in: run.threadID)
+        }
         // The thread's status first, so the summary that goes with the task's end (to iCloud) already has it.
         threads[run.threadID]?.status = task.status == "failed" ? "failed" : "idle"
         emit(task, in: run.threadID)
@@ -970,8 +1093,4 @@ public actor LinkCoordinator: LinkServerDelegate {
         return id
     }
 
-    static func screenLocked() -> Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true
-    }
 }

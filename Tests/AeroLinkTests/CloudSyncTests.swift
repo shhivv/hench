@@ -66,6 +66,9 @@ final class ScriptedRun: PlannerRun, @unchecked Sendable {
     /// Ends a turn that waits.
     func release() { continuation.finish() }
 
+    /// More updates for a turn that waits, as if the planner went on.
+    func send(_ updates: [PlannerUpdate]) { updates.forEach { continuation.yield($0) } }
+
     var wasStopped: Bool { lock.withLock { stopped } }
 
     func stop() {

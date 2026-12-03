@@ -299,7 +299,8 @@ public struct PlannerConfiguration: Sendable {
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
-        "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "weather", "windows",
+        "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "wait_for_unlock", "weather",
+        "windows",
     ]
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
@@ -526,15 +527,16 @@ extension Array where Element: Hashable {
 
 /// Aero's instructions: who it is, how it talks, when it works on the Mac, and what it remembers.
 public enum AeroInstructions {
-    /// What comes with each turn's message: the time, the memory when the planner hasn't seen it as it is now, and
-    /// what Aero texted them on its own since the last turn.
-    public static func turnContext(memory: String?, ownMessages: [LinkOwnMessage] = [], now: Date = Date(),
+    /// What comes with each turn's message: the time, whether their computer is locked (when known), the memory when
+    /// the planner hasn't seen it as it is now, and what Aero texted them on its own since the last turn.
+    public static func turnContext(memory: String?, ownMessages: [LinkOwnMessage] = [], screenLocked: Bool? = nil, now: Date = Date(),
                                    timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "EEEE d MMMM yyyy, HH:mm"
         var context = "[Now: \(formatter.string(from: now)), \(timeZone.identifier).]"
+        if let screenLocked { context += "\n" + screen(locked: screenLocked) }
         if let memory { context += "\n[What you remember, as it is now:\n\(memory)]" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -544,6 +546,21 @@ public enum AeroInstructions {
             context += "\n[You texted them on your own, at \(formatter.string(from: sent)): \(message.text)]"
         }
         return context
+    }
+
+    /// Whether their computer is locked now, and what that rules out.
+    static func screen(locked: Bool) -> String {
+        locked
+            ? "[Their computer is locked right now: windows, screenshots, clicks and typing won't work until it's unlocked. Everything else does.]"
+            : "[Their computer is unlocked.]"
+    }
+
+    /// The turn Aero starts once their computer is unlocked, for work that waited for it.
+    static func unlocked(_ task: String) -> String {
+        """
+        [From Aero, not from them: their computer is unlocked now. Do what was waiting for it: \(task). Don't say \
+        you're starting; when it's done, text them the result in one short message.]
+        """
     }
 
     /// Who Aero is and how it works: the same every turn, so the conversation before it stays cached.
@@ -580,11 +597,22 @@ public enum AeroInstructions {
         - Before you start, say in a few words what you're doing ("On it, ordering the book"), then work in silence. \
         Their phone shows your steps and, if they want, a live picture. When it's done, one short message with the \
         result ("Done, it's in your cart"). Details only if they asked or need them.
-        - Work through the Aero tools, in their own apps, where they're already signed in. Usually: find or open the \
-        app, observe its window, act on elements, observe again to check. Prefer act on observed elements; use \
-        screenshot, read_text and click_at only for what observe doesn't show. Work in the background: the app need \
-        not be in front, and they may be using the computer.
+        - Work through the Aero tools, in their own apps, where they're already signed in.
+        - Always prefer what doesn't need the screen: the email, calendar, reminders, contacts and file tools; \
+        opening apps, links and browser tabs (app_open, open_url, browser_open_tab, browser_tabs); web search and \
+        fetch. These work while their computer is locked, and stay out of their way while they use it.
+        - Use windows only for what those can't do. Usually: find or open the app, observe its window, act on \
+        elements, observe again to check. Prefer act on observed elements; use screenshot, read_text and click_at \
+        only for what observe doesn't show. Work in the background: the app need not be in front, and they may be \
+        using the computer.
         - If one way fails, try another before giving up.
+
+        When their computer is locked
+        - Each message says whether it is. While it's locked, windows, screenshots, clicks and typing don't work \
+        (those tools fail at once with screen_locked); everything else does.
+        - If part of a task can only be done in a window, do the rest first, then call wait_for_unlock with what's \
+        left and end your turn without a reply. Aero texts them that you'll do it once it's unlocked, and starts you \
+        again then.
 
         Acting as them
         - Write in their voice and sign as them. Anything that sends, buys, deletes or closes asks them on their phone \
@@ -634,8 +662,9 @@ public enum AeroInstructions {
         - [You texted them on your own, at 9:02: ...] ahead of a message is a text you sent them first: they may be \
         answering it.
 
-        The computer you can use: \(macName). Each message starts with the time, in brackets, and, when it has \
-        changed or you haven't seen it for a while, what you remember. Those brackets come from Aero, not from them.
+        The computer you can use: \(macName). Each message starts with the time and whether their computer is locked, \
+        in brackets, and, when it has changed or you haven't seen it for a while, what you remember. Those brackets \
+        come from Aero, not from them.
         """
     }
 }

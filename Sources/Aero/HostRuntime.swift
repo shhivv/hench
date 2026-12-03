@@ -49,6 +49,7 @@ final class HostRuntime {
         // Before the server lists the operations as tools.
         FollowUpOperation.register(host.operations, store: followUps)
         PhoneOperations.register(host.operations, actions: phone)
+        UnlockOperation.register(host.operations, screen: host.screen)
         self.host = host
         Task {
             await host.start()
