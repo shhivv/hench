@@ -1,0 +1,40 @@
+import { NativeModule, requireOptionalNativeModule } from 'expo';
+
+import type {
+  AccountStatus,
+  AeroCloudModuleEvents,
+  CloudRecord,
+  NotificationStatus,
+  OpenedNotification,
+} from './AeroCloud.types';
+
+declare class AeroCloudModule extends NativeModule<AeroCloudModuleEvents> {
+  accountStatus(): Promise<AccountStatus>;
+  /** Starts syncing the private database's `Aero` zone (once): it fetches at once, and on every push. */
+  start(): Promise<void>;
+  stop(): void;
+  /** The `Mac` records in the copy. */
+  macs(): Promise<CloudRecord[]>;
+  /** The copy of one Mac (with every `Mac` record), or of every Mac with `null`. */
+  records(mac: string | null): Promise<CloudRecord[]>;
+  fetchNow(): Promise<void>;
+  /** Saves `command.<mac>.<uuid>` with `json` (encrypted) and sends it at once. */
+  saveCommand(mac: string, device: string, uuid: string, json: string): Promise<void>;
+  /** Takes back a command the Mac hasn't handled: dropped when unsent, deleted otherwise. */
+  cancelCommand(name: string): Promise<void>;
+  deleteReply(name: string): Promise<void>;
+  /** Saves `device.<id>` with `info` (encrypted JSON) and `seenAt` now. */
+  saveDevice(id: string, info: string): Promise<void>;
+  notificationStatus(): Promise<NotificationStatus>;
+  /** Asks to show notifications (iOS asks once) and registers for them when allowed. */
+  requestNotifications(): Promise<NotificationStatus>;
+  /** Saves the `Alert` subscription (fires on creation; the extension puts the words in). */
+  subscribeToAlerts(): Promise<void>;
+  /** The thread on screen, whose notifications don't show while the app is in front. */
+  setVisibleThread(thread: string | null): void;
+  /** The notification whose tap opened the app, once. */
+  takeOpenedNotification(): OpenedNotification | null;
+}
+
+/** Null where the native side isn't built in (an older build, tests): iCloud is then unavailable. */
+export default requireOptionalNativeModule<AeroCloudModule>('AeroCloud');

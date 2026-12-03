@@ -22,7 +22,20 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
+      },
+      "entitlements": {
+        "com.apple.developer.icloud-container-identifiers": [
+          "iCloud.com.aero.app"
+        ],
+        "com.apple.developer.icloud-services": [
+          "CloudKit"
+        ],
+        "com.apple.developer.icloud-container-environment": "Production",
+        "aps-environment": "development"
       }
     },
     "plugins": [
@@ -53,7 +66,16 @@
         {
           "faceIDPermission": "Aero asks for Face ID before your Mac buys or deletes anything."
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "17.0"
+          }
+        }
+      ],
+      "./plugins/withAeroCloud"
     ],
     "experiments": {
       "typedRoutes": true,
