@@ -267,6 +267,21 @@ final class WorkFoldTests: XCTestCase {
         XCTAssertNil(WorkFold.answering(in: threads, records: [], interrupted: interrupted))
     }
 
+    func testWorkWaitingForTheComputerToUnlockIsLiveAndHasNotEnded() throws {
+        let events = [
+            user("u1", "Export my deck as a PDF", task: "t1"),
+            step("s1", "t1", "done", app: "Keynote", title: "Opening Keynote"),
+            task("t1", "waiting"),
+        ]
+        let record = try XCTUnwrap(records(events).first)
+        XCTAssertEqual(record.state, .locked)
+        XCTAssertTrue(record.isLive, "it shows Stop and stays at the top")
+        XCTAssertNil(record.endedAt, "it hasn't ended, so no duration")
+        XCTAssertNil(record.reply)
+        XCTAssertEqual(WorkText.line(record), "Waiting for this computer to be unlocked")
+        XCTAssertFalse(WorkFold.interrupted(in: [thread(events)], running: nil).contains("t1"), "waiting isn't left running")
+    }
+
     func testHowWorkReads() throws {
         var work = try XCTUnwrap(records(emailSam).first)
         work.apps = []

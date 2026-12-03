@@ -130,6 +130,7 @@ private struct OutcomeCard: View {
         switch record.state {
         case .working: ProgressView().controlSize(.small).swaps()
         case .waiting: Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.attention).swaps()
+        case .locked: Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Theme.secondary).swaps()
         case .done: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.success).swaps()
         case .failed: Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.failure).swaps()
         case .stopped: Image(systemName: "stop.fill").font(.system(size: 10)).foregroundStyle(Theme.tertiary).swaps()

@@ -375,6 +375,8 @@ private struct WorkRow: View {
                     ProgressView().controlSize(.mini).swaps()
                 case .waiting:
                     Image(systemName: "hand.raised.fill").font(.system(size: 11)).foregroundStyle(Theme.attention).swaps()
+                case .locked:
+                    Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Theme.secondary).swaps()
                 default:
                     Text(WorkText.when(Date(milliseconds: record.startedAt))).font(.system(size: 10)).foregroundStyle(Theme.tertiary)
                         .swaps()

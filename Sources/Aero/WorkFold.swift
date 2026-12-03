@@ -8,6 +8,8 @@ struct WorkRecord: Identifiable, Equatable {
         case working
         /// Working, and waiting for the person to allow something.
         case waiting
+        /// Waiting for this computer to be unlocked: it needs the screen, and goes on by itself once unlocked.
+        case locked
         case done
         case stopped
         case failed
@@ -59,7 +61,7 @@ struct WorkRecord: Identifiable, Equatable {
         }
     }
 
-    var isLive: Bool { state == .working || state == .waiting }
+    var isLive: Bool { state == .working || state == .waiting || state == .locked }
 
     /// The step running now, or else the latest.
     var current: LinkEvent? { steps.last { $0.status == "running" } ?? steps.last }
@@ -151,6 +153,7 @@ enum WorkFold {
                 state = pending == nil ? .working : .waiting
             } else {
                 switch task?.status {
+                case "waiting": state = .locked
                 case "failed": state = .failed
                 // Still "running": Aero quit while it did.
                 case "stopped", "running": state = .stopped
@@ -158,15 +161,16 @@ enum WorkFold {
                 }
             }
             let startedAt = task?.startedAt ?? taskEntries[0].event.at
-            var endedAt = running ? nil : task?.endedAt
-            if !running, endedAt == nil, task?.status != "running", let last = steps.last {
+            let ended = !running && state != .locked
+            var endedAt = ended ? task?.endedAt : nil
+            if ended, endedAt == nil, task?.status != "running", let last = steps.last {
                 endedAt = last.at + Int64(last.elapsedMs ?? 0)
             }
             let fallback = thread.title.isEmpty ? "Something you asked for" : thread.title
             return WorkRecord(taskID: taskID, threadID: thread.id, request: requests[taskID]?.joined(separator: "\n") ?? fallback,
                               opening: openings[taskID]?.joined(separator: "\n\n"), entries: taskEntries, state: state,
                               apps: apps(of: steps), startedAt: startedAt, endedAt: endedAt, note: running ? notes[taskID] : nil,
-                              reply: running ? nil : replies[taskID]?.joined(separator: "\n\n"),
+                              reply: ended ? replies[taskID]?.joined(separator: "\n\n") : nil,
                               error: state == .failed ? task?.error : nil, pending: pending, notices: notices[taskID] ?? [])
         }
     }
@@ -230,7 +234,7 @@ enum StepLook: Equatable {
         case "failed":
             switch state {
             case .done: self = .workedAround
-            case .working, .waiting: self = .retrying
+            case .working, .waiting, .locked: self = .retrying
             case .stopped: self = .stopped
             case .failed: self = .failed
             }
@@ -259,6 +263,7 @@ enum WorkText {
         switch record.state {
         case .working: return "Working\(place)"
         case .waiting: return "Waiting for you"
+        case .locked: return "Waiting for this computer to be unlocked"
         case .done: return "Done\(place)"
         case .failed: return "Couldn’t finish\(place)"
         case .stopped: return "Stopped"
@@ -274,6 +279,7 @@ enum WorkText {
         switch record.state {
         case .working: return record.note ?? record.current?.title ?? outcome(record)
         case .waiting: return record.pending?.title ?? outcome(record)
+        case .locked: return outcome(record)
         default: return "\(outcome(record)) · \(stepCount(record.steps.count))"
         }
     }
