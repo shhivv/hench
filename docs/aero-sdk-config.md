@@ -63,3 +63,5 @@ Keys delivered in a configuration profile are forced, so users cannot change the
 The preference domain is `com.getaero.app`, the app's bundle ID. It was `com.aero.app` until another developer's
 claim on that ID moved the app, and `com.thirdhand.app` before the app was renamed: Aero copies the user's own settings
 from the newest of those that has any on first launch, but profiles that force settings have to name `com.getaero.app`.
+Settings of what Aero no longer has (the relay's `AeroRelayURL`, the ChatGPT and Codex planners', the bundled arc-cua
+driver's) are deleted from `com.getaero.app` at launch (`HostPaths.retiredPreferences`).

@@ -72,6 +72,19 @@ final class LegacyPreferencesTests: XCTestCase {
         XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:older")
     }
 
+    func testRetiredSettingsAreDeletedFromAerosDomainOnly() {
+        for domain in [legacy, current] {
+            CFPreferencesSetValue("AeroRelayURL" as CFString, "wss://relay.example.com" as CFString, domain as CFString,
+                                  kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        }
+        CFPreferencesSetValue("TextsFirst" as CFString, false as CFBoolean, current as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        XCTAssertEqual(HostPaths.forgetRetiredPreferences(in: current), 1)
+        XCTAssertNil(value("AeroRelayURL", in: current))
+        XCTAssertEqual(value("TextsFirst", in: current) as? Bool, false, "settings in use stay")
+        XCTAssertEqual(value("AeroRelayURL", in: legacy) as? String, "wss://relay.example.com", "the old domain is left as it was")
+        XCTAssertEqual(HostPaths.forgetRetiredPreferences(in: current), 0)
+    }
+
     func testSettingsComeFromTheNewestEarlierDomainOnly() {
         CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:newer" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         CFPreferencesSetValue("DebugGrounding" as CFString, true as CFBoolean, older as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)

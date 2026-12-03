@@ -51,6 +51,24 @@ public enum HostPaths {
         return 0
     }
 
+    /// Settings of directions Aero dropped: the relay, the ChatGPT and Codex planners, the bundled arc-cua driver,
+    /// grounding and the ultrafast loop, and the Composio key. Nothing reads them now.
+    public static let retiredPreferences = ["AeroRelayURL", "ArcDriver", "ArcPackage", "ArcSettle", "ChatGPTClientID", "ChatGPTHostID",
+                                            "CodexEffort", "CodexModel", "ComposioKeyRemoved", "DebugGrounding", "Ultrafast"]
+
+    /// Deletes the retired settings from Aero's own domain, where `adoptLegacyPreferences` may have copied them. The
+    /// earlier bundle IDs' domains are left as they were. Returns how many it deleted.
+    @discardableResult
+    public static func forgetRetiredPreferences(_ keys: [String] = retiredPreferences, in domain: String = HostConfig.domain) -> Int {
+        let user = kCFPreferencesCurrentUser, host = kCFPreferencesAnyHost
+        let present = Set(CFPreferencesCopyKeyList(domain as CFString, user, host) as? [String] ?? [])
+        let retired = keys.filter(present.contains)
+        guard !retired.isEmpty else { return 0 }
+        CFPreferencesSetMultiple(nil, retired as CFArray, domain as CFString, user, host)
+        CFPreferencesSynchronize(domain as CFString, user, host)
+        return retired.count
+    }
+
     public static var ledgers: URL { supportDirectory.appendingPathComponent("ledgers", isDirectory: true) }
     public static var tasks: URL { supportDirectory.appendingPathComponent("tasks", isDirectory: true) }
     public static var traces: URL { supportDirectory.appendingPathComponent("traces", isDirectory: true) }
