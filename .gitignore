@@ -8,6 +8,9 @@ Third Hand.app/
 
 .aero-signing-identity
 .thirdhand-signing-identity
+# The path of the Developer ID provisioning profile build.sh embeds for Aero Cloud, and profiles themselves.
+.aero-provisioning-profile
+*.provisionprofile
 
 # Local credentials and diagnostics
 .env

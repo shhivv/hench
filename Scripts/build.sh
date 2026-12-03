@@ -46,8 +46,74 @@ ARC_RUNTIME="$(bash Scripts/bundle-arc-cua.sh "$IDENTITY")"
 rm -rf "$APP/Contents/Resources/arc-cua"
 ditto "$ARC_RUNTIME" "$APP/Contents/Resources/arc-cua"
 rm -f "$APP/Contents/Resources/arc-cua/.complete"
+
+# Aero Cloud (docs/aero-cloud.md) needs iCloud and push entitlements, which macOS grants only with a provisioning
+# profile. When the untracked file .aero-provisioning-profile names a Developer ID profile for this app (its path, on
+# one line), the profile is embedded and the app is signed with Resources/Aero.cloud.entitlements; otherwise it is
+# signed exactly as before, and Aero Cloud stays off. A profile that doesn't fit stops the build, because macOS won't
+# launch an app whose entitlements its profile doesn't grant.
+ENTITLEMENTS="Resources/Aero.entitlements"
+PROFILE_FILE="$ROOT/.aero-provisioning-profile"
+rm -f "$APP/Contents/embedded.provisionprofile"
+if [[ -f "$PROFILE_FILE" ]]; then
+    CLOUD_ENTITLEMENTS="Resources/Aero.cloud.entitlements"
+    PROFILE="$(head -n 1 "$PROFILE_FILE")"
+    PROFILE="${PROFILE/#\~/$HOME}"
+    if [[ ! -f "$PROFILE" ]]; then
+        echo "The provisioning profile named in .aero-provisioning-profile doesn't exist: $PROFILE" >&2
+        exit 1
+    fi
+    DECODED="$(mktemp)"
+    trap 'rm -f "$DECODED"' EXIT
+    if ! security cms -D -i "$PROFILE" > "$DECODED" 2>/dev/null; then
+        echo "Could not read the provisioning profile: $PROFILE" >&2
+        exit 1
+    fi
+    plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$2" 2>/dev/null; }
+    APP_ID="$(plist_value com.apple.application-identifier "$CLOUD_ENTITLEMENTS")"
+    if [[ "$(plist_value Entitlements:com.apple.application-identifier "$DECODED" || true)" != "$APP_ID" ]]; then
+        echo "The provisioning profile is not for $APP_ID: $PROFILE" >&2
+        exit 1
+    fi
+    TEAM="$(plist_value com.apple.developer.team-identifier "$CLOUD_ENTITLEMENTS")"
+    if [[ "$(plist_value TeamIdentifier:0 "$DECODED" || true)" != "$TEAM" || "$APP_ID" != "$TEAM.$BUNDLE_ID" ]]; then
+        echo "The provisioning profile, the cloud entitlements and the bundle ID must all be team $TEAM's $BUNDLE_ID." >&2
+        exit 1
+    fi
+    EXPIRES="$(plutil -extract ExpirationDate raw -o - "$DECODED" 2>/dev/null || true)"
+    if [[ -z "$EXPIRES" || "$EXPIRES" < "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+        echo "The provisioning profile has expired ($EXPIRES). Download a new one: $PROFILE" >&2
+        exit 1
+    fi
+    # The profile must name the pinned certificate; it is never a reason to sign with another.
+    PINNED="$(printf '%s' "$IDENTITY" | tr '[:lower:]' '[:upper:]')"
+    CERTIFIED=false
+    for ((index=0; ; index++)); do
+        CERTIFICATE="$(plutil -extract "DeveloperCertificates.$index" raw -o - "$DECODED" 2>/dev/null)" || break
+        if [[ "$(printf '%s' "$CERTIFICATE" | base64 -D | shasum -a 1 | awk '{print toupper($1)}')" == "$PINNED" ]]; then
+            CERTIFIED=true
+            break
+        fi
+    done
+    if ! $CERTIFIED; then
+        echo "The provisioning profile doesn't include the pinned signing certificate ($IDENTITY). Make it for that certificate." >&2
+        exit 1
+    fi
+    # And it must grant every entitlement the app claims beyond the hardened runtime's own.
+    for KEY in $(plutil -p "$CLOUD_ENTITLEMENTS" | sed -n 's/^  "\([^"]*\)" =>.*/\1/p'); do
+        if [[ "$KEY" == com.apple.security.* ]]; then continue; fi
+        if ! plist_value "Entitlements:$KEY" "$DECODED" >/dev/null; then
+            echo "The provisioning profile doesn't grant $KEY. Add the capability to the App ID and download the profile again." >&2
+            exit 1
+        fi
+    done
+    cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+    ENTITLEMENTS="$CLOUD_ENTITLEMENTS"
+    echo "Embedding the Developer ID provisioning profile: Aero Cloud (iCloud) is on."
+fi
+
 echo "Signing with the pinned Apple identity…"
-codesign --force --options runtime --timestamp --entitlements Resources/Aero.entitlements --sign "$IDENTITY" "$APP"
+codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
 # Certificate-signed updates must continue to satisfy the installed identity.
