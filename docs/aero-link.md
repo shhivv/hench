@@ -1,9 +1,10 @@
 # Aero Link: the iPhone app and the Mac
 
-Aero Link is how the Aero iPhone app runs tasks on the user's Mac. The user types a request on the phone; the Mac
-plans it with Claude and carries it out through Aero SDK, in the user's own apps and browser, where the user is
-already signed in. The phone shows what is happening (each step, and a live picture of the window being worked
-in), and asks the user to approve anything risky.
+Aero Link is how the Aero iPhone app talks to Aero on the user's Mac. Aero is the user's clone: they text it, as they
+would a person, in one ongoing conversation. It answers, remembers, and when a message needs it, does the work on
+the Mac through Aero SDK, in the user's own apps and browser, where the user is already signed in. The phone shows
+that work as it happens (each step, and a live picture of the window being worked in), and asks the user to approve
+anything risky. The Mac holds everything: the conversation, the memory and the files.
 
 ```
 iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
@@ -92,16 +93,35 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `type` | Fields | `data` in the result |
 |---|---|---|
 | `status` | | `Status` |
-| `threads.list` | `limit?` (default 50) | `{"threads": [ThreadSummary]}`, newest first |
+| `message.send` | `text`, `thread_id?` (omit for the main thread) | `{"thread_id", "event_id", "task_id"?}` (below) |
+| `threads.list` | `limit?` (default 50) | `{"threads": [ThreadSummary]}`: the main thread first, then side threads, newest first |
 | `thread.get` | `thread_id` | `Thread` |
-| `thread.delete` | `thread_id` | `{}` |
-| `task.start` | `text`, `thread_id?` (omit for a new thread) | `{"thread_id", "task_id"}`; `busy` while another task runs |
+| `thread.branch` | `thread_id`, `event_id` (a `user` or `assistant` event) | `{"thread": ThreadSummary}`: a new side thread from that message |
+| `thread.delete` | `thread_id` (a side thread; the main thread can't be deleted) | `{}` |
+| `tasks.list` | `limit?` (default 50) | `{"tasks": [TaskSummary]}`: Aero's work on the Mac, across threads, newest first |
 | `task.stop` | `task_id` | `{}` |
 | `approval.respond` | `approval_id`, `decision`: `"approve"` or `"deny"` | `{}`; `not_found` when it was already decided or expired |
 | `live.watch` | `task_id?` | `{}`; frames follow (below) |
 | `live.unwatch` | | `{}` |
 | `ping` | | `{"at"}` |
 | `device.unpair` | | `{}`; the Mac forgets this iPhone (its token stops working) and closes the connection |
+
+### Conversation
+
+There is one **main thread** (`id: "main"`, always there): the conversation with Aero. A **side thread** starts from
+one message of another thread (`thread.branch`) and carries that message as its first event (`kind: "branch"`); it
+is for following one thing up without crowding the main thread.
+
+`message.send` adds the user's message to a thread at once (a `user` event) and returns its `event_id`. Aero answers
+every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed` or
+`stopped`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
+`task_id`. Most tasks are only words: no steps. A task with steps is **work on the Mac**, which the phone shows as
+such and `tasks.list` lists.
+
+The Mac does one task at a time. A message sent while Aero is busy waits: its `user` event has `queued: true` until
+its task starts, when it is sent again with `queued: false` and the `task_id` (the result of `message.send` then has
+no `task_id`). Messages waiting in the same thread are answered together, in one task, in the order they were sent.
+`task.stop` stops the running task; messages still waiting are answered after it.
 
 ### Pushes (Mac → phone)
 
@@ -123,16 +143,26 @@ type Status = {
             detail?: string},              // why it is unavailable, in a sentence
   busy: boolean,
   running_task?: {task_id: string, thread_id: string},
+  queued: number,                        // messages waiting for their turn, across threads
 }
 
 type ThreadSummary = {id: string, title: string, created_at: number, updated_at: number,
-                      status: "idle" | "running" | "failed", preview: string}
+                      status: "idle" | "running" | "failed", preview: string,
+                      kind: "main" | "side",
+                      parent?: {thread_id: string, event_id: string}}   // where a side thread branched from
 type Thread = ThreadSummary & {events: Event[]}
+
+// Work on the Mac: a task that took at least one step.
+type TaskSummary = {task_id: string, thread_id: string, title: string,   // the message it answered
+                    status: "running" | "done" | "failed" | "stopped", started_at: number, ended_at?: number,
+                    step_count: number, apps: string[]}                   // apps it worked in, in order
 
 // An event with an `id` already seen replaces the earlier one (steps, approvals, tasks and streamed text are
 // sent again as they change). `seq` increases with every send within a thread, updates included.
 type Event = {id: string, seq: number, at: number, task_id?: string} & (
-  | {kind: "user", text: string}
+  | {kind: "user", text: string, queued?: boolean}               // queued: waiting for Aero to be free
+  | {kind: "branch", from: {thread_id: string, event_id: string},  // a side thread's first event:
+     role: "user" | "assistant", text: string}                    //   the message it branched from
   | {kind: "assistant", text: string, streaming: boolean}      // the planner's words to the user; text so far
   | {kind: "step", tool: string, title: string, detail?: string,
      app?: {name: string, bundle_id?: string, pid?: number}, window_id?: number,
@@ -147,6 +177,12 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
      action?: {kind: "open_settings_on_mac", pane: "accessibility" | "screen_recording" | "automation"}}
 )
 ```
+
+A step that failed in a task that still ended `done` was worked around: Aero found another way. The phone shows it
+as such, not as a failure.
+
+Notices about the Mac (Accessibility missing, the screen locked) are sent only when a task first does work on the
+Mac that needs it, never for a task that is only words.
 
 Step titles are plain sentences a person reads at a glance: "Opening Mail", "Clicking “Send”", "Typing in
 “Subject”", "Reading Safari's page", "Running File › Save". Reading steps (observe, windows, apps) of the same app
@@ -180,6 +216,29 @@ and not the ones whose effect policy cannot see (shell commands, raw scripts, pa
 group; Aero's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
 own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs. Claude Code's own login (the user's
 Claude subscription) pays for it, or an Anthropic API key the user saved in Aero, passed as `ANTHROPIC_API_KEY`.
+
+### Memory and files
+
+Aero's memory and files are plain files on the Mac, in a folder the user can open: `~/Aero/`.
+
+```
+~/Aero/
+  README.md          what this folder is
+  memory/
+    MEMORY.md        the index: one line per memory file, what it holds
+    me.md            who the user is: name, work, people, how they write, what they like
+    …                one file per topic, as Aero sees fit (people/sam.md, travel.md, ongoing.md)
+  files/             anything Aero saves for the user
+```
+
+Each task's system prompt carries `MEMORY.md` and `me.md`; Aero reads the other files when a message touches them,
+and writes what it learns that will matter later (a fact, a preference, how something is done, what is ongoing),
+with Aero SDK's file tools. Being plain files, the memory outlives any one planner: a different harness, or a local
+model, reads the same folder.
+
+Aero writes like the user texting a capable friend who is them: short, plain, no preamble. It works on the Mac only
+when a message needs it, says in a few words what it is about to do, and reports the result. When it acts for the
+user (a reply, a booking), it does it as the user would, in their voice.
 
 ## Approvals
 
