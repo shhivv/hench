@@ -29,7 +29,11 @@ Both sides follow it exactly; a change to it changes both.
   anything is sent. No certificate authority is involved, and no other certificate is accepted.
 - The phone tries the addresses the QR code listed, in order, and remembers the last one that worked. The first is
   the Mac's Bonjour host name (`name.local`), which follows the Mac when its IP address changes. Away from home it
-  reaches the Mac at any listed address that is reachable, for example a Tailscale address. There is no relay server.
+  reaches the Mac at any listed address that is reachable, for example a Tailscale address.
+- When the Mac has a **relay** configured, the phone can also reach it from any network through the relay, a small
+  Cloudflare Worker the Mac keeps a connection open to. The phone and the Mac then encrypt everything end to end
+  (Noise NK, with the Mac's key from the QR code), and this protocol runs unchanged inside. The relay, the handshake
+  and how the phone chooses between the two are in `aero-relay.md`.
 
 ## Pairing
 
@@ -37,11 +41,13 @@ Both sides follow it exactly; a change to it changes both.
 
    ```
    aero://pair?v=1&id=<mac id>&n=<mac name>&h=<host>,<host>…&p=<port>&fp=<fingerprint>&c=<pairing code>
+                 [&k=<Mac's relay key>&r=<relay URL>]
    ```
 
    Values are percent-encoded. `h` lists every address worth trying, best first: the Bonjour host name
    (`name.local`), the LAN IPv4 addresses, then any Tailscale (`100.64.0.0/10`) address. The **pairing code** is
    128 random bits, base64url, valid for **5 minutes** and **one use**. The Mac ID is a UUID made once per Mac.
+   `k` and `r` are there only when the Mac has a relay (`aero-relay.md`); the phone uses them only together.
 2. The phone scans it, connects to the first host that completes TLS with the pinned fingerprint, and sends
    `pair` (below). The Mac checks the code, makes a **device token** (256 random bits, base64url), stores only its
    SHA-256, and answers `paired` with the token. The phone keeps the Mac's record and the token in the iOS Keychain
@@ -76,6 +82,10 @@ answers each with a `result` carrying the same `id`. Messages the Mac sends on i
 // Mac → phone
 {"type": "result", "id": "1", "ok": true, "data": {"mac": {"id": "…", "name": "…"}, "protocol": 1}}
 ```
+
+When the Mac has a relay, both results also carry
+`"relay": {"url": "<relay URL>", "key": "<Mac's relay key>", "credential": "<device credential>"}`, which the phone
+keeps for its next connection through the relay (`aero-relay.md`).
 
 ### Results and errors
 

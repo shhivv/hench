@@ -2,13 +2,13 @@
 // everything, and the relay's own rules (a Mac proves its key, a phone shows a credential its Mac signed) are the only
 // gate. When accounts come, they live on this same Worker:
 //
-// - A Mac signs in once (an account token in the `Authorization` header of its connection), and `authorizeMac`
-//   checks the token and that the account's subscription covers the relay.
+// - A Mac signs in once (an account token in the `Authorization` header of its connection), and
+//   `authorizeConnection` (role `mac`) checks the token and that the account's subscription covers the relay.
 // - `mayRegisterMac` ties a new Mac id to the account instead of trusting the first key that claims it, which also
 //   lets an account move a Mac id to a new key (after the Mac's keychain was reset).
-// - `authorizePhone` can stay open: a phone is already limited to Macs that issued it a credential.
+// - For role `phone` it can stay open: a phone is already limited to Macs that issued it a credential.
 //
-// Each returns null to let the request through, or a Response to refuse it.
+// `authorizeConnection` returns null to let the request through, or a Response to refuse it.
 
 import type { Env } from './env';
 
