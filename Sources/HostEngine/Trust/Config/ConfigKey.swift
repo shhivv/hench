@@ -14,7 +14,6 @@ public enum ConfigKey: String, CaseIterable, Codable, Sendable {
     case auditLogDirectory = "AuditLogDirectory"
     case auditExportCommand = "AuditExportCommand"
     case tracesEnabled = "TracesEnabled"
-    case telemetryEnabled = "TelemetryEnabled"
     case killSwitchOnUserInput = "KillSwitchOnUserInput"
     case killSwitchHotkey = "KillSwitchHotkey"
     case maxConcurrentTasks = "MaxConcurrentTasks"
@@ -42,7 +41,6 @@ public enum ConfigKey: String, CaseIterable, Codable, Sendable {
             config.auditLogDirectory = HostPaths.expand(path)
         case .auditExportCommand: config.auditExportCommand = try command(value)
         case .tracesEnabled: config.tracesEnabled = try bool(value)
-        case .telemetryEnabled: config.telemetryEnabled = try bool(value)
         case .killSwitchOnUserInput: config.killSwitchOnUserInput = try bool(value)
         case .killSwitchHotkey:
             let chord = try KeyChord(parsing: try string(value))
@@ -72,7 +70,6 @@ public enum ConfigKey: String, CaseIterable, Codable, Sendable {
         case .auditLogDirectory: return .string(config.auditLogDirectory)
         case .auditExportCommand: return config.auditExportCommand.map { .array($0.map(JSONValue.string)) } ?? .null
         case .tracesEnabled: return .bool(config.tracesEnabled)
-        case .telemetryEnabled: return .bool(config.telemetryEnabled)
         case .killSwitchOnUserInput: return .bool(config.killSwitchOnUserInput)
         case .killSwitchHotkey: return .string(config.killSwitchHotkey.description)
         case .maxConcurrentTasks: return .number(Double(config.maxConcurrentTasks))

@@ -24,7 +24,6 @@ If a value has the wrong type, the host ignores it, keeps the value from the lay
 | `AuditLogDirectory` | path | `~/Library/Application Support/Aero/audit` | Where the hash-chained audit log is written. |
 | `AuditExportCommand` | string or array of strings | none | A command that receives each batch of new audit records as JSON lines on stdin. A string runs through `/bin/sh -c`. An array runs directly, with the first item as the executable. If the command fails, the batch is sent again with the next one. |
 | `TracesEnabled` | bool | `false` | Records redacted step traces for training an on-device model. Traces stay on this Mac. |
-| `TelemetryEnabled` | bool | `false` | Sends anonymous usage telemetry. |
 | `KillSwitchOnUserInput` | bool | `false` | Stops running tasks when someone uses the local keyboard or mouse. The host's own input is marked and ignored. Off by default because on a person's own Mac the host works in the background while they keep working; turn it on for dedicated, unattended agent Macs. The hotkey stops tasks either way. |
 | `KillSwitchHotkey` | chord string | `CTRL+ALT+MOD+PERIOD` (⌃⌥⌘.) | A global chord that stops every running task. It uses arc-cua chord syntax and needs at least one modifier. |
 | `MaxConcurrentTasks` | integer, 1–16 | `2` | The number of tasks that can run at once. Further tasks wait in `QUEUED`. |

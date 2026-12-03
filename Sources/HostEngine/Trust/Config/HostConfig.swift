@@ -52,8 +52,6 @@ public struct HostConfig: Equatable, Sendable {
     public var auditExportCommand: [String]?
     /// Record redacted training traces on this Mac. Off by default; traces never leave the Mac.
     public var tracesEnabled = false
-    /// Send anonymous usage telemetry. Off by default.
-    public var telemetryEnabled = false
     /// Stop running tasks when anyone touches the keyboard or mouse. Off by default: on a person's own Mac the
     /// host works in the background while they keep working. Turn it on for dedicated, unattended agent Macs.
     public var killSwitchOnUserInput = false

@@ -19,7 +19,6 @@ final class HostConfigTests: XCTestCase {
         let config = loaded.config
         XCTAssertEqual(config, HostConfig.defaults)
         XCTAssertFalse(config.tracesEnabled)
-        XCTAssertFalse(config.telemetryEnabled)
         XCTAssertFalse(config.killSwitchOnUserInput)
         XCTAssertTrue(config.rawInputToolsEnabled.allows(.local))
         XCTAssertFalse(config.rawInputToolsEnabled.allows(.remote))
