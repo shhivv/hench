@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 import HostEngine
 import HostKit
@@ -35,6 +36,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         var lastStep: (eventID: String, foldKey: String?)?
         var stepCount = 0
         var texts: [String: String] = [:]
+        /// Tool calls on Aero's own memory and files: kept out of the steps. The value says whether it writes.
+        var memoryCalls: [String: Bool] = [:]
         var liveTarget: (pid: Int32?, windowID: UInt32?)?
         var lastFrame: Int?
         var frameSeq = 0
@@ -297,13 +300,25 @@ public actor LinkCoordinator: LinkServerDelegate {
         let messages = thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
         guard !messages.isEmpty else { return nil }
         let taskID = UUID().uuidString.lowercased()
-        var request = messages.compactMap(\.text).joined(separator: "\n\n")
-        if let context = branchContext(thread) { request = context + "\n\n" + request }
         let resume = thread.plannerSession != nil
         let session = thread.plannerSession ?? UUID().uuidString.lowercased()
+        // The instructions stay the same from turn to turn (so the conversation stays cached); what changes (the
+        // time, the memory) comes with the message.
+        let memory = home.briefing()
+        let digest = SHA256.hash(data: Data(memory.utf8)).map { String(format: "%02x", $0) }.joined()
+        let sendMemory = !resume || thread.memoryDigest != digest || thread.turnsSinceMemory >= 20
+        var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil)]
+        if let context = branchContext(thread) { parts.append(context) }
+        parts.append(messages.compactMap(\.text).joined(separator: "\n\n"))
         let instructions = AeroInstructions.make(macName: server.macName, home: home)
-        let run = try harness.start(request, instructions: instructions, session: session, resume: resume)
+        let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume)
         thread.plannerSession = session
+        if sendMemory {
+            thread.memoryDigest = digest
+            thread.turnsSinceMemory = 0
+        } else {
+            thread.turnsSinceMemory += 1
+        }
         thread.status = "running"
         threads[thread.id] = thread
         let now = LinkClock.nowMs()
@@ -408,6 +423,19 @@ public actor LinkCoordinator: LinkServerDelegate {
             run.texts[id] = text
             emitText(id, text, streaming: false, run: run)
         case .toolStarted(let id, let tool, let input):
+            if let writes = memoryCall(tool, input) {
+                // Aero's own notes: not work on the Mac. A write shows as a quiet line; a read shows nothing.
+                run.memoryCalls[id] = writes
+                if writes {
+                    var event = LinkEvent(id: "\(taskID)-memory-\(id)", kind: "memory", taskID: taskID)
+                    event.tool = StepDescriber.bareName(tool)
+                    event.title = "Memory updated"
+                    event.detail = input["path"]?.stringValue.map { ($0 as NSString).lastPathComponent }
+                    event.status = "running"
+                    emit(event, in: run.threadID)
+                }
+                return
+            }
             if !run.checkedTheMac, Self.windowTools.contains(StepDescriber.bareName(tool)) {
                 run.checkedTheMac = true
                 warnAboutTheMac(taskID: taskID, threadID: run.threadID)
@@ -432,6 +460,13 @@ public actor LinkCoordinator: LinkServerDelegate {
             emit(event, in: run.threadID)
             if let window = run.describer.window(of: input, output: nil) { run.liveTarget = window }
         case .toolFinished(let id, let output, let isError):
+            if let writes = run.memoryCalls.removeValue(forKey: id) {
+                guard writes, var event = threads[run.threadID]?.event("\(taskID)-memory-\(id)") else { return }
+                event.status = isError ? "failed" : "done"
+                event.at = LinkClock.nowMs()
+                emit(event, in: run.threadID)
+                return
+            }
             guard let call = run.steps.removeValue(forKey: id) else { return }
             let parsed = output.data(using: .utf8).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
             run.describer.learn(tool: call.tool, input: call.input, output: parsed)
@@ -451,6 +486,17 @@ public actor LinkCoordinator: LinkServerDelegate {
         case .finished:
             break
         }
+    }
+
+    /// For a file tool working inside Aero's own folder (memory and saved files): whether it writes. Nil for any
+    /// other call.
+    private func memoryCall(_ tool: String, _ input: JSONValue) -> Bool? {
+        let name = StepDescriber.bareName(tool)
+        guard name.hasPrefix("file_"), let path = input["path"]?.stringValue else { return nil }
+        let full = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
+        let root = home.root.standardizedFileURL.path
+        guard full == root || full.hasPrefix(root + "/") else { return nil }
+        return !["file_read", "file_list", "file_stat", "file_search"].contains(name)
     }
 
     private func emitText(_ blockID: String, _ text: String, streaming: Bool, run: RunningTask) {

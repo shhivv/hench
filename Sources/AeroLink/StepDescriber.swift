@@ -67,6 +67,12 @@ public struct StepDescriber: Sendable {
             let url = input["url"]?.stringValue ?? ""
             return step("Opening \(Self.host(of: url) ?? "a page")", Self.trim(url, 80))
         case "browser_tabs": return step("Checking the browser's tabs", fold: "tabs")
+        case "web_search", "WebSearch":
+            let query = input["query"]?.stringValue
+            return step(query.map { "Searching the web for “\(Self.trim($0, 50))”" } ?? "Searching the web", fold: "web")
+        case "web_fetch", "WebFetch":
+            let url = input["url"]?.stringValue ?? ""
+            return step("Reading \(Self.host(of: url) ?? "a page")", Self.trim(url, 80), fold: "web")
         case "act": return describeAct(input, step: step)
         case "run_command":
             let path: [String] = input["path"]?.arrayValue?.compactMap(\.stringValue)

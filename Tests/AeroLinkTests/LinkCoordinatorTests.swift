@@ -25,6 +25,15 @@ final class LinkCoordinatorTests: XCTestCase {
     echo '{"type":"system","subtype":"init","mcp_servers":[{"name":"aero","status":"connected"}]}'
     echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text"}}}'
+    memory="$(printf '%s' "$request" | sed -n 's/.*REMEMBER:\([^ ]*\).*/\1/p' | head -1)"
+    if [ -n "$memory" ]; then
+      echo '{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"r1","name":"mcp__aero__file_read","input":{"path":"'"$memory"'"}}]}}'
+      echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"r1","content":"# Me"}]}}'
+      echo '{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"w1","name":"mcp__aero__file_write","input":{"path":"'"$memory"'","content":"x"}}]}}'
+      echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"w1","content":"{\"status\":\"done\"}"}]}}'
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"Noted."}'
+      exit 0
+    fi
     if printf '%s' "$request" | grep -qi hello; then
       echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hey!"}}}'
       echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
@@ -151,12 +160,15 @@ final class LinkCoordinatorTests: XCTestCase {
 
         let arguments = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
         let session = try XCTUnwrap(arguments.firstIndex(of: "--session-id").map { arguments[$0 + 1] })
-        XCTAssertEqual(try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8), "What's open on my Mac?")
+        let first = try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8)
+        XCTAssertTrue(first.hasPrefix("[Now: "), "the message comes with the time")
+        XCTAssertTrue(first.contains("/home/memory/me.md:"), "and, on a session's first turn, the memory")
+        XCTAssertTrue(first.hasSuffix("\n\nWhat's open on my Mac?"), first)
         // The arguments were written one per line, so the many-line instructions are read from the whole record.
         let recorded = arguments.joined(separator: "\n")
         XCTAssertTrue(arguments.contains("--system-prompt"))
         XCTAssertTrue(recorded.contains("clone"), "Aero's instructions go in the system prompt")
-        XCTAssertTrue(recorded.contains("/home/memory/me.md:"), "with its memory")
+        XCTAssertFalse(recorded.contains("[Now: "), "which stay the same from turn to turn")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("home/memory/MEMORY.md").path), "the memory folder is made")
 
         pushes.removeAll()
@@ -164,6 +176,32 @@ final class LinkCoordinatorTests: XCTestCase {
         _ = try await push(where: taskEvent("done"))
         let again = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(again.lastIndex(of: "--resume").map { again[$0 + 1] }, session, "the next message continues the same session")
+        let second = try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8)
+        XCTAssertFalse(second.contains("me.md:"), "memory that hasn't changed isn't sent again")
+
+        pushes.removeAll()
+        try "# Me\n\n- Name: Test\n- Sister: Priya\n".write(to: root.appendingPathComponent("home/memory/me.md"), atomically: true, encoding: .utf8)
+        _ = try await request(["type": "message.send", "text": "And now?"])
+        _ = try await push(where: taskEvent("done"))
+        let third = try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8)
+        XCTAssertTrue(third.contains("Sister: Priya"), "memory that changed is sent again")
+    }
+
+    func testRememberingIsAQuietMemoryLineNotWorkOnTheMac() async throws {
+        let me = root.appendingPathComponent("home/memory/me.md").path
+        _ = try await request(["type": "message.send", "text": "my sister is Priya REMEMBER:\(me) ok"])
+        _ = try await push(where: taskEvent("done"))
+        let events = pushes.filter { $0["type"] as? String == "event" }.map(event)
+        XCTAssertFalse(events.contains { $0["kind"] as? String == "step" }, "reading and writing memory takes no steps")
+        let memory = try XCTUnwrap(events.last { $0["kind"] as? String == "memory" })
+        XCTAssertEqual(memory["title"] as? String, "Memory updated")
+        XCTAssertEqual(memory["detail"] as? String, "me.md")
+        XCTAssertEqual(memory["status"] as? String, "done")
+        XCTAssertEqual(events.filter { $0["kind"] as? String == "memory" }.compactMap { $0["id"] as? String }.count,
+                       2, "one line for the write, sent as running then done; none for the read")
+        XCTAssertFalse(events.contains { $0["kind"] as? String == "notice" })
+        let listed = try await request(["type": "tasks.list"])
+        XCTAssertEqual(((listed["data"] as? [String: Any])?["tasks"] as? [[String: Any]])?.count, 0, "remembering is not a task on the Mac")
     }
 
     func testWordsOnlyAreNotWorkOnTheMacAndTasksListShowsOnlyWork() async throws {
@@ -211,7 +249,10 @@ final class LinkCoordinatorTests: XCTestCase {
             return event["kind"] as? String == "task" && event["status"] as? String == "done" && event["task_id"] as? String == self.event(started)["task_id"] as? String
         }
         let requests = try String(contentsOf: bin.appendingPathComponent("requests.txt"), encoding: .utf8).components(separatedBy: "\n---\n")
-        XCTAssertEqual(requests.filter { !$0.isEmpty }, ["Check my apps", "also my calendar\n\nand reminders"], "waiting messages go together")
+        let sent = requests.filter { !$0.isEmpty }
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(sent[0].hasSuffix("\n\nCheck my apps"))
+        XCTAssertTrue(sent[1].hasSuffix("\n\nalso my calendar\n\nand reminders"), "waiting messages go together: \(sent[1])")
     }
 
     func testASideThreadStartsFromAMessageAndCarriesItsContext() async throws {
@@ -238,6 +279,7 @@ final class LinkCoordinatorTests: XCTestCase {
         XCTAssertTrue(request.contains("side thread"), request)
         XCTAssertTrue(request.contains("Them: hello, plan my trip to Lisbon"), "the conversation before it")
         XCTAssertTrue(request.hasSuffix("hello, which hotels?"))
+        XCTAssertTrue(request.hasPrefix("[Now: "))
         let arguments = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(arguments.filter { $0 == "--session-id" }.count, 2, "a side thread is a conversation of its own")
 

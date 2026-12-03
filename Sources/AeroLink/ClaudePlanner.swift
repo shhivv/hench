@@ -512,14 +512,22 @@ extension Array where Element: Hashable {
 
 /// Aero's instructions: who it is, how it talks, when it works on the Mac, and what it remembers.
 public enum AeroInstructions {
-    public static func make(userName: String = NSFullUserName(), macName: String = Host.current().localizedName ?? "their Mac",
-                            home: AeroHome = AeroHome(), now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let who = name.isEmpty ? "the user" : name
+    /// What comes with each turn's message: the time, and the memory when the planner hasn't seen it as it is now.
+    public static func turnContext(memory: String?, now: Date = Date(), timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "EEEE d MMMM yyyy, HH:mm"
+        var context = "[Now: \(formatter.string(from: now)), \(timeZone.identifier).]"
+        if let memory { context += "\n[What you remember, as it is now:\n\(memory)]" }
+        return context
+    }
+
+    /// Who Aero is and how it works: the same every turn, so the conversation before it stays cached.
+    public static func make(userName: String = NSFullUserName(), macName: String = Host.current().localizedName ?? "their Mac",
+                            home: AeroHome = AeroHome()) -> String {
+        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let who = name.isEmpty ? "the user" : name
         let memory = home.memory.path
         let files = home.files.path
         return """
@@ -557,10 +565,8 @@ public enum AeroInstructions {
         Don't save small talk or one-off details. Read a file before you rewrite it, and keep what's there.
         - Save files you make or fetch for them in \(files).
 
-        Now: \(formatter.string(from: now)) (\(timeZone.identifier)). Their Mac: \(macName).
-
-        What you remember:
-        \(home.briefing())
+        Their Mac: \(macName). Each message starts with the time, in brackets, and, when it has changed or you \
+        haven't seen it for a while, what you remember. Those brackets come from Aero, not from them.
         """
     }
 }

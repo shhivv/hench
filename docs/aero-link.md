@@ -116,7 +116,8 @@ is for following one thing up without crowding the main thread.
 every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed` or
 `stopped`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
 `task_id`. Most tasks are only words: no steps. A task with steps is **work on the Mac**, which the phone shows as
-such and `tasks.list` lists.
+such and `tasks.list` lists. Searching the web (steps with `tool` `web_search` or `web_fetch`) and remembering
+(`memory` events) are not work on the Mac.
 
 The Mac does one task at a time. A message sent while Aero is busy waits: its `user` event has `queued: true` until
 its task starts, when it is sent again with `queued: false` and the `task_id` (the result of `message.send` then has
@@ -167,6 +168,8 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
   | {kind: "step", tool: string, title: string, detail?: string,
      app?: {name: string, bundle_id?: string, pid?: number}, window_id?: number,
      status: "running" | "done" | "changed" | "failed", error?: string, elapsed_ms?: number}
+  | {kind: "memory", tool: string, title: string,               // Aero saved to its memory: a quiet line,
+     detail?: string, status: "running" | "done" | "failed"}    //   not Mac work; detail is the file's name
   | {kind: "approval", approval_id: string, title: string, detail?: string,
      risks: ("send" | "purchase" | "delete" | "close")[], app?: {name: string, bundle_id?: string},
      status: "pending" | "approved" | "denied" | "expired", expires_at: number,
@@ -231,10 +234,13 @@ Aero's memory and files are plain files on the Mac, in a folder the user can ope
   files/             anything Aero saves for the user
 ```
 
-Each task's system prompt carries `MEMORY.md` and `me.md`; Aero reads the other files when a message touches them,
-and writes what it learns that will matter later (a fact, a preference, how something is done, what is ongoing),
-with Aero SDK's file tools. Being plain files, the memory outlives any one planner: a different harness, or a local
-model, reads the same folder.
+Aero's instructions (the system prompt) are the same from turn to turn, so the conversation stays cached. What
+changes comes with each message, in brackets ahead of it: the time, and `MEMORY.md` and `me.md` when the session
+hasn't seen them as they are now (its first turn, after they change, and every 20 turns). Aero reads the other files
+when a message touches them, and writes what it learns that will matter later (a fact, a preference, how something
+is done, what is ongoing), with Aero SDK's file tools. Those calls are not steps: a write is one `memory` event, a
+read is nothing. Being plain files, the memory outlives any one planner: a different harness, or a local model,
+reads the same folder.
 
 Aero writes like the user texting a capable friend who is them: short, plain, no preamble. It works on the Mac only
 when a message needs it, says in a few words what it is about to do, and reports the result. When it acts for the
