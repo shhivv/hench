@@ -201,6 +201,20 @@ final class PolicyEngineTests: XCTestCase {
         XCTAssertEqual(code(engine.evaluate(routed)), .riskNotAllowed)
     }
 
+    func testAnActionWhoseEffectCantBeSeenAlwaysNeedsApproval() {
+        let engine = engine()
+        var shortcut = PolicyRequest(op: "iphone_open", opClass: .script, args: ["url": "shortcuts://run-shortcut?name=Morning"],
+                                     target: PolicyTarget(name: "Shortcuts"), allowedRisks: Set(RiskCategory.allCases))
+        XCTAssertEqual(engine.evaluate(shortcut), .allow, "naming no risk, it goes through")
+        shortcut.opaque = true
+        let pending = engine.evaluate(shortcut)
+        guard case .needsApproval(_, let hash) = pending else { return XCTFail("\(pending)") }
+        shortcut.approvedActionHash = hash
+        XCTAssertEqual(engine.evaluate(shortcut), .allow, "once approved, this exact action")
+        shortcut.args = ["url": "shortcuts://run-shortcut?name=Other"]
+        XCTAssertEqual(engine.evaluate(shortcut).name, "needs_approval", "the approval doesn't carry over to another")
+    }
+
     func testConfiguredRisksNeedApprovalEvenWhenAllowed() {
         let engine = engine { $0.approvalRequiredRisks = [.send] }
         let pending = engine.evaluate(request(.act, label: "Send", allowed: [.send]))

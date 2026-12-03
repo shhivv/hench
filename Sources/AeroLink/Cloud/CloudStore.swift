@@ -38,11 +38,12 @@ public enum CloudSchema {
     static let plain: [String: [String]] = [
         "Mac": ["seenAt"], "Thread": ["mac", "updatedAt"], "Event": ["mac", "thread", "seq"], "Command": ["mac", "device", "at"],
         "Reply": ["mac", "device"], "Frame": ["seq", "at"], "Alert": ["mac", "thread", "event"], "Device": ["seenAt"],
+        "Action": ["mac", "device", "at"],
     ]
     /// Encrypted fields, by record type.
     static let encrypted: [String: [String]] = [
         "Mac": ["info"], "Thread": ["json"], "Event": ["json"], "Command": ["json"], "Reply": ["json"], "Frame": ["meta"],
-        "Alert": ["title", "body"], "Device": ["info"],
+        "Alert": ["title", "body"], "Device": ["info"], "Action": ["json"],
     ]
     /// Asset fields, by record type.
     static let assets: [String: [String]] = ["Frame": ["image"]]

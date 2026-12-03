@@ -51,6 +51,7 @@ Record names are given; `<mac>` is the Mac's id (`LinkIdentity`'s id, the same a
 | `Frame` | `frame.<mac>.<task id>` | Mac | `seq` (Int64), `at` (Date) | `meta` (JSON) | The screenshot while a phone watches a task: the `frame` push without `data` (`type`, `task_id`, `app`, `window`, `width`, `height`, `format`, `seq`, `at`); the JPEG is the asset `image` (CKAsset, encrypted by CloudKit). At most one every 3 seconds; deleted when the task ends. |
 | `Alert` | `alert.<mac>.<uuid>` | Mac | `mac`, `thread`, `event` | `title`, `body` | Something the person should be told now (see Notifications). Deleted after a day. |
 | `Device` | `device.<device id>` | iPhone | `seenAt` (Date) | `info` (JSON) | The phone: `{id, name, model, os, app}`. Lets the Mac list the iPhones that reach it. |
+| `Action` | `action.<mac>.<uuid>` | Mac | `mac`, `device`, `at` (Date) | `json` | Something Aero asks of that iPhone: exactly the local network's `action` push (aero-device.md). The phone answers with an `action.result` command; the Mac deletes the record once answered, or after 2 minutes. |
 
 `<uuid>` is lowercase. A phone's `device` id is the one it uses on the local network (from `vault.ts`).
 
@@ -62,7 +63,7 @@ The phone keeps its one `Connection` and protocol; only the socket underneath ch
   (from `seenAt`), `threads.list`, `thread.get` (from `Thread` and `Event` records), `tasks.list` (from task events).
 - **Sends the rest as `Command` records** and resolves each from its `Reply`: `message.send`, `task.stop`,
   `approval.respond`, `thread.branch`, `thread.delete`, `live.watch`, `live.unwatch`, `device.unpair`,
-  `device.link`. A command without a reply in 30 seconds fails with `timeout`; the outbox shows it as not delivered,
+  `device.link`, and `action.result` (the answer to an `Action` record). A command without a reply in 30 seconds fails with `timeout`; the outbox shows it as not delivered,
   as it does now.
 - **Pushes** `event` messages as `Event` records arrive or change, `status` when the `Mac` record does, and `frame`
   when a `Frame` record does.

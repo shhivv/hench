@@ -80,6 +80,17 @@ DEFINE SCHEMA
         body            ENCRYPTED STRING
     );
 
+    // action.<mac>.<uuid>: something Aero asks of an iPhone (docs/aero-device.md), written by the Mac and deleted by it
+    // once answered or after two minutes; queryable like Command, for any query and the Console.
+    RECORD TYPE Action (
+        "___createTime" TIMESTAMP QUERYABLE SORTABLE,
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        device          STRING QUERYABLE,
+        at              TIMESTAMP QUERYABLE SORTABLE,
+        json            ENCRYPTED STRING
+    );
+
     // device.<device id>: an iPhone, written by the iPhone.
     RECORD TYPE Device (
         "___recordID"   REFERENCE QUERYABLE,

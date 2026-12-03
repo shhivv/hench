@@ -19,6 +19,8 @@ final class LinkConnection {
     let channel: LinkChannel
     let address: String
     var device: PairedDevice?
+    /// When it paired or said hello: of a phone's connections, the newest is the one to ask things of.
+    var authenticatedAt: Date?
     var watchingLive = false
     var frameInFlight = false
     var closing = false
@@ -237,6 +239,7 @@ public final class LinkServer: @unchecked Sendable {
                                                   address: link.address)
             }
             link.device = device
+            link.authenticatedAt = Date()
             if let relay = relayCredential(for: device.id) { data["relay"] = relay }
             reply(link, id: id, data: data)
             delegate?.linkServer(self, connected: device, connection: link.id)
@@ -316,6 +319,18 @@ public final class LinkServer: @unchecked Sendable {
     /// Ids of the phones connected now.
     public var connectedDeviceIDs: Set<String> {
         queue.sync { Set(connections.values.compactMap { $0.device?.id }) }
+    }
+
+    /// Sends to one phone, on its newest connection (a phone may have an old one still closing). False when it has none.
+    @discardableResult
+    public func send(_ message: [String: Any], toDevice deviceID: String) -> Bool {
+        queue.sync {
+            let newest = connections.values.filter { $0.device?.id == deviceID && !$0.closing }
+                .max { ($0.authenticatedAt ?? .distantPast) < ($1.authenticatedAt ?? .distantPast) }
+            guard let newest else { return false }
+            send(message, to: newest)
+            return true
+        }
     }
 
     // MARK: The relay

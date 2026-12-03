@@ -151,6 +151,9 @@ public struct StepDescriber: Sendable {
         case FollowUpOperation.name:
             let title = Self.followUpTitle(input, now: Date())
             return Step(title: title, detail: input["about"]?.stringValue.map { Self.trim($0, 80) }, app: nil, windowID: nil, foldKey: nil)
+        case PhoneOperations.timer, PhoneOperations.alarm, PhoneOperations.location, PhoneOperations.open, "weather", "maps_search",
+             "maps_directions":
+            return Self.describeAway(name, input, now: Date())
         default:
             return step(name.replacingOccurrences(of: "_", with: " ").capitalizedFirst)
         }
@@ -179,6 +182,94 @@ public struct StepDescriber: Sendable {
         case let action:
             return step("\(action.lowercased().replacingOccurrences(of: "_", with: " ").capitalizedFirst) \(target)", nil, nil)
         }
+    }
+
+    /// Steps on their iPhone, and places and the weather: no app on the Mac. "Timer set for 10 minutes", "Alarm set for
+    /// 7:00 on weekdays", "Checking the weather in Chennai", "Finding coffee near you", "Directions to the airport".
+    static func describeAway(_ name: String, _ input: JSONValue, now: Date, timeZone: TimeZone = .autoupdatingCurrent) -> Step {
+        func step(_ title: String, _ detail: String? = nil) -> Step {
+            Step(title: title, detail: detail, app: nil, windowID: nil, foldKey: nil)
+        }
+        let label = input["label"]?.stringValue.map { trim($0, 60) }
+        let action = input["action"]?.stringValue
+        let hasCoordinates = input["latitude"] != nil && input["longitude"] != nil
+        switch name {
+        case PhoneOperations.timer:
+            switch action {
+            case "list": return step("Checking your timers")
+            case "cancel": return step("Timer cancelled")
+            default: return step(input["seconds"]?.doubleValue.map { "Timer set for \(duration($0))" } ?? "Timer set", label)
+            }
+        case PhoneOperations.alarm:
+            switch action {
+            case "list": return step("Checking your alarms")
+            case "cancel": return step("Alarm cancelled")
+            default: return step(alarmTitle(input, now: now, timeZone: timeZone), label)
+            }
+        case PhoneOperations.location:
+            return step("Checking where you are")
+        case PhoneOperations.open:
+            let text = input["url"]?.stringValue ?? ""
+            guard let url = URL(string: text) else { return step("Opening a link on your iPhone") }
+            if let shortcut = PhoneOperations.shortcut(url) {
+                return step(shortcut.isEmpty ? "Running a shortcut on your iPhone" : "Running “\(trim(shortcut, 40))” on your iPhone")
+            }
+            let scheme = url.scheme?.lowercased()
+            if scheme == "maps" || url.host?.lowercased() == "maps.apple.com" {
+                let directions = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "daddr" } == true
+                return step(directions ? "Opening directions in Maps" : "Opening Maps")
+            }
+            return step("Opening \(host(of: text) ?? "a link") on your iPhone", trim(text, 80))
+        case "weather":
+            if let place = input["place"]?.stringValue, !place.isEmpty { return step("Checking the weather in \(trim(place, 40))") }
+            return step(hasCoordinates ? "Checking the weather where you are" : "Checking the weather")
+        case "maps_search":
+            let query = trim(input["query"]?.stringValue ?? "places", 40)
+            if hasCoordinates { return step("Finding \(query) near you") }
+            if let near = input["near"]?.stringValue, !near.isEmpty { return step("Finding \(query) near \(trim(near, 40))") }
+            return step("Finding \(query)")
+        default:
+            let ways = ["driving": "by car", "walking": "walking", "transit": "by transit", "cycling": "by bike"]
+            let way = input["mode"]?.stringValue.flatMap { ways[$0] }
+            if let to = input["to"]?.stringValue, !to.isEmpty { return step("Directions to \(trim(to, 40))", way) }
+            return step("Getting directions", way)
+        }
+    }
+
+    /// "45 seconds", "1 minute", "10 minutes", "1 hour 30 minutes", "2 hours".
+    static func duration(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        func unit(_ count: Int, _ name: String) -> String { "\(count) \(name)\(count == 1 ? "" : "s")" }
+        if total < 60 { return unit(total, "second") }
+        let hours = total / 3600, minutes = (total % 3600) / 60, rest = total % 60
+        if hours == 0 { return rest == 0 || minutes >= 10 ? unit(minutes, "minute") : "\(unit(minutes, "minute")) \(unit(rest, "second"))" }
+        return minutes == 0 ? unit(hours, "hour") : "\(unit(hours, "hour")) \(unit(minutes, "minute"))"
+    }
+
+    /// "Alarm set for tomorrow 7:00", "Alarm set for 7:00 on weekdays", "Alarm set for 6:30 on Mon, Thu".
+    static func alarmTitle(_ input: JSONValue, now: Date, timeZone: TimeZone) -> String {
+        let repeats = Set(input["repeats"]?.arrayValue?.compactMap(\.intValue) ?? [])
+        guard let text = input["at"]?.stringValue else { return "Alarm set" }
+        let date = AlarmTime.clock(text).flatMap { clock -> Date? in
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            return calendar.date(bySettingHour: clock.hour, minute: clock.minute, second: 0, of: now).map { $0 > now ? $0 : $0.addingTimeInterval(86_400) }
+        } ?? FollowUpTime.absolute(text, timeZone: timeZone)
+        guard let date else { return "Alarm set" }
+        guard !repeats.isEmpty else { return "Alarm set for \(FollowUpTime.phrase(date, now: now, timeZone: timeZone))" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "H:mm"
+        let time = formatter.string(from: date)
+        let days: String
+        switch repeats {
+        case Set(1...7): days = "every day"
+        case Set(2...6): days = "on weekdays"
+        case [1, 7]: days = "on weekends"
+        default: days = "on " + repeats.sorted().map { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][$0 - 1] }.joined(separator: ", ")
+        }
+        return "Alarm set for \(time) \(days)"
     }
 
     /// "Reminder set for Friday 9:00", "Follow-up set for tomorrow 9:00", "Checking follow-ups", "Reminder cancelled".

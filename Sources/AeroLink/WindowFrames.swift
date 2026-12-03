@@ -61,7 +61,9 @@ enum ApprovalText {
         ["purchase", "delete", "send", "close"].first { risks.contains($0) } ?? risks.first
     }
 
-    static func title(risks: [String], app: String?) -> String {
+    static func title(risks: [String], app: String?, op: String? = nil) -> String {
+        // A shortcut on the iPhone names no risk of its own: it is asked about because it may do anything.
+        if risks.isEmpty, op.map(StepDescriber.bareName) == PhoneOperations.open { return "Run a shortcut on your iPhone?" }
         let verb: String
         switch leadingRisk(risks) {
         case "purchase": verb = "Buy"

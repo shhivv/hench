@@ -240,8 +240,9 @@ public struct LinkThread: Codable, Hashable, Sendable {
             guard let taskID = event.taskID else { continue }
             switch event.kind {
             case "step":
-                // Searching the web and setting follow-ups are not work on the Mac.
-                if let tool = event.tool, LinkThread.webTools.contains(tool) || tool == FollowUpOperation.name { continue }
+                // Searching the web, setting follow-ups, reminders, timers and alarms, opening something on the iPhone and
+                // looking up where they are, places or the weather are not work on the Mac.
+                if let tool = event.tool, LinkThread.webTools.contains(tool) || LinkThread.quietTools.contains(tool) { continue }
                 if steps[taskID] == nil { order.append(taskID) }
                 steps[taskID, default: []].append(event)
             case "user":
@@ -266,6 +267,9 @@ public struct LinkThread: Codable, Hashable, Sendable {
     }
 
     static let webTools: Set<String> = ["web_search", "web_fetch", "WebSearch", "WebFetch"]
+    /// Tools whose steps are not work on the Mac (docs/aero-device.md): Aero's reply says what they did.
+    static let quietTools: Set<String> = Set([FollowUpOperation.name, "reminders_create", "weather", "maps_search", "maps_directions"]
+                                             + PhoneOperations.names)
 
     static func trimmedTitle(_ text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text

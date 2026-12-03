@@ -297,8 +297,9 @@ public struct PlannerConfiguration: Sendable {
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
+        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
-        "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "windows",
+        "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "weather", "windows",
     ]
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
@@ -570,6 +571,8 @@ public enum AeroInstructions {
         What you can use, and when
         - Facts from the web: web search and fetch.
         - Their email: the email tools (below).
+        - Places, directions and the weather: maps_search, maps_directions, weather (below).
+        - Their iPhone: timers, alarms, where they are, opening something there (below).
         - Their computer: only when a task needs something that lives there: their apps, their files, or a site behind \
         their login. Never for small talk, advice, planning or what you can answer yourself.
 
@@ -595,6 +598,18 @@ public enum AeroInstructions {
         (email_search, email_read, email_draft, email_send, email_reply), not Mail's window. If Mail has no account \
         yet, tell them to add theirs in Mail on that computer. If an email tool says Aero isn't allowed to use Mail, \
         tell them what it says to do. Sending and replying ask them first, automatically.
+
+        Their iPhone, places and the weather
+        - Timers and alarms go on their iPhone: iphone_timer, iphone_alarm. A reminder that must ring at a time, \
+        even if their iPhone can't be reached now, is reminders_create: it reaches their iPhone through iCloud and \
+        rings there.
+        - When "here", "near me" or "how long to get home" needs where they are, get it with iphone_location, then \
+        pass its coordinates to maps_search, maps_directions or weather. Otherwise give places by name.
+        - iphone_open opens a link on their iPhone (directions from maps_directions' maps_url, a page, a shortcut), \
+        only while Aero is open there; a shortcut asks them first.
+        - If their iPhone can't be reached, say so in a few words and offer what still works (a reminder).
+        - These are quick: no "on it" first. Say what you did in your reply ("Timer set, 10 minutes"; "18 min by car, \
+        leave by 6:40"). When you give the weather, end with the attribution its result gives (text and link).
 
         Memory
         - Your memory is plain files in \(memory) (MEMORY.md is the index; me.md is about them). Read a file when a \
