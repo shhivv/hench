@@ -9,7 +9,7 @@ anything risky. The Mac holds everything: the conversation, the memory and the f
 ```
 iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
                                         ├─ Link server (this protocol)
-                                        ├─ Planner: the user's own `claude` CLI, headless
+                                        ├─ Planner: Claude, through a harness (Claude Code, or the Claude API)
                                         │     └─ MCP ──► Aero SDK (the actions, policy, approvals, ledger)
                                         └─ Live view: ScreenCaptureKit frames of the target window
 ```
@@ -140,7 +140,7 @@ type Status = {
   mac: {id: string, name: string},
   version: string,                       // Aero's version
   permissions: {accessibility: boolean, screen_recording: boolean, input_monitoring: boolean},
-  planner: {kind: "claude_code", available: boolean, signed_in: boolean, model: string,
+  planner: {kind: "claude_code" | "claude_api", available: boolean, signed_in: boolean, model: string,
             detail?: string},              // why it is unavailable, in a sentence
   busy: boolean,
   running_task?: {task_id: string, thread_id: string},
@@ -200,8 +200,35 @@ nothing is sent. Frames need Screen Recording; without it the Mac sends a `notic
 
 ## The planner
 
-The Mac plans with the user's own **Claude Code** (`claude` CLI), signed in by the user through Claude Code's own
-login; Aero never sees or stores Claude credentials. Each task runs it headless:
+The Mac thinks with Claude through a **harness** (`PlannerHarness`): the coordinator gives it a turn (the message,
+Aero's instructions, the thread's planner session) and reads back updates (text, tool calls and results). There are
+two, and the phone sees which in `status.planner.kind`. Both give Claude the same Aero SDK tools, through the same
+socket, so every action passes the same policy, approvals and ledger.
+
+### Claude API (`claude_api`): the shipping harness
+
+Aero's own agent loop on the Messages API (`ClaudeAPIHarness`). Each turn streams one or more requests: the model
+(`claude-opus-5-5`, effort `medium`), Aero's instructions as the system prompt, Aero SDK's tools (listed from the
+host's MCP socket, the same allowed set as below) plus Anthropic's web search and web fetch, adaptive thinking with
+`display: "updates"` (Claude's progress notes between tool calls stream to the phone as its words), and a top-level
+`cache_control`, so each request caches the conversation for the next. Aero runs the tool calls on the Mac and sends
+the results back until Claude ends its turn; web search and fetch run on Anthropic's side and show as steps.
+
+The conversation is kept on the Mac (`<Link directory>/planner-api/sessions/<session>.json`) and only appended to:
+Claude's thinking blocks go back unchanged, a turn stopped mid-tool still answers every tool call, and a refused turn
+is left out. When a conversation's last request read more than 160K tokens, Claude summarizes it (as one more turn of
+the same conversation, read from the cache) and the next turn starts from that summary. Failures before anything
+was shown (overloaded, rate limits, network) are retried with backoff. Where the requests go and how they are signed
+is the endpoint's: an Anthropic API key for development, and for the shipping app the Aero backend, which holds the
+company's key and meters each subscriber. Today the app uses this harness when a key is saved
+(`Aero.app/Contents/MacOS/Aero claude-key set`, the key on standard input, kept in the Keychain for Aero alone;
+restart Aero after), and Claude Code otherwise.
+
+### Claude Code (`claude_code`): for development
+
+The user's own **Claude Code** (`claude` CLI), signed in by the user through Claude Code's own login; Aero never
+sees or stores Claude credentials. Anthropic's terms keep a Claude subscription to the person's own use, so this is
+for development and personal use, not the shipping app. Each task runs it headless:
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \

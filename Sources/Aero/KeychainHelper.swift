@@ -5,6 +5,9 @@ enum KeychainHelper {
     private static let legacyPath = NSHomeDirectory() + "/.thirdhand-api-key"
     private static let apiKeyItem = item(service: "com.aero.openrouter", account: "api-key")
     private static let codexItem = item(service: "com.aero.codex", account: "chatgpt-oauth")
+    /// An Anthropic API key for Aero's own planner on the Claude API (development; the shipping app signs its
+    /// requests through the Aero backend instead).
+    private static let claudeKeyItem = item(service: "com.aero.claude", account: "api-key")
     /// The items as the app saved them before it became Aero, moved over the first time they are read.
     private static let legacyItems = [
         "com.aero.openrouter": item(service: "com.thirdhand.openrouter", account: "api-key"),
@@ -71,6 +74,20 @@ enum KeychainHelper {
     static func delete() {
         SecItemDelete(apiKeyItem as CFDictionary)
         try? FileManager.default.removeItem(atPath: legacyPath)
+    }
+
+    static func saveClaudeKey(_ key: String) throws {
+        try save(Data(key.utf8), to: claudeKeyItem)
+    }
+
+    static func claudeKey() -> String? {
+        let (status, data) = read(claudeKeyItem)
+        guard status == errSecSuccess, let data, let key = String(data: data, encoding: .utf8), !key.isEmpty else { return nil }
+        return key
+    }
+
+    static func deleteClaudeKey() {
+        SecItemDelete(claudeKeyItem as CFDictionary)
     }
 
     static func saveCodexTokens(_ tokens: CodexTokens) throws {

@@ -51,13 +51,22 @@ final class HostRuntime {
         }
     }
 
-    /// Aero Link: paired iPhones send tasks, which Claude Code plans through this host's own MCP bridge.
+    /// Aero Link: paired iPhones talk to Aero, which thinks with the Claude API when a key is saved
+    /// (`Aero claude-key set`) and otherwise with the person's Claude Code; both act through this host's socket.
     private func startLink(_ host: ActionHost) async {
         guard let executable = Bundle.main.executablePath else { return }
         do {
             let identity = try LinkIdentity.loadOrCreate()
-            let link = LinkCoordinator(host: host, identity: identity, directory: HostPaths.supportDirectory.appendingPathComponent("Link", isDirectory: true),
-                                       aeroExecutable: executable, version: AeroServer.version)
+            let directory = HostPaths.supportDirectory.appendingPathComponent("Link", isDirectory: true)
+            let link: LinkCoordinator
+            if KeychainHelper.claudeKey() != nil {
+                let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
+                                               directory: directory.appendingPathComponent("planner-api", isDirectory: true))
+                link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness)
+                Log.info("Aero Link thinks with the Claude API")
+            } else {
+                link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version)
+            }
             await link.start()
             self.link = link
             Log.info("Aero Link listening for iPhones")

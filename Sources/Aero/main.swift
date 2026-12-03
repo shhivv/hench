@@ -3,12 +3,14 @@ import Foundation
 import HostEngine
 import MCP
 
-// The app's one binary has three ways to run:
+// The app's one binary has four ways to run:
 //
 //   Aero              the app, which also serves the action host on its socket
 //   Aero --host       the app without windows (started by the bridge): just the host, under the app's permissions
 //   Aero mcp          the MCP bridge planners start: relays standard input and output to the host's socket,
 //                          starting the app first when it is not running
+//   Aero claude-key   set (the key on standard input), clear or status: the Anthropic API key Aero's own planner
+//                          uses instead of Claude Code (kept in the Keychain, for this app only; restart Aero after)
 //
 // The host always runs inside the signed app, where macOS has granted Accessibility and Screen Recording.
 // The bridge only relays bytes, so it needs no permission of its own.
@@ -27,6 +29,33 @@ if launchArguments.first == "mcp" {
         exit(0)
     }
     dispatchMain()
+}
+
+if launchArguments.first == "claude-key" {
+    switch launchArguments.dropFirst().first {
+    case "set":
+        let key = (readLine(strippingNewline: true) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key.hasPrefix("sk-") else {
+            FileHandle.standardError.write(Data("That doesn't look like an Anthropic API key (sk-…). Nothing was saved.\n".utf8))
+            exit(1)
+        }
+        do {
+            try KeychainHelper.saveClaudeKey(key)
+            print("Saved. Restart Aero to think with the Claude API instead of Claude Code.")
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n".utf8))
+            exit(1)
+        }
+    case "clear":
+        KeychainHelper.deleteClaudeKey()
+        print("Cleared. Restart Aero to think with Claude Code again.")
+    case "status":
+        print(KeychainHelper.claudeKey() == nil ? "No key: Aero thinks with Claude Code." : "A key is saved: Aero thinks with the Claude API.")
+    default:
+        FileHandle.standardError.write(Data("Usage: Aero claude-key set|clear|status (set reads the key from standard input)\n".utf8))
+        exit(2)
+    }
+    exit(0)
 }
 
 HostLaunch.headless = launchArguments.contains("--host")

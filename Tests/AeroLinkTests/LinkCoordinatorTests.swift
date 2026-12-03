@@ -209,6 +209,7 @@ final class LinkCoordinatorTests: XCTestCase {
         let done = try await push(where: taskEvent("done"))
         XCTAssertEqual(event(done)["summary"] as? String, "Hey!")
         XCTAssertFalse(pushes.contains { event($0)["kind"] as? String == "step" }, "a reply in words takes no steps")
+        pushes.removeAll()
         _ = try await request(["type": "message.send", "text": "What's open?"])
         _ = try await push(where: taskEvent("done"))
         let listed = try await request(["type": "tasks.list"])
