@@ -17,7 +17,7 @@ You need macOS 14+, Xcode 15+, an Apple signing certificate and [Claude Code](ht
 
 1. Build and open the Mac app:
    ```sh
-   git clone git@github.com:shhivv/third-hand.git && cd third-hand
+   git clone git@github.com:shhivv/aero.git && cd aero
    ./rebuild.sh && open Aero.app
    ```
 2. In Aero's Settings, turn on **Accessibility** and **Screen Recording**, and sign in to Claude Code (`claude`, then
