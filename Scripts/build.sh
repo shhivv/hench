@@ -99,16 +99,26 @@ if [[ -f "$PROFILE_FILE" ]]; then
         echo "The provisioning profile doesn't include the pinned signing certificate ($IDENTITY). Make it for that certificate." >&2
         exit 1
     fi
-    # And it must grant every entitlement the app claims beyond the hardened runtime's own.
+    # And it must grant every entitlement the app claims beyond the hardened runtime's own. WeatherKit is optional:
+    # without it in the profile the app is signed without it, and Aero's weather tool says it's off.
+    OPTIONAL_KEYS=" com.apple.developer.weatherkit "
+    SIGNING_ENTITLEMENTS="$(mktemp -t aero-entitlements)"
+    trap 'rm -f "$DECODED" "$SIGNING_ENTITLEMENTS"' EXIT
+    cp "$CLOUD_ENTITLEMENTS" "$SIGNING_ENTITLEMENTS"
     for KEY in $(plutil -p "$CLOUD_ENTITLEMENTS" | sed -n 's/^  "\([^"]*\)" =>.*/\1/p'); do
         if [[ "$KEY" == com.apple.security.* ]]; then continue; fi
         if ! plist_value "Entitlements:$KEY" "$DECODED" >/dev/null; then
+            if [[ "$OPTIONAL_KEYS" == *" $KEY "* ]]; then
+                /usr/libexec/PlistBuddy -c "Delete :$KEY" "$SIGNING_ENTITLEMENTS"
+                echo "The provisioning profile doesn't grant $KEY, so it's left out (turn it on for the App ID to add it)."
+                continue
+            fi
             echo "The provisioning profile doesn't grant $KEY. Add the capability to the App ID and download the profile again." >&2
             exit 1
         fi
     done
     cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
-    ENTITLEMENTS="$CLOUD_ENTITLEMENTS"
+    ENTITLEMENTS="$SIGNING_ENTITLEMENTS"
     echo "Embedding the Developer ID provisioning profile: Aero Cloud (iCloud) is on."
 fi
 
