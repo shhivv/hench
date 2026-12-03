@@ -1,5 +1,6 @@
 import { Redirect, router, Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MAIN_THREAD_ID } from '@/link/protocol';
@@ -8,6 +9,7 @@ import { useLink, type Phase } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
 import { ChatView } from '@/ui/chat/ChatView';
 import { Icon } from '@/ui/Icon';
+import { fadeIn, fadeOut } from '@/ui/motion';
 import { type, usePalette } from '@/ui/theme';
 
 const GREETING = [
@@ -70,14 +72,17 @@ function AeroHeader() {
           <Icon name="chevron.right" size={8} weight="bold" color={colors.tertiaryLabel} />
         </View>
         {status ? (
-          <Text
+          <Animated.Text
+            key={status}
+            entering={fadeIn}
+            exiting={fadeOut}
             style={[type.caption, { color: colors.secondaryLabel }]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.4}
             accessibilityElementsHidden
           >
             {status}
-          </Text>
+          </Animated.Text>
         ) : null}
       </Pressable>
     </View>

@@ -1,9 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
+import { PressableScale, Swap } from './Moving';
 import { type, usePalette } from './theme';
 
 export type ComposerHandle = { setText: (text: string) => void; focus: () => void };
@@ -64,6 +66,9 @@ export const Composer = forwardRef<
   };
 
   const bottom = keyboardOpen ? 8 : Math.max(insets.bottom, 10);
+  // The send button lights up as there's something to send.
+  const sendColor = canSend ? colors.accent : colors.fill;
+  const sendLight = useAnimatedStyle(() => ({ backgroundColor: withTiming(sendColor, { duration: 150 }) }));
 
   return (
     <View style={[styles.wrap, { paddingBottom: bottom }]}>
@@ -79,37 +84,35 @@ export const Composer = forwardRef<
           accessibilityHint={offline ? 'Aero is offline. You can type, and send once it’s back.' : undefined}
           submitBehavior="newline"
         />
-        {showStop ? (
-          <Pressable
-            onPress={stop}
-            disabled={stopping}
-            accessibilityRole="button"
-            accessibilityLabel="Stop Aero"
-            accessibilityHint="Stops what Aero is doing in this conversation"
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: colors.label, opacity: pressed || stopping ? 0.5 : 1 },
-            ]}
-          >
-            <Icon name="stop.fill" size={12} color={colors.background} />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={send}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            accessibilityState={{ disabled: !canSend }}
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: canSend ? colors.accent : colors.fill, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Icon name="arrow.up" size={16} weight="bold" color={canSend ? colors.onAccent : colors.background} />
-          </Pressable>
-        )}
+        <Swap state={showStop ? 'stop' : 'send'}>
+          {showStop ? (
+            <PressableScale
+              scaleTo={0.86}
+              onPress={stop}
+              disabled={stopping}
+              accessibilityRole="button"
+              accessibilityLabel="Stop Aero"
+              accessibilityHint="Stops what Aero is doing in this conversation"
+              hitSlop={8}
+              style={[styles.button, { backgroundColor: colors.label, opacity: stopping ? 0.5 : 1 }]}
+            >
+              <Icon name="stop.fill" size={12} color={colors.background} />
+            </PressableScale>
+          ) : (
+            <PressableScale
+              scaleTo={0.86}
+              onPress={send}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSend }}
+              hitSlop={8}
+              style={[styles.button, sendLight]}
+            >
+              <Icon name="arrow.up" size={16} weight="bold" color={canSend ? colors.onAccent : colors.background} />
+            </PressableScale>
+          )}
+        </Swap>
       </View>
     </View>
   );
