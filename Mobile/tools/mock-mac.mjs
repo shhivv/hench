@@ -14,7 +14,8 @@
 // it's busy waits (`queued: true`) and is sent again with its task when its turn comes, together with any other message
 // waiting in the same thread. Most replies are only words. "Email Sam…", "order…" and "clean up/delete…" work in Mail,
 // Safari and Finder (with an approval each; the order retries one step); the weather or "look up…" searches the web;
-// "remember…" saves to memory. Only work in the apps is in `tasks.list`.
+// "remember…" saves to memory. "Set a timer for 10 minutes", "wake me at 7:30", "where am I?" and "directions to the
+// Ferry Building" ask the iPhone (docs/aero-device.md), as quiet steps. Only work in the apps is in `tasks.list`.
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -374,6 +375,8 @@ function taskList(limit) {
 async function handle(conn, message) {
   const rid = message.id;
   switch (message.type) {
+    case 'action.result':
+      return answered(conn, message);
     case 'ping':
       return ok(conn, rid, { at: Date.now() });
     case 'device.unpair': {
@@ -442,6 +445,55 @@ async function handle(conn, message) {
     default:
       return fail(conn, rid, 'invalid_request', `Unknown request “${message.type}”.`);
   }
+}
+
+// MARK: Asking the iPhone (docs/aero-device.md)
+
+/** Actions sent to a phone, waiting for its `action.result`. */
+const asked = new Map();
+/** The Mac waits this long for the phone's answer. */
+const ACTION_WAIT_MS = 20_000;
+
+/** Asks the iPhone the person texted from most recently to do something; resolves with its `action.result`. */
+function askPhone(name, args) {
+  const conn = [...connections].reverse().find((candidate) => candidate.device && candidate.ws.readyState === 1);
+  if (!conn) {
+    return Promise.resolve({
+      ok: false,
+      error: { code: 'unavailable', message: 'Their iPhone isn’t reachable right now; it may be locked with Aero closed.' },
+    });
+  }
+  const actionId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      asked.delete(actionId);
+      resolve({ ok: false, error: { code: 'timeout', message: 'Their iPhone didn’t answer in time.' } });
+    }, ACTION_WAIT_MS);
+    asked.set(actionId, (result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+    send(conn, { type: 'action', id: actionId, name, args });
+    console.log(`  Asked ${conn.device.name}: ${name} ${JSON.stringify(args)}`);
+  });
+}
+
+function answered(conn, message) {
+  const resolve = asked.get(message.id);
+  console.log(`  ${conn.device.name} answered: ${JSON.stringify(message.ok ? message.data : message.error)}`);
+  if (!resolve) return fail(conn, message.id, 'not_found', 'Aero no longer waits for that.');
+  asked.delete(message.id);
+  ok(conn, message.id, {});
+  resolve(message);
+}
+
+/** The next time it's `hour`:`minute` here, as the Mac sends an alarm's `at`: local `yyyy-MM-ddTHH:mm:ss`. */
+function nextLocal(hour, minute) {
+  const when = new Date();
+  when.setHours(hour, minute, 0, 0);
+  if (when <= new Date()) when.setDate(when.getDate() + 1);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(hour)}:${pad(minute)}:00`;
 }
 
 /** `message.send`: the message is in the thread at once; it's answered now, or waits its turn. */
@@ -635,6 +687,18 @@ async function run(thread, taskId, texts) {
       update(thread, event.id, { status: 'done', elapsed_ms: Date.now() - began });
       currentStep = null;
     },
+    /** Asking the iPhone: a quiet step (the chat doesn't show it), and the phone's answer. */
+    async phone(tool, title, args) {
+      const began = Date.now();
+      const event = emit(thread, { id: id('ev'), kind: 'step', task_id: taskId, tool, title, status: 'running' });
+      const result = await askPhone(tool, args);
+      update(thread, event.id, {
+        status: result.ok ? 'done' : 'failed',
+        ...(result.ok ? {} : { error: result.error?.message }),
+        elapsed_ms: Date.now() - began,
+      });
+      return result;
+    },
     /** Saving to memory (~/Aero/memory): one `memory` event, running then done. */
     async remember(file, ms = 600) {
       const event = emit(thread, { id: id('ev'), kind: 'memory', task_id: taskId, tool: 'write_file', title: 'Memory updated', detail: file, status: 'running' });
@@ -750,6 +814,7 @@ function sendFrame(conn, ctx) {
 
 function pick(text) {
   const t = text.toLowerCase();
+  if (/\b(timer|alarm|wake me|where am i|where i am|directions|navigate|take me to)\b/.test(t)) return phoneScenario;
   if (/\b(buy|order|purchase|checkout)\b/.test(t)) return safariScenario;
   if (/\b(delete|trash|clean|clear out|tidy)\b/.test(t)) return finderScenario;
   if (/\b(e-?mail|write to|reply to|tell)\s+(sam|him|her|them)\b/.test(t)) return mailScenario;
@@ -814,6 +879,46 @@ async function webScenario(s, text) {
   await s.web('web_search', `Searching the web for “${query}”`);
   await s.think(300);
   await s.say(`I looked up “${query}”, but I’m the mock Aero, so I can only pretend. The real one would tell you what it found.`);
+}
+
+/** What only the iPhone can do: a timer or an alarm, where they are, directions in Maps. */
+async function phoneScenario(s, text) {
+  const t = text.toLowerCase();
+  await s.think(400);
+  const tell = async (result, done) => {
+    await s.say(result.ok ? done(result.data) : `I couldn’t: ${result.error.message}`);
+  };
+  const minutes = /(\d+)\s*(min|minute)/.exec(t);
+  const seconds = /(\d+)\s*(s|sec|second)/.exec(t);
+  const hours = /(\d+)\s*(h|hr|hour)/.exec(t);
+  if (/\btimer\b/.test(t)) {
+    const total = (hours ? Number(hours[1]) * 3600 : 0) + (minutes ? Number(minutes[1]) * 60 : 0) + (seconds ? Number(seconds[1]) : 0);
+    const length = total || 600;
+    const label = /\bfor (the )?(pasta|eggs|tea|laundry|oven)\b/.exec(t)?.[2];
+    const result = await s.phone('iphone_timer', 'Setting a timer', { action: 'set', seconds: length, ...(label ? { label: label[0].toUpperCase() + label.slice(1) } : {}) });
+    await tell(result, () => `Timer set, ${length >= 60 ? `${Math.round(length / 60)} minutes` : `${length} seconds`}.`);
+    return;
+  }
+  if (/\b(alarm|wake me)\b/.test(t)) {
+    const time = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(t);
+    let hour = time ? Number(time[1]) : 7;
+    const minute = time?.[2] ? Number(time[2]) : 0;
+    if (time?.[3] === 'pm' && hour < 12) hour += 12;
+    if (time?.[3] === 'am' && hour === 12) hour = 0;
+    const repeats = /\bweekdays\b/.test(t) ? [2, 3, 4, 5, 6] : undefined;
+    const at = nextLocal(hour, minute);
+    const result = await s.phone('iphone_alarm', 'Setting an alarm', { action: 'set', at, ...(repeats ? { repeats } : {}) });
+    await tell(result, () => `Alarm set for ${at.slice(11, 16)}${repeats ? ' on weekdays' : ''}.`);
+    return;
+  }
+  if (/\bwhere (am i|i am)\b/.test(t)) {
+    const result = await s.phone('iphone_location', 'Finding where you are', {});
+    await tell(result, (data) => (data.place ? `You’re around ${data.place}.` : `You’re at ${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)}.`));
+    return;
+  }
+  const place = /\b(?:directions to|navigate to|take me to)\s+(.+?)[.?!]*$/.exec(text)?.[1] ?? 'the Ferry Building';
+  const result = await s.phone('iphone_open', 'Opening Maps', { url: `maps://?daddr=${encodeURIComponent(place)}` });
+  await tell(result, () => `Opened directions to ${place} in Maps.`);
 }
 
 async function mailScenario(s) {
@@ -925,6 +1030,7 @@ function help() {
   Commands:
     code           make a new pairing code and print its link
     say <words>    Aero texts first, in the main chat
+    action <name> [json]  ask the iPhone to do something, e.g. action iphone_timer {"seconds":60}
     planner        make the planner unavailable / available
     perm <name>    toggle a permission: accessibility, screen_recording, input_monitoring
     kick           close every connection (the app should reconnect)
@@ -944,6 +1050,17 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     case 'say':
       if (rest.length) void texting(rest.join(' '));
       break;
+    case 'action': {
+      if (!arg) return console.log('  action iphone_timer|iphone_alarm|iphone_location|iphone_open [json args]');
+      let args = {};
+      try {
+        args = rest.length > 1 ? JSON.parse(rest.slice(1).join(' ')) : {};
+      } catch {
+        return console.log('  The arguments are JSON, e.g. {"action":"set","seconds":60}');
+      }
+      void askPhone(arg, args).then((result) => console.log(`  → ${JSON.stringify(result.ok ? result.data : result.error)}`));
+      break;
+    }
     case 'planner': {
       const available = !status.planner.available;
       setStatus({
