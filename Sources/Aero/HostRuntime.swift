@@ -36,6 +36,8 @@ final class HostRuntime {
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
+    /// Told once the link is up, so Aero's window can follow the conversation.
+    var linkStarted: (LinkCoordinator) -> Void = { _ in }
 
     func start() {
         guard server == nil, host == nil else { return }
@@ -85,6 +87,7 @@ final class HostRuntime {
             }
             await link.start()
             self.link = link
+            linkStarted(link)
             Log.info("Aero Link listening for iPhones")
             await startCloud(link, directory: directory.appendingPathComponent("Cloud", isDirectory: true))
             // Aero texts first: it watches the inboxes (only while Mail runs and Aero may control it) and sends

@@ -87,7 +87,7 @@ final class StepResolverTests: XCTestCase {
     }
 
     func testTheHostsOwnKeychainItemsAreRefused() {
-        XCTAssertThrowsError(try KeychainSecrets().password(service: "com.aero.openrouter", account: "api-key")) { error in
+        XCTAssertThrowsError(try KeychainSecrets().password(service: "com.aero.claude", account: "api-key")) { error in
             XCTAssertEqual(code(error), .policyDenied)
         }
     }

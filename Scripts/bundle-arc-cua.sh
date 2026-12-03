@@ -6,9 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 IDENTITY="${1:?Usage: $0 <signing identity>}"
 PYTHON_VERSION="3.13"
-# One source of truth for the pinned version: ArcDriver.defaultPackage.
-PACKAGE="$(sed -n 's/.*static let defaultPackage = "\(.*\)".*/\1/p' Sources/Aero/ArcDriver.swift)"
-[[ -n "$PACKAGE" ]] || { echo "Couldn't read ArcDriver.defaultPackage." >&2; exit 1; }
+# The pinned version. Nothing in the app runs this runtime any more (Aero SDK is arc-cua's driver, ported to Swift);
+# Scripts/build.sh still bundles it until that step is taken out.
+PACKAGE="arc-cua[macos] @ git+https://github.com/shhivv/arc-cua@4f313bd"
 command -v uv >/dev/null || { echo "uv is needed to build the arc-cua runtime: https://docs.astral.sh/uv/" >&2; exit 1; }
 
 KEY="$(printf '%s\n%s\n%s\n' "$PACKAGE" "$PYTHON_VERSION" "$IDENTITY" | shasum -a 256 | cut -c1-16)"
