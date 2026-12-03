@@ -55,21 +55,26 @@ direct call do the same thing under the same policy.
 | Tier | Tools |
 |---|---|
 | 0 data | `app_open`, `app_quit`, `app_hide`, `app_unhide`, `open_url`, `file_read`, `file_write`, `file_list`, `file_stat`, `file_move`, `file_trash`, `file_mkdir`, `file_search`, `shell_run`, `defaults_read`, `defaults_write`, `clipboard_read`, `clipboard_write`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminders_create`, `contacts_search`, `system_state` |
-| 0 accounts | `email_status`, `email_connect`, `email_search`, `email_read`, `email_draft`, `email_send`, `email_reply`: the person's Gmail through Composio's API (see below) |
+| 1 email | `email_status`, `email_search`, `email_read`, `email_draft`, `email_send`, `email_reply`: the person's email through the Mail app (see below) |
 | 1 scripting | `app_profile`, `script_commands`, `script_call` (a command from the app's dictionary as a typed Apple Event), `run_script` (AppleScript or JXA), `browser_tabs`, `browser_open_tab`, `browser_close_tab`, `safari_js`, `shortcuts_list`, `shortcuts_run` |
 | 2 accessibility | arc-cua's `observe`, `act`, `settle`, `wait`, `commands`, `run_command`, `windows`, `apps`, `release`, `status` |
 | 3 input to one process | arc-cua's `click_at`, `drag`, `scroll_at`, `press`, `type_text` (hidden from remote callers unless allowed) |
 | 5 vision | `screenshot`, `read_text` (Vision OCR, with bounds `click_at` takes) |
 | tasks | `run_task`, `get_task`, `respond_task`, `cancel_task`, `list_tasks`, `undo_task`, `session_cleanup`, `session_allow_risks`, `host_status` |
 
-Email goes through Composio's REST API (`https://backend.composio.dev/api/v3.1`), not a mail app's window, with a
-Composio project key saved in the Keychain (`Aero.app/Contents/MacOS/Aero composio-key set`, the key on standard input)
-and a Composio user id made once with it. `email_connect` returns Composio's link where the person signs in to Google;
-`email_status` says whether the connection is active. Aero calls Composio itself rather than giving planners
-Composio's own MCP server, so email actions are host operations like any other: `email_send` and `email_reply`
-carry the send risk and wait for the person's approval, which shows the recipients, subject and first line; drafts
-send nothing. Results drop raw message parts and cut long text. In the shipping app the key moves to the Aero
-backend, which calls Composio for each subscriber.
+Email goes through the Mail app on the Mac, with whatever accounts the person added there (Gmail, iCloud, work), so
+no hosted service is involved. The host runs fixed AppleScript against Mail's scripting dictionary in its own process,
+which holds the Automation permission for Mail, never Mail's window; Mail is started hidden when a call needs it.
+`email_status` says whether Mail is installed and running, whether Aero may control it, and lists its accounts and
+mailboxes. `email_search` filters in Mail with one `whose` clause per mailbox (every inbox by default; the last 30 days
+unless `since` says otherwise; sender, subject or body; unread only), returns the newest first with a short preview,
+and gives each message an id built from its mailbox and Message-ID header, which `email_read` (headers, plain-text
+body, attachment names), `email_reply` and `email_draft` take. `email_send` and `email_reply` carry the send risk and
+wait for the person's approval, which names the account it goes out from and shows the recipients, subject and first
+line; drafts send nothing. Nothing makes macOS ask for consent: when Aero isn't allowed to control Mail, or Mail has no
+account, calls fail saying what the person should do (allow Mail in Aero's settings or System Settings › Privacy &
+Security › Automation; add the account in Mail). `MailWatcher` looks for new mail in the inboxes every minute while
+Mail runs, for messages Aero starts itself, keeping its watermark in Aero's support folder.
 
 Every result names the channel that did the work (`channel: {tier, mechanism}`), so a run's channel mix can be
 measured. Checks for `expect` and `verification` read the Mac again, independently of the step: `app_running`,
