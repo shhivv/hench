@@ -8,33 +8,39 @@ import XCTest
 /// to the relay as the Mac, and a phone (the iPhone app's own RelayChannel.swift, compiled into this target) pairs and
 /// talks to it through the relay. Both legs pass through a recording proxy, which sees exactly what the relay sees.
 ///
-/// Runs only with AERO_LIVE_RELAY set: to the relay's URL, or to 1 for ws://127.0.0.1:8787.
+/// Runs only with AERO_LIVE_RELAY set: to the relay's URL, or to 1 for ws://127.0.0.1:8787. A local relay (ws://) is
+/// reached through recording proxies, so the tests also check what the relay saw; a deployed one (wss://) is reached
+/// directly, and the checks that need a recording are skipped.
 final class RelayLiveTests: XCTestCase {
     private var relay: URL!
     private var directory: URL!
     private var server: LinkServer!
     private var keys: RelayKeys!
     private var macID: String!
-    private var macProxy: RecordingProxy!
-    private var phoneProxy: RecordingProxy!
+    private var macProxy: RecordingProxy?
+    private var phoneProxy: RecordingProxy?
     private let service = LiveEchoService()
 
     override func setUp() async throws {
         let setting = ProcessInfo.processInfo.environment["AERO_LIVE_RELAY"] ?? ""
         try XCTSkipIf(setting.isEmpty, "set AERO_LIVE_RELAY=1 (or the relay's URL) with `npx wrangler dev` running in Relay/")
         relay = try XCTUnwrap(URL(string: setting == "1" ? "ws://127.0.0.1:8787" : setting))
-        let port = UInt16(relay.port ?? 8787)
-        macProxy = try RecordingProxy(upstreamHost: relay.host ?? "127.0.0.1", upstreamPort: port)
-        phoneProxy = try RecordingProxy(upstreamHost: relay.host ?? "127.0.0.1", upstreamPort: port)
-        try await macProxy.ready()
-        try await phoneProxy.ready()
+        if relay.scheme == "ws" {
+            let port = UInt16(relay.port ?? 8787)
+            let macProxy = try RecordingProxy(upstreamHost: relay.host ?? "127.0.0.1", upstreamPort: port)
+            let phoneProxy = try RecordingProxy(upstreamHost: relay.host ?? "127.0.0.1", upstreamPort: port)
+            try await macProxy.ready()
+            try await phoneProxy.ready()
+            self.macProxy = macProxy
+            self.phoneProxy = phoneProxy
+        }
 
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-relay-live-\(UUID().uuidString)")
         macID = UUID().uuidString.lowercased()
         keys = RelayKeys.generate()
         server = LinkServer(identity: try LinkTestSupport.ephemeralIdentity(), pairing: PairingStore(directory: directory), macID: macID,
                             macName: "Relay Mac")
-        server.relaySettings = RelaySettings(url: macProxy.url, keys: keys)
+        server.relaySettings = RelaySettings(url: macProxy?.url ?? relay, keys: keys)
         server.delegate = service
         server.start()
         try await waitUntil("the Mac connected to the relay", seconds: 10) { self.server.relayConnected }
@@ -50,7 +56,7 @@ final class RelayLiveTests: XCTestCase {
     private let device: [String: Any] = ["id": "relay-phone-1", "name": "Relay iPhone", "model": "iPhone17,1", "os": "iOS 27.2", "app_version": "1.0.0"]
 
     private func phone(_ authorization: RelayChannel.Authorization, key: Data? = nil) throws -> RelayPhone {
-        try RelayPhone(relay: phoneProxy.url, macID: macID, macKey: key ?? keys.agreement.publicKey.rawRepresentation, authorization: authorization)
+        try RelayPhone(relay: phoneProxy?.url ?? relay, macID: macID, macKey: key ?? keys.agreement.publicKey.rawRepresentation, authorization: authorization)
     }
 
     func testAPhonePairsThroughTheRelayThenTalksEndToEndAndTheRelaySeesOnlyCiphertext() async throws {
@@ -83,6 +89,7 @@ final class RelayLiveTests: XCTestCase {
         // device id: that is in the credential, so it can refuse a revoked device. It is not among the secrets here.)
         let secrets = [token, code, credential, "Relay iPhone", "iPhone17,1", "device_token",
                        #""type":"hello""#, #""type":"ping""#, #""type":"result""#, String(repeating: "x", count: 64)]
+        if let phoneProxy, let macProxy {
         let frames = phoneProxy.frames + macProxy.frames
         XCTAssertGreaterThan(frames.count, 10)
         XCTAssertFalse(frames.contains { $0.compressed }, "the proxy reads frames only uncompressed")
@@ -102,6 +109,7 @@ final class RelayLiveTests: XCTestCase {
         for frame in macProxy.frames where frame.opcode == 0x1 {
             let text = String(decoding: frame.payload, as: UTF8.self)
             XCTAssertTrue(["challenge", "auth", "ready", "pairing", "ping", "pong", "revoke", "revoked"].contains { text.contains($0) }, text)
+        }
         }
 
         // Revoked on the Mac: the open connection closes, and the relay refuses the credential from then on.
@@ -138,8 +146,10 @@ final class RelayLiveTests: XCTestCase {
         let received = watching.received(type: "frame")
         XCTAssertGreaterThan(received, 2, "the acks came back and let further frames go")
         XCTAssertLessThan(received, sent, "frames sent while one was in flight were skipped")
-        let acks = phoneProxy.frames.filter { $0.fromClient && $0.opcode == 0x2 && $0.payload.first == RelayE2E.Kind.ack }
-        XCTAssertEqual(acks.count, received, "one ack per frame, each through the relay")
+        if let phoneProxy {
+            let acks = phoneProxy.frames.filter { $0.fromClient && $0.opcode == 0x2 && $0.payload.first == RelayE2E.Kind.ack }
+            XCTAssertEqual(acks.count, received, "one ack per frame, each through the relay")
+        }
     }
 
     func testAPhoneThatPinnedAnotherKeyIsRefusedBeforeAnythingIsSent() async throws {
@@ -152,6 +162,7 @@ final class RelayLiveTests: XCTestCase {
     }
 
     func testTheMacReconnectsWhenItsConnectionDrops() async throws {
+        guard let macProxy else { throw XCTSkip("drops the connection at the local proxy, so only with a local relay") }
         macProxy.dropAll()
         try await waitUntil("the Mac noticed", seconds: 5) { !self.server.relayConnected }
         try await waitUntil("the Mac reconnected", seconds: 10) { self.server.relayConnected }
@@ -176,7 +187,7 @@ final class RelayLiveTests: XCTestCase {
         XCTAssertEqual(paired["ok"] as? Bool, true, "\(paired)")
         try await Task.sleep(nanoseconds: 75_000_000_000)
         XCTAssertTrue(server.relayConnected)
-        XCTAssertEqual(macProxy.connectionCount, 1, "the Mac never reconnected")
+        if let macProxy { XCTAssertEqual(macProxy.connectionCount, 1, "the Mac never reconnected") }
         XCTAssertNil(quiet.closed)
         let answer = try await quiet.request(["type": "ping"])
         XCTAssertEqual((answer["data"] as? [String: Any])?["device"] as? String, "Relay iPhone")
