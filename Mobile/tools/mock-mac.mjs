@@ -614,7 +614,8 @@ async function run(thread, taskId, texts) {
       const wake = () => {
         clearTimeout(timer);
         ctx.sleepers.delete(wake);
-        ctx.stopped ? reject(new Stopped()) : resolve();
+        if (ctx.stopped) reject(new Stopped());
+        else resolve();
       };
       const timer = setTimeout(wake, ms * PACE);
       ctx.sleepers.add(wake);

@@ -236,8 +236,8 @@ Claude's thinking blocks go back unchanged, a turn stopped mid-tool still answer
 is left out. When a conversation's last request read more than 160K tokens, Claude summarizes it (as one more turn of
 the same conversation, read from the cache) and the next turn starts from that summary. Failures before anything
 was shown (overloaded, rate limits, network) are retried with backoff. Where the requests go and how they are signed
-is the endpoint's: an Anthropic API key for development, and for the shipping app the Aero backend, which holds the
-company's key and meters each subscriber. Today the app uses this harness when a key is saved
+is the endpoint's: the person's own Anthropic API key, sent straight to Anthropic. Aero has no backend, so no server
+of ours ever sees a request. The app uses this harness when a key is saved
 (`Aero.app/Contents/MacOS/Aero claude-key set`, the key on standard input, kept in the Keychain for Aero alone;
 restart Aero after), and Claude Code otherwise.
 
