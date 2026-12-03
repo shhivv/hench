@@ -33,14 +33,18 @@ struct MainView: View {
                 if setup.showingSettings {
                     SettingsView(setup: setup, work: work)
                 } else {
-                    if !setup.isReady(work) { SetupBanner(setup: setup) }
-                    if let record = work.selected {
-                        WorkView(work: work, record: record)
-                    } else {
-                        EmptyState(work: work)
+                    if !setup.isReady(work) { SetupBanner(setup: setup).arrives() }
+                    ZStack {
+                        if let record = work.selected {
+                            WorkView(work: work, record: record).transition(.opacity)
+                        } else {
+                            EmptyState(work: work).transition(.opacity)
+                        }
                     }
                 }
             }
+            .moves(with: setup.isReady(work))
+            .moves(with: work.selected == nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
         }
@@ -89,12 +93,14 @@ private struct EmptyState: View {
                     ProgressView().controlSize(.small)
                     Text("Aero is answering your text…").font(.system(size: 13)).foregroundStyle(Theme.secondary)
                 }
+                .transition(.opacity)
             }
             Button("Pair Your iPhone…") { PairPhoneWindow.shared.show() }
                 .buttonStyle(PillButtonStyle(prominent: !hasPairedPhone)).padding(.top, 4)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .moves(with: work.answering != nil)
     }
 
     private var hasPairedPhone: Bool { HostRuntime.shared.link?.pairing.devices.isEmpty == false }
@@ -113,7 +119,9 @@ private struct SettingsView: View {
                     Text("Settings").font(.system(size: 20, weight: .semibold))
                     Text(setup.isReady(work) ? "Ready when you are." : "Finish these so Aero can use this computer.")
                         .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        .contentTransition(.opacity)
                 }
+                .moves(with: setup.isReady(work))
 
                 section("Permissions") {
                     row(setup.accessibilityReady, "Accessibility",
@@ -249,16 +257,19 @@ private struct SettingsView: View {
         HStack(spacing: 12) {
             Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed")
                 .font(.system(size: 16)).foregroundStyle(ok ? Theme.success : Color.yellow)
+                .replacesSymbol()
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .medium))
                 Text(detail).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
             }
             Spacer(minLength: 12)
             accessory()
         }
         .padding(.horizontal, 12).padding(.vertical, 11)
+        .moves(with: ok)
     }
 }
 
@@ -286,26 +297,31 @@ private struct Sidebar: View {
 
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    if let answering = work.answering { AnsweringRow(request: answering) }
+                    if let answering = work.answering { AnsweringRow(request: answering).arrives() }
                     ForEach(work.records) { record in
                         WorkRow(record: record, selected: !setup.showingSettings && work.selected?.id == record.id)
                             .onTapGesture {
                                 work.select(record.id)
                                 setup.showingSettings = false
                             }
+                            .arrives()
                     }
                     if work.records.isEmpty, work.answering == nil {
                         Text("Nothing yet").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 7)
+                            .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 8)
+                .moves(with: work.records.map(\.id))
+                .moves(with: work.answering != nil)
             }
 
             Spacer(minLength: 0)
             Button { setup.showingSettings ? (setup.showingSettings = false) : setup.showSetup() } label: {
                 HStack(spacing: 8) {
                     Circle().fill(setup.isReady(work) ? Theme.success : Color.yellow).frame(width: 7, height: 7)
+                        .moves(with: setup.isReady(work))
                     Text("Settings").font(.system(size: 12)).lineLimit(1)
                     Spacer()
                     Image(systemName: "gearshape").font(.system(size: 12))
@@ -334,24 +350,33 @@ private struct WorkRow: View {
                 Text(WorkText.title(record.request)).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Text(WorkText.line(record)).font(.system(size: 11))
                     .foregroundStyle(record.state == .waiting ? Theme.attention : Theme.secondary).lineLimit(1)
+                    .contentTransition(.opacity)
+                    .moves(with: record.wordsChange)
             }
             Spacer(minLength: 0)
-            switch record.state {
-            case .working:
-                ProgressView().controlSize(.mini)
-            case .waiting:
-                Image(systemName: "hand.raised.fill").font(.system(size: 11)).foregroundStyle(Theme.attention)
-            default:
-                Text(WorkText.when(Date(milliseconds: record.startedAt))).font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+            ZStack {
+                switch record.state {
+                case .working:
+                    ProgressView().controlSize(.mini).swaps()
+                case .waiting:
+                    Image(systemName: "hand.raised.fill").font(.system(size: 11)).foregroundStyle(Theme.attention).swaps()
+                default:
+                    Text(WorkText.when(Date(milliseconds: record.startedAt))).font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+                        .swaps()
+                }
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(selected ? Theme.raised : hovering ? Theme.surface : .clear))
+        .background(
+            RoundedRectangle(cornerRadius: 7).fill(selected ? Theme.raised : hovering ? Theme.surface : .clear)
+                .animation(Motion.quick, value: hovering)
+        )
         .overlay {
-            if record.isLive { RoundedRectangle(cornerRadius: 7).stroke(Theme.accent.opacity(0.35)) }
+            if record.isLive { RoundedRectangle(cornerRadius: 7).stroke(Theme.accent.opacity(0.35)).transition(.opacity) }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .moves(with: record.state)
     }
 }
 
@@ -421,6 +446,8 @@ struct PillButtonStyle: ButtonStyle {
             .background(Capsule().fill(prominent ? Theme.text : Theme.raised))
             .overlay(Capsule().stroke(prominent ? .clear : Theme.border))
             .opacity(configuration.isPressed ? 0.7 : 1)
+            // Pressing shows at once; letting go eases back.
+            .animation(configuration.isPressed ? nil : Motion.quick, value: configuration.isPressed)
     }
 }
 
@@ -430,6 +457,7 @@ private struct IconButtonStyle: ButtonStyle {
             .foregroundStyle(Theme.secondary)
             .frame(width: 26, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(configuration.isPressed ? Theme.raised : .clear))
+            .animation(configuration.isPressed ? nil : Motion.quick, value: configuration.isPressed)
             .contentShape(Rectangle())
     }
 }
