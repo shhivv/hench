@@ -14,6 +14,15 @@ layer that works in apps in the background. Other apps and planners can use Aero
 - **The Mac's window shows what Aero did there**: what you asked, each step, how it went, and the latest picture of the
   window it worked in, live while it works. You can stop it, or allow or refuse what it asks, from the Mac too. Texting
   Aero happens on the iPhone.
+- **It works while your computer is locked.** Email, calendars, reminders, contacts, files and Aero's own browser need
+  no screen, so Aero uses them first. Work that can only be done in an app's window waits: Aero texts you once that
+  it'll do it when your computer is unlocked, then does it and texts you the result. Stop cancels it.
+- **Aero's own browser** runs inside the app, off screen, with its own sign-ins. Aero uses it for sites (looking
+  something up, filling in a form, booking), even while your computer is locked. Sign in to a site once in it
+  (Window › Aero's Browser, or Settings), and Aero can use that site from then on.
+- **It stays awake for you.** While plugged in, the Mac doesn't go to sleep when idle, so Aero can answer (Settings ›
+  Power › Stay awake while plugged in, on by default). On battery it stays awake only while Aero works. Closing the
+  lid or choosing Sleep still sleeps it.
 
 ## Download
 

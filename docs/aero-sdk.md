@@ -21,6 +21,7 @@ clients. In these docs, "the host" means Aero SDK running in a process.
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `AeroSDK` | The MCP server other apps connect to (`AeroServer`): every operation and the task tools, wired to the engine. |
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
+| `AeroBrowser` | Aero's own browser: one WebKit page in the app, off screen, with its own persistent sign-ins (a `WKWebsiteDataStore` of its own), read and driven by a page script in its own JavaScript world. The `web_*` operations. |
 | `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, Aero Cloud through the person's iCloud, Claude (through Claude Code or the Claude API), approvals relayed to the phone, the live view, texting first. |
 | `Aero` | The app: the personal assistant's Mac side. It runs Aero Link and hosts Aero SDK, so the SDK runs under the app's permissions; its window shows what Aero did on the Mac (following the conversation in-process); `Aero mcp` is the bridge other apps start. |
 
@@ -79,6 +80,34 @@ Mail runs, for messages Aero starts itself, keeping its watermark in Aero's supp
 The Aero app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
 `about`; `kind` `reminder` or `check`), `list` and `cancel` (`id`), kept in Aero's support folder. When one is due,
 Aero texts the person (see aero-proactive.md). The terminal host has no way to text anyone, so it doesn't offer it.
+It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
+that can only be done in a window; Aero texts the person and starts the planner again once it's unlocked (see
+aero-link.md, "When the computer is locked").
+
+The Aero app also offers its own browser (module `AeroBrowser`), which needs no screen and never shows anything:
+`web_open` (http or https), `web_read` (the page as compact text: words, headings, and each control as
+`[e12] button "Send"` with its value; long pages in parts, `from` the last `next`), `web_click`, `web_type` (`submit`
+presses Return), `web_select` (a list's option by label or value), `web_scroll` (screens, or a ref into view),
+`web_back`, `web_forward` and `web_snapshot` (a PNG). Actions return the page as it is afterwards unless `read` is
+false. Refs last while the page does; a ref from a page that has gone fails `stale_state`. Password fields, fields
+marked `one-time-code` or `cc-number`/`cc-csc`/`cc-exp`, and fields a sign-in filled only ever read as `(filled)` or
+`(empty)`, and `web_type` refuses a password field (`policy_denied`): the person signs in to sites in the browser's
+window (Window › Aero's Browser, or Settings). Reading is `observe`; acting is `act` aimed at "Aero's browser", so the
+usual policy and approvals apply: a click or Return that submits a form is judged by the control's label, the form's
+name and where it goes (`/checkout`, `/send`, `delete-account`), and the submit button's label, with "book", "book
+now", "reserve" and "confirm booking" counted as `purchase`; any other click by its label alone. Pages keep running
+off screen: WebKit's background throttling (`inactiveSchedulingPolicy`) and its window occlusion check are off, so
+pages see themselves as shown, and timers and animation frames run. Alerts are answered OK and confirms Cancel, and
+Claude is told what they said. A link that opens a new window opens in the same page. For the person's iPhone to sign
+in, `AeroBrowser.signInFields()` finds the sign-in form (password field, username by `autocomplete` or the text field
+before the password, one-time code by `autocomplete`, a short numeric field, or a name like `code`/`otp`) and
+`fillSignIn(username:password:code:)` fills it as typing would (the native value setter, then `input` and `change`)
+and submits it; the values go to the page only as script arguments, and are never logged or read back.
+
+Tools that need the screen (`windows`, `observe`, `settle`, `wait`, `act`, `run_command`, `screenshot`, `read_text`,
+`click_at`, `drag`, `scroll_at`, `press`, `type_text`: `OperationSpec.needsScreen`) fail at once with `screen_locked`
+while the screen is locked (`CGSSessionScreenIsLocked`; `ScreenLockSource`, injectable), as tool calls and as task
+steps, and say so in their descriptions, so a planner prefers the rest, which works while the screen is locked.
 
 Every result names the channel that did the work (`channel: {tier, mechanism}`), so a run's channel mix can be
 measured. Checks for `expect` and `verification` read the Mac again, independently of the step: `app_running`,

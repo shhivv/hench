@@ -122,11 +122,12 @@ one message of another thread (`thread.branch`) and carries that message as its 
 is for following one thing up without crowding the main thread.
 
 `message.send` adds the user's message to a thread at once (a `user` event) and returns its `event_id`. Aero answers
-every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed` or
-`stopped`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
+every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed`,
+`stopped` or `waiting`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
 `task_id`. Most tasks are only words: no steps. A task with steps is **work on the Mac**, which the phone shows as
 such and `tasks.list` lists. Searching the web (steps with `tool` `web_search` or `web_fetch`), setting follow-ups
-(`follow_up`: "Reminder set for Friday 9:00") and remembering (`memory` events) are not work on the Mac.
+(`follow_up`: "Reminder set for Friday 9:00") and remembering (`memory` events) are not work on the Mac. Work in
+Aero's own browser (`web_open`, `web_click` and the other `web_*` tools) is: its steps have the app "Aero’s browser".
 
 Aero also texts first: an `assistant` event with no `task_id` in the main thread is a message Aero sent on its own
 (an email that needs them, a reminder they asked for), and through iCloud it also comes as a notification. Aero
@@ -139,6 +140,28 @@ no `task_id`). Messages waiting in the same thread are answered together, in one
 `task.stop` stops the running task; messages still waiting are answered after it. A turn of Aero's own never makes
 the person wait: `status` shows Aero free while it runs, and a message sent then stops it and is answered as soon as
 it has (the result has no `task_id`).
+
+### When the computer is locked
+
+Each turn tells Claude whether the computer is locked (`[Their computer is locked right now: …]` or `[Their computer is
+unlocked.]`, after the time), and Claude is told to prefer what needs no screen, always: email, calendars, reminders,
+contacts, files, Aero's browser (`web_*`), opening apps and links, web search and fetch. While the screen is locked,
+tools that need it (windows, observe, act, screenshot, clicks, typing: `needsScreen` in Aero SDK) fail at once with
+`screen_locked`, and those calls are kept out of the steps.
+
+When part of a task can only be done in a window, Claude does the rest, then calls `wait_for_unlock` with what's left
+(`task`, in its own words) and ends its turn. The task's event becomes `waiting` (no `ended_at`), and Aero texts the
+person once, in the main thread, as its own message (no `task_id`, so through iCloud it also comes as a notification):
+"Your computer's locked, so I'll do this as soon as it's unlocked." No Claude call is made while it waits, and Aero is
+free: other messages are answered as usual. When the screen unlocks (`com.apple.screenIsUnlocked`, with the session's
+`CGSSessionScreenIsLocked` read again) and has stayed unlocked for 2 seconds, Aero starts a turn in the same thread and
+Claude session, as the **same task** (back to `running`), telling Claude it's unlocked and what was waiting; the
+result is the task's last words, as for any task. If the screen locks again before that turn is done, the work waits
+again without another text. `task.stop` on a waiting task stops it (`stopped`), and the phone's Stop shows for it.
+
+A wait is kept with its thread (`unlock_waits` in the thread's file, never sent to phones), so it outlives a restart:
+if the screen is unlocked when Aero starts, the work starts once the planner is available; if it's locked, it keeps
+waiting. Work that has waited a day is let go (`failed`: "Your computer stayed locked for a day, so I let this go.").
 
 ### Pushes (Mac → phone)
 
@@ -172,7 +195,7 @@ type Thread = ThreadSummary & {events: Event[]}
 
 // Work on the Mac: a task that took at least one step.
 type TaskSummary = {task_id: string, thread_id: string, title: string,   // the message it answered
-                    status: "running" | "done" | "failed" | "stopped", started_at: number, ended_at?: number,
+                    status: "running" | "waiting" | "done" | "failed" | "stopped", started_at: number, ended_at?: number,
                     step_count: number, apps: string[]}                   // apps it worked in, in order
 
 // An event with an `id` already seen replaces the earlier one (steps, approvals, tasks and streamed text are
@@ -191,8 +214,8 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
      risks: ("send" | "purchase" | "delete" | "close")[], app?: {name: string, bundle_id?: string},
      status: "pending" | "approved" | "denied" | "expired", expires_at: number,
      image?: string}                                             // small JPEG of the window, base64
-  | {kind: "task", status: "running" | "done" | "failed" | "stopped", summary?: string, error?: string,
-     started_at: number, ended_at?: number}
+  | {kind: "task", status: "running" | "waiting" | "done" | "failed" | "stopped",  // waiting: for an unlock
+     summary?: string, error?: string, started_at: number, ended_at?: number}
   | {kind: "notice", level: "info" | "warning" | "error", text: string,
      action?: {kind: "open_settings_on_mac", pane: "accessibility" | "screen_recording" | "automation"}}
 )
@@ -201,8 +224,8 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
 A step that failed in a task that still ended `done` was worked around: Aero found another way. The phone shows it
 as such, not as a failure.
 
-Notices about the Mac (Accessibility missing, the screen locked) are sent only when a task first does work on the
-Mac that needs it, never for a task that is only words.
+Notices about the Mac (Accessibility missing) are sent only when a task first does work on the Mac that needs it,
+never for a task that is only words. A locked screen isn't a notice: see "When the computer is locked".
 
 Step titles are plain sentences a person reads at a glance: "Opening Mail", "Clicking “Send”", "Typing in
 “Subject”", "Reading Safari's page", "Running File › Save". Reading steps (observe, windows, apps) of the same app
@@ -213,7 +236,9 @@ in a row are folded into one "Looking at Mail" step.
 After `live.watch`, while a task runs, the Mac sends `frame`s of the window the task last acted on, wherever it is
 (behind other windows, or parked out of sight): JPEG, at most **900 points** on the long side, quality 0.6, at most
 **3 per second**, and only when the picture changed. One frame is sent at once on `live.watch`. When no task runs,
-nothing is sent. Frames need Screen Recording; without it the Mac sends a `notice` instead.
+nothing is sent. Frames need Screen Recording; without it the Mac sends a `notice` instead. While the task works in
+Aero's own browser, the frames are its page (`app` "Aero’s browser", `window` the page's title), which needs neither
+Screen Recording nor an unlocked screen; the Mac's "What Aero did" window shows the same picture.
 
 ## The planner
 
@@ -261,8 +286,18 @@ Aero's policy, approvals, ledger and audit log. It gets the tools that read and 
 and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks
 (`session_allow_risks`). Follow-ups in a thread resume the same Claude session. Stopping a task ends its process
 group; Aero's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
-own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs. Claude Code's own login (the user's
-Claude subscription) pays for it, or an Anthropic API key the user saved in Aero, passed as `ANTHROPIC_API_KEY`.
+own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs (see "Staying
+awake"). Claude Code's own login (the user's Claude subscription) pays for it, or an Anthropic API key the user saved
+in Aero, passed as `ANTHROPIC_API_KEY`.
+
+### Staying awake
+
+`StayAwake` holds a power assertion that prevents idle system sleep (`PreventUserIdleSystemSleep`, named "Aero is
+ready for your texts" in `pmset -g assertions`): while the Mac is plugged in (AC or a UPS), always, unless Settings ›
+Power › "Stay awake while plugged in" (`StayAwakeWhilePluggedIn`, on by default) is off; on battery, only while a task
+runs. It follows the power source (IOKit's power source notification) and lets go as soon as none of that holds. It
+never prevents sleep from closing the lid, choosing Sleep or a low battery, and the display still sleeps and locks as
+usual. While it's in use, a task's own process activity only keeps App Nap away (`userInitiatedAllowingIdleSystemSleep`).
 
 ### Memory and files
 
