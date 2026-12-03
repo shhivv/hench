@@ -146,6 +146,34 @@ export type ApprovalEvent = EventBase & {
   image?: string;
 };
 
+/** The tool that asks to sign in: its step isn't shown, the `sign_in` card is. */
+export const SIGN_IN_TOOL = 'request_sign_in';
+
+export type SignInField = 'username' | 'password' | 'code';
+/**
+ * pending: waiting for the person (again, after a try that didn't work: `note`); signing_in: what they sent is being
+ * entered; sent: the site took it and asks for more (a new card follows); failed: the tries ran out.
+ */
+export type SignInStatus = 'pending' | 'signing_in' | 'signed_in' | 'sent' | 'failed' | 'cancelled' | 'expired';
+/** Aero asks the person to sign in to a site, in their words. It never holds what they enter. */
+export type SignInEvent = EventBase & {
+  kind: 'sign_in';
+  sign_in_id: string;
+  /** The site, e.g. `github.com`. */
+  site: string;
+  /** "Sign in to github.com", or "Enter the code for github.com". */
+  title: string;
+  /** Why, in Aero's words. */
+  detail?: string;
+  fields: SignInField[];
+  /** The answer awaited: `sign_in.respond` names it. */
+  attempt: number;
+  status: SignInStatus;
+  /** "Didn't work, try again". */
+  note?: string;
+  expires_at: number;
+};
+
 /** waiting: what's left needs the computer's screen, and it's locked; Aero picks it up once it's unlocked. */
 export type TaskStatus = 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
 export type TaskEvent = EventBase & {
@@ -172,6 +200,7 @@ export type Event =
   | StepEvent
   | MemoryEvent
   | ApprovalEvent
+  | SignInEvent
   | TaskEvent
   | NoticeEvent;
 export type EventKind = Event['kind'];
@@ -232,6 +261,15 @@ export type Requests = {
     fields: { approval_id: string; decision: 'approve' | 'deny' };
     data: Record<string, never>;
   };
+  /**
+   * What the person entered to sign in, for the `sign_in` event's `attempt`: only the fields it asks for. Never kept:
+   * through iCloud it travels in memory only (see cloudSocket).
+   */
+  'sign_in.respond': {
+    fields: { sign_in_id: string; attempt: number; username?: string; password?: string; code?: string };
+    data: Record<string, never>;
+  };
+  'sign_in.cancel': { fields: { sign_in_id: string }; data: Record<string, never> };
   'live.watch': { fields: { task_id?: string }; data: Record<string, never> };
   'live.unwatch': { fields: Record<string, never>; data: Record<string, never> };
   ping: { fields: Record<string, never>; data: { at: number } };
