@@ -2,8 +2,8 @@ import Foundation
 import Security
 
 enum KeychainHelper {
-    /// An Anthropic API key for Aero's own planner on the Claude API (development; the shipping app signs its
-    /// requests through the Aero backend instead).
+    /// The person's own Anthropic API key, for thinking with the Claude API instead of Claude Code. It goes straight
+    /// to Anthropic: Aero has no backend. (The service keeps its old name, so a key saved before stays found.)
     private static let claudeKeyItem: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "com.aero.claude",
