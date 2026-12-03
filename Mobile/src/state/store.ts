@@ -61,6 +61,10 @@ export type LinkState = {
   /** Mac clock minus this phone's clock, from `ping`. Used for approval countdowns. */
   clockOffset: number;
   focus: FocusRequest | null;
+  /** Through iCloud: when the Mac last renewed its record there (long ago: it's asleep or offline). */
+  seenAt: number | null;
+  /** This iPhone was set to forget its Mac in this session: Set Up doesn't connect to one on its own again. */
+  forgotten: boolean;
 };
 
 export const initialData = {
@@ -78,12 +82,14 @@ export const initialData = {
   answered: {},
   clockOffset: 0,
   focus: null,
+  seenAt: null,
 } satisfies Partial<LinkState>;
 
 export const useLink = create<LinkState>(() => ({
   phase: 'booting',
   mac: null,
   offer: null,
+  forgotten: false,
   ...initialData,
 }));
 

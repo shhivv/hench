@@ -1,5 +1,4 @@
 import { CLIENT_ERRORS, Connection, connectToMac as connectOnLocalNetwork, LinkError } from './client';
-import { CLOUD_HOST } from './cloud';
 import { openCloudConnection, type CloudTarget } from './cloudSocket';
 import type { PairingOffer } from './pairing';
 import type { HelloResult, PairResult } from './protocol';
@@ -46,10 +45,11 @@ export async function savedRelay(macId: string): Promise<RelayTarget | null> {
 
 /**
  * Connects to the Mac. The local network goes first, as before (each host in turn); the relay, or iCloud when there's
- * no relay, starts too once the local network has had `RELAY_HEAD_START_MS` (at once when the last connection went that
- * way, or when there are no hosts to try: a Mac found through iCloud before it gave this iPhone a local-network
- * credential). The first to open wins and the other is closed. Pair and hello results through the connection keep the
- * saved relay details current.
+ * no relay, starts too once the local network has had `RELAY_HEAD_START_MS`. The relay starts at once when the last
+ * connection went through it; iCloud always waits its turn, since it opens at once from the synced copy and would
+ * otherwise always win. With no hosts to try (a Mac found through iCloud that hasn't given this iPhone a local-network
+ * credential yet) it is iCloud alone. The first to open wins and the other is closed. Pair and hello results through
+ * the connection keep the saved relay details current.
  */
 export async function connectToMac(target: MacTarget, isCancelled: () => boolean = () => false): Promise<Connection> {
   const relay = target.relay ?? null;
@@ -61,7 +61,7 @@ export async function connectToMac(target: MacTarget, isCancelled: () => boolean
       : null;
   if (!openRemote) return remembering(await connectOnLocalNetwork(target, isCancelled));
   if (target.hosts.length === 0) return remembering(await openRemote(isCancelled));
-  const remoteHost = relay ? RELAY_HOST : CLOUD_HOST;
+  const headStart = relay && target.lastHost === RELAY_HOST ? 0 : RELAY_HEAD_START_MS;
 
   return new Promise<Connection>((resolve, reject) => {
     let settled = false;
@@ -97,7 +97,7 @@ export async function connectToMac(target: MacTarget, isCancelled: () => boolean
       });
     };
 
-    const timer = setTimeout(startRemote, target.lastHost === remoteHost ? 0 : RELAY_HEAD_START_MS);
+    const timer = setTimeout(startRemote, headStart);
     connectOnLocalNetwork(target, over).then(win, (error) => {
       localError = asLinkError(error);
       // Nothing on the local network: no need to wait out the head start.

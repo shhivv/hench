@@ -15,6 +15,13 @@ export type MacRecord = {
   /** The host that last completed a connection; tried first next time. */
   last_host?: string;
   paired_at: number;
+  /**
+   * Found in the person's iCloud (docs/aero-cloud.md) rather than by a QR code: reachable through iCloud, and on the
+   * local network once `device.link` gave this iPhone a credential there (until then, no token and no hosts).
+   */
+  icloud?: boolean;
+  /** The id the Mac knows this iPhone by on the local network, when `device.link` gave one other than `deviceId()`. */
+  device_id?: string;
 };
 
 const KEYS = {
@@ -56,16 +63,18 @@ export async function deviceInfo(): Promise<DeviceInfo> {
   };
 }
 
-export async function loadPairing(): Promise<{ mac: MacRecord; token: string } | null> {
+/** The Mac and this iPhone's token for it; no token for a Mac found through iCloud that hasn't given one yet. */
+export async function loadPairing(): Promise<{ mac: MacRecord; token: string | null } | null> {
   const [macText, token] = await Promise.all([
     SecureStore.getItemAsync(KEYS.mac, OPTIONS),
     SecureStore.getItemAsync(KEYS.token, OPTIONS),
   ]);
-  if (!macText || !token) return null;
+  if (!macText) return null;
   try {
     const mac = JSON.parse(macText) as MacRecord;
-    if (!mac.id || !Array.isArray(mac.hosts) || !mac.fingerprint) return null;
-    return { mac, token };
+    if (!mac.id || !Array.isArray(mac.hosts)) return null;
+    if (token && mac.fingerprint) return { mac, token };
+    return mac.icloud ? { mac, token: null } : null;
   } catch {
     return null;
   }
@@ -77,6 +86,12 @@ export async function savePairing(mac: MacRecord, token: string) {
 }
 
 export async function saveMac(mac: MacRecord) {
+  await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
+}
+
+/** A Mac found through iCloud, without a local-network credential (yet, or any more). */
+export async function saveCloudMac(mac: MacRecord) {
+  await SecureStore.deleteItemAsync(KEYS.token, OPTIONS);
   await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
 }
 

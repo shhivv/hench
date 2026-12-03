@@ -3,30 +3,58 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { cloud, isAway, type CloudAccount, type CloudMac } from '@/link/cloud';
 import { link } from '@/link/controller';
+import { connectsAtOnce, findCloudMacs, type CloudSetup } from '@/link/discovery';
 import { isPairingLink, parsePairingLink, type PairingOffer } from '@/link/pairing';
+import { useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Icon } from '@/ui/Icon';
 import { type, usePalette, type Palette } from '@/ui/theme';
 
 type Step =
-  | { kind: 'scan'; hint?: string }
+  /** Looking in the person's iCloud for the Macs with Aero. */
+  | { kind: 'looking' }
+  | { kind: 'signedOut'; account: CloudAccount }
+  | { kind: 'choose'; macs: CloudMac[] }
+  | { kind: 'notAllowed'; macs: CloudMac[] }
+  /** The QR code: when iCloud can't help (`fallback` says why), or by choice (`back` returns to iCloud). */
+  | { kind: 'scan'; hint?: string; fallback?: string; back?: boolean }
   | { kind: 'confirm'; offer: PairingOffer }
-  | { kind: 'connecting'; offer: PairingOffer }
+  | { kind: 'connecting'; name: string }
   | { kind: 'done'; name: string }
-  | { kind: 'error'; title: string; message: string };
+  | { kind: 'error'; title: string; message: string; again: 'scan' | 'look' };
 
 const ICON = require('../../assets/images/icon.png');
+/** While no Mac is found, Set Up keeps looking this often (Aero may be opening on the Mac right now). */
+const LOOK_AGAIN_MS = 5_000;
+const NONE_FOUND = 'Aero isn’t on a computer with your Apple ID yet. Open Aero on your Mac and choose Pair iPhone, then point this camera at the code.';
 
+/**
+ * Setting up. The Apple ID is the pairing (docs/aero-cloud.md): Aero looks for the Macs with Aero on the person's
+ * Apple ID and, with one, just connects (with more, the person picks). The QR code is the way when iCloud can't help:
+ * signed out, nothing found, another Apple ID.
+ */
 export default function Connect() {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const offer = useLink((state) => state.offer);
   const currentMac = useLink((state) => state.mac);
-  const [step, setStep] = useState<Step>({ kind: 'scan' });
+  const forgotten = useLink((state) => state.forgotten);
+  const [step, setStep] = useState<Step>(() => (offer ? { kind: 'scan' } : { kind: 'looking' }));
   const [focused, setFocused] = useState(true);
 
   useFocusEffect(
@@ -43,29 +71,99 @@ export default function Connect() {
     setStep(
       offer.result.ok
         ? { kind: 'confirm', offer: offer.result.offer }
-        : { kind: 'error', title: 'That code didn’t work', message: offer.result.message },
+        : { kind: 'error', title: 'That code didn’t work', message: offer.result.message, again: 'scan' },
     );
   }
   useEffect(() => {
     if (offer) useLink.setState({ offer: null });
   }, [offer]);
 
+  const connectThroughCloud = useCallback(async (mac: CloudMac) => {
+    setStep({ kind: 'connecting', name: mac.name });
+    try {
+      const saved = await link.connectThroughCloud(mac);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setStep({ kind: 'done', name: saved.name });
+    } catch (error) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setStep({
+        kind: 'error',
+        title: 'Couldn’t connect',
+        message: error instanceof Error ? error.message : 'Something went wrong. Try again.',
+        again: 'look',
+      });
+    }
+  }, []);
+
+  // The step now, for what iCloud finds later (the person may have moved on to the scanner meanwhile).
+  const current = useRef(step);
+  useEffect(() => {
+    current.current = step;
+  }, [step]);
+
+  /** What looking in iCloud found, as the next step: only while still looking, or waiting for a Mac to turn up. */
+  const found = useCallback(
+    (setup: CloudSetup) => {
+      const now = current.current;
+      const waiting = now.kind === 'looking' || (now.kind === 'scan' && now.fallback !== undefined);
+      if (!waiting) return;
+      if (connectsAtOnce(setup, forgotten)) {
+        void connectThroughCloud(setup.mac);
+        return;
+      }
+      const next = stepFor(setup);
+      // Still nothing: the scanner stays as it is.
+      if (now.kind === 'scan' && next.kind === 'scan') return;
+      setStep(next);
+    },
+    [forgotten, connectThroughCloud],
+  );
+  const lookAgain = () => setStep({ kind: 'looking' });
+
+  const looking = step.kind === 'looking';
+  useEffect(() => {
+    if (!looking) return;
+    let active = true;
+    void findCloudMacs().then((setup) => active && found(setup));
+    return () => {
+      active = false;
+    };
+  }, [looking, found]);
+
+  // Nothing found yet: keep looking while the scanner shows, so a Mac that turns up is used at once.
+  const keepLooking = step.kind === 'scan' && step.fallback !== undefined && focused;
+  useEffect(() => {
+    if (!keepLooking) return;
+    const timer = setInterval(() => void findCloudMacs().then(found), LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [keepLooking, found]);
+
+  // Back from Settings (signing in to iCloud, say): look again.
+  const signedOut = step.kind === 'signedOut';
+  useEffect(() => {
+    if (!signedOut) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setStep({ kind: 'looking' });
+    });
+    return () => subscription.remove();
+  }, [signedOut]);
+
   const onScanned = useCallback((data: string) => {
     setStep((current) => {
       if (current.kind !== 'scan') return current;
       if (!isPairingLink(data)) {
-        return current.hint ? current : { kind: 'scan', hint: 'That isn’t a code from Aero. Look for Pair iPhone on your Mac.' };
+        return current.hint ? current : { ...current, hint: 'That isn’t a code from Aero. Look for Pair iPhone on your Mac.' };
       }
       const result = parsePairingLink(data);
       void Haptics.selectionAsync();
       return result.ok
         ? { kind: 'confirm', offer: result.offer }
-        : { kind: 'error', title: 'That code didn’t work', message: result.message };
+        : { kind: 'error', title: 'That code didn’t work', message: result.message, again: 'scan' };
     });
   }, []);
 
   const connect = async (pairing: PairingOffer) => {
-    setStep({ kind: 'connecting', offer: pairing });
+    setStep({ kind: 'connecting', name: pairing.macName });
     try {
       const mac = await link.pair(pairing);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -76,6 +174,7 @@ export default function Connect() {
         kind: 'error',
         title: 'Couldn’t connect',
         message: error instanceof Error ? error.message : 'Something went wrong. Try again.',
+        again: 'scan',
       });
     }
   };
@@ -93,6 +192,7 @@ export default function Connect() {
 
   const canLeave = currentMac !== null && step.kind !== 'connecting' && step.kind !== 'done';
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const scanInstead = () => setStep({ kind: 'scan', back: cloud.supported });
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom + 12 }]}>
@@ -106,8 +206,52 @@ export default function Connect() {
           <Text style={[type.body, { color: colors.accentText }]}>Cancel</Text>
         </Pressable>
       ) : null}
-      {step.kind === 'scan' ? (
-        <Scan colors={colors} hint={step.hint} active={focused} onScanned={onScanned} />
+      {step.kind === 'looking' ? (
+        <Welcome colors={colors}>
+          <ActivityIndicator style={styles.spinner} color={colors.secondaryLabel} />
+          <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: colors.secondaryLabel }]}>
+            Looking for Aero on your Apple ID…
+          </Text>
+        </Welcome>
+      ) : step.kind === 'signedOut' ? (
+        <>
+          <Center
+            colors={colors}
+            symbol="icloud.slash"
+            tint={colors.secondaryLabel}
+            title={step.account === 'noAccount' ? 'Sign in to iCloud' : 'iCloud isn’t available'}
+            body={
+              step.account === 'noAccount'
+                ? 'Aero finds your computer through your Apple ID. Open Settings, sign in with the Apple ID your Mac uses, and come back here.'
+                : 'Aero finds your computer through your Apple ID, and iCloud isn’t answering right now. Try again in a moment.'
+            }
+          />
+          <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
+          <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={scanInstead} />
+        </>
+      ) : step.kind === 'choose' ? (
+        <Choose colors={colors} macs={step.macs} onChoose={(mac) => void connectThroughCloud(mac)} onScan={scanInstead} />
+      ) : step.kind === 'notAllowed' ? (
+        <>
+          <Center
+            colors={colors}
+            symbol="laptopcomputer"
+            tint={colors.accentText}
+            title={step.macs.length === 1 ? `Let this iPhone in on ${step.macs[0].name}` : 'Let this iPhone in on your Mac'}
+            body="Aero found your computer, but it doesn’t allow iPhones on your Apple ID. On your Mac, open Aero’s settings and turn on Allow iPhones on my Apple ID."
+          />
+          <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
+          <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={scanInstead} />
+        </>
+      ) : step.kind === 'scan' ? (
+        <Scan
+          colors={colors}
+          hint={step.hint}
+          instruction={step.fallback}
+          active={focused}
+          onScanned={onScanned}
+          onBack={step.back ? lookAgain : undefined}
+        />
       ) : step.kind === 'confirm' ? (
         <Confirm
           colors={colors}
@@ -118,7 +262,7 @@ export default function Connect() {
           onCancel={() => (currentMac ? leave() : setStep({ kind: 'scan' }))}
         />
       ) : step.kind === 'connecting' ? (
-        <Center colors={colors} symbol="laptopcomputer" tint={colors.accentText} title={`Connecting to ${step.offer.macName}`}>
+        <Center colors={colors} symbol="laptopcomputer" tint={colors.accentText} title={`Connecting to ${step.name}`}>
           <ActivityIndicator style={styles.spinner} color={colors.secondaryLabel} />
         </Center>
       ) : step.kind === 'done' ? (
@@ -133,23 +277,127 @@ export default function Connect() {
       ) : (
         <>
           <Center colors={colors} symbol="exclamationmark.triangle.fill" tint={colors.orange} title={step.title} body={step.message} />
-          <PrimaryButton colors={colors} label="Scan again" onPress={() => setStep({ kind: 'scan' })} />
+          {step.again === 'look' ? (
+            <>
+              <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
+              <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={scanInstead} />
+            </>
+          ) : (
+            <PrimaryButton colors={colors} label="Scan again" onPress={() => setStep({ kind: 'scan' })} />
+          )}
         </>
       )}
     </View>
   );
 }
 
+/** The step for what iCloud found, when Set Up doesn't just connect. */
+function stepFor(setup: CloudSetup): Step {
+  switch (setup.kind) {
+    case 'unavailable':
+      return { kind: 'scan' };
+    case 'signedOut':
+      return { kind: 'signedOut', account: setup.account };
+    case 'none':
+      return { kind: 'scan', fallback: NONE_FOUND };
+    case 'one':
+      return { kind: 'choose', macs: [setup.mac] };
+    case 'choose':
+      return { kind: 'choose', macs: setup.macs };
+    case 'notAllowed':
+      return { kind: 'notAllowed', macs: setup.macs };
+  }
+}
+
+/** Aero's picture, name and what it is, over what comes next. */
+function Welcome({ colors, children }: { colors: Palette; children?: React.ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
+      <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
+      <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
+        Meet Aero
+      </Text>
+      <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
+        Your personal agent. Text it like you’d text a friend who knows you: it answers, remembers, and gets things done,
+        using your computer when it needs to.
+      </Text>
+      {children}
+    </ScrollView>
+  );
+}
+
+/** The Macs with Aero on this Apple ID, to pick the one Aero uses. */
+function Choose({
+  colors,
+  macs,
+  onChoose,
+  onScan,
+}: {
+  colors: Palette;
+  macs: CloudMac[];
+  onChoose: (mac: CloudMac) => void;
+  onScan: () => void;
+}) {
+  const now = useNow(60_000);
+  return (
+    <Welcome colors={colors}>
+      <Text style={[type.headline, styles.chooseTitle, { color: colors.label }]} accessibilityRole="header">
+        {macs.length === 1 ? 'Set up Aero with your computer' : 'Which computer should Aero use?'}
+      </Text>
+      <View style={[styles.group, { backgroundColor: colors.raised }]}>
+        {macs.map((mac, index) => {
+          const away = isAway(mac, now);
+          return (
+            <Pressable
+              key={mac.id}
+              onPress={() => onChoose(mac)}
+              accessibilityRole="button"
+              accessibilityLabel={away ? `${mac.name}, asleep or offline` : mac.name}
+              style={({ pressed }) => [
+                styles.row,
+                index > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator } : null,
+                { opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Icon name="laptopcomputer" size={22} color={colors.accentText} />
+              <View style={styles.rowText}>
+                <Text style={[type.body, { color: colors.label }]} numberOfLines={1}>
+                  {mac.name}
+                </Text>
+                {away ? (
+                  <Text style={[type.footnote, { color: colors.secondaryLabel }]}>Asleep or offline</Text>
+                ) : null}
+              </View>
+              <Icon name="chevron.right" size={12} weight="semibold" color={colors.tertiaryLabel} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[type.footnote, styles.centerText, styles.instruction, { color: colors.secondaryLabel }]}>
+        Aero keeps your conversation and its memory on the computer you choose, and checks with you before it sends, buys
+        or deletes anything.
+      </Text>
+      <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={onScan} />
+    </Welcome>
+  );
+}
+
 function Scan({
   colors,
   hint,
+  instruction,
   active,
   onScanned,
+  onBack,
 }: {
   colors: Palette;
   hint?: string;
+  /** In place of the usual instruction (why the code is needed). */
+  instruction?: string;
   active: boolean;
   onScanned: (data: string) => void;
+  /** Back to finding the Mac through iCloud. */
+  onBack?: () => void;
 }) {
   const { width } = useWindowDimensions();
   const [permission, requestPermission] = useCameraPermissions();
@@ -212,15 +460,7 @@ function Scan({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
-      <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
-      <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
-        Meet Aero
-      </Text>
-      <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
-        Your personal agent. Text it like you’d text a friend who knows you: it answers, remembers, and gets things done,
-        using your computer when it needs to.
-      </Text>
+    <Welcome colors={colors}>
       <View
         style={[
           styles.camera,
@@ -231,9 +471,12 @@ function Scan({
         {camera}
       </View>
       <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: hint ? colors.orange : colors.secondaryLabel }]}>
-        {hint ?? 'To set up, open Aero on your Mac and choose Pair iPhone. Then point this camera at the code.'}
+        {hint ??
+          instruction ??
+          'To set up, open Aero on your Mac and choose Pair iPhone. Then point this camera at the code.'}
       </Text>
-    </ScrollView>
+      {onBack ? <SecondaryButton colors={colors} label="Find It Through iCloud" onPress={onBack} /> : null}
+    </Welcome>
   );
 }
 
@@ -299,7 +542,7 @@ function Center({
   children,
 }: {
   colors: Palette;
-  symbol: 'laptopcomputer' | 'checkmark.circle.fill' | 'exclamationmark.triangle.fill';
+  symbol: 'laptopcomputer' | 'checkmark.circle.fill' | 'exclamationmark.triangle.fill' | 'icloud.slash';
   tint: string;
   title: string;
   body?: string;
@@ -337,6 +580,14 @@ function PrimaryButton({ colors, label, onPress }: { colors: Palette; label: str
   );
 }
 
+function SecondaryButton({ colors, label, onPress }: { colors: Palette; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={styles.secondary} hitSlop={6}>
+      {({ pressed }) => <Text style={[type.body, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>{label}</Text>}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   cancel: { position: 'absolute', top: 56, left: 20, zIndex: 1 },
@@ -356,4 +607,8 @@ const styles = StyleSheet.create({
   spinner: { marginTop: 20 },
   primary: { marginHorizontal: 20, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
   secondary: { alignSelf: 'center', paddingVertical: 14, marginTop: 4 },
+  chooseTitle: { alignSelf: 'stretch', marginBottom: 10 },
+  group: { alignSelf: 'stretch', borderRadius: 14, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56, paddingVertical: 10 },
+  rowText: { flex: 1, gap: 2 },
 });

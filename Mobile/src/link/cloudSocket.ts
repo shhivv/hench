@@ -53,7 +53,9 @@ export async function openCloudConnection(target: CloudTarget, isCancelled: () =
   if (!(await cloud.start())) {
     throw new LinkError(CLIENT_ERRORS.unreachable, 'iCloud isn’t available in this version of Aero.');
   }
-  if ((await cloud.account()) !== 'available') {
+  // Only a known "no": offline, the account may not be determined, and the copy still answers.
+  const account = await cloud.account();
+  if (account === 'noAccount' || account === 'restricted') {
     throw new LinkError(CLIENT_ERRORS.unreachable, 'This iPhone isn’t signed in to iCloud.');
   }
   if (!cloud.mac(target.macId)) await withTimeout(cloud.fetchNow(), FIRST_FETCH_MS).catch(() => undefined);
@@ -213,7 +215,7 @@ export class CloudSocket {
         this.finish('icloud reset');
         return;
       case 'account':
-        if (change.status !== 'available') this.finish('icloud signed out');
+        if (change.status === 'noAccount' || change.status === 'restricted') this.finish('icloud signed out');
         return;
       case 'commandFailed':
         for (const [uuid, entry] of this.pending) {

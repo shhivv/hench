@@ -304,14 +304,12 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
     }
   }
 
-  /// A value to save: dates from milliseconds, text over 64 KB as bytes.
+  /// A value to save: dates from milliseconds; text (JSON included) always as a string, as the schema has it.
   private static func recordValue(_ key: String, _ value: Any) -> __CKRecordObjCValue? {
     if dateKeys.contains(key), let ms = value as? NSNumber {
       return Date(timeIntervalSince1970: ms.doubleValue / 1000) as NSDate
     }
-    if let text = value as? String {
-      return text.utf8.count > 64 * 1024 ? Data(text.utf8) as NSData : text as NSString
-    }
+    if let text = value as? String { return text as NSString }
     if let number = value as? NSNumber { return number }
     return nil
   }

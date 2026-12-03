@@ -5,9 +5,13 @@ import { applyEvent, mergeSnapshot, sortThreads, summarize } from '@/state/event
 import { initialData, macNow, useLink, type OutboxMessage } from '@/state/store';
 import { applyToTasks, sortTasks } from '@/state/tasks';
 
-import { CLIENT_ERRORS, LinkError, type Connection } from './client';
+import { CLIENT_ERRORS, connectToMac as connectOnLocalNetwork, LinkError, type Connection } from './client';
+import { CLOUD_HOST, cloud, type CloudMac } from './cloud';
+import { openCloudConnection } from './cloudSocket';
+import { askForNotifications, keepNotificationsCurrent } from './notifications';
 import type { PairingOffer } from './pairing';
 import {
+  DEFAULT_PORT,
   isWebStep,
   MAIN_THREAD_ID,
   type Event,
@@ -19,11 +23,25 @@ import {
   type ThreadSummary,
 } from './protocol';
 import { connectToMac, relayForOffer, savedRelay } from './transport';
-import { appVersion, deviceId, deviceInfo, forgetPairing, loadPairing, saveMac, savePairing, type MacRecord } from './vault';
+import {
+  appVersion,
+  deviceId,
+  deviceInfo,
+  forgetPairing,
+  loadPairing,
+  saveCloudMac,
+  saveMac,
+  savePairing,
+  type MacRecord,
+} from './vault';
 
 const HEARTBEAT_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 8_000;
 const MAX_BACKOFF_MS = 30_000;
+/** Through iCloud: how often to see whether the Mac is on this network now. */
+const PROBE_MS = 30_000;
+/** Through iCloud a watch lasts 45 seconds; it is renewed this often while the picture is on screen. */
+const WATCH_RENEW_MS = 30_000;
 
 const set = useLink.setState;
 const get = useLink.getState;
@@ -32,7 +50,8 @@ const get = useLink.getState;
  * Keeps one authenticated connection to the paired Mac and mirrors what it says into the store: reconnects with
  * backoff and on returning to the foreground, re-requests status, the threads, the Mac's work and the open threads
  * afterwards, applies pushed events by id, sends messages through an outbox (so they show at once), and keeps
- * `live.watch` in step with the screens that show a running task.
+ * `live.watch` in step with the screens that show a running task. Through iCloud it also gets a local-network
+ * credential (`device.link`) and moves to the local network as soon as the Mac is there.
  */
 class LinkController {
   private connection: Connection | null = null;
@@ -48,6 +67,15 @@ class LinkController {
   private localIds = 0;
   private inBackground = AppState.currentState === 'background';
   private booted = false;
+  /** Through iCloud: looking for the Mac on the local network, and renewing the watch. */
+  private probeTimer: ReturnType<typeof setInterval> | null = null;
+  private probing = false;
+  private watchTimer: ReturnType<typeof setInterval> | null = null;
+  private stopFollowingMac: (() => void) | null = null;
+  private linking = false;
+  private deviceSaved = false;
+  /** A message from this iPhone went through since launch: Aero's answer is the moment to offer notifications. */
+  private sentThisSession = false;
 
   /** Screens showing each thread (ref-counted), refreshed after every reconnect. */
   private viewers = new Map<string, number>();
@@ -60,6 +88,7 @@ class LinkController {
     this.booted = true;
     AppState.addEventListener('change', (state) => this.onAppState(state));
     await deviceId();
+    void keepNotificationsCurrent();
     const saved = await loadPairing();
     if (!saved) {
       set({ phase: 'unpaired' });
@@ -112,6 +141,51 @@ class LinkController {
   }
 
   /**
+   * Sets up Aero with a Mac found in the person's iCloud: the Apple ID is the pairing, so there's no code to scan. Then
+   * it asks the Mac for a local-network credential, to connect straight to it whenever they share a network. Rejects
+   * with a `LinkError` whose message is fit to show.
+   */
+  async connectThroughCloud(found: CloudMac): Promise<MacRecord> {
+    this.stop();
+    const generation = this.generation;
+    const previous = get().mac;
+    const id = await deviceId();
+    let connection: Connection;
+    try {
+      connection = await openCloudConnection({ macId: found.id, deviceId: id }, () => generation !== this.generation);
+      await connection.hello(previous?.device_id ?? id, this.token ?? '', appVersion());
+    } catch (error) {
+      throw explainCloudError(error, found.name);
+    }
+    // Already paired with this Mac (by its code): keep the local-network credential.
+    const kept = previous?.id === found.id && this.token !== null ? previous : null;
+    const mac: MacRecord = kept
+      ? { ...kept, name: found.name, icloud: true }
+      : {
+          id: found.id,
+          name: found.name,
+          hosts: [],
+          port: found.lan?.port ?? DEFAULT_PORT,
+          fingerprint: '',
+          last_host: CLOUD_HOST,
+          paired_at: Date.now(),
+          icloud: true,
+        };
+    if (kept) {
+      await saveMac(mac);
+    } else {
+      await saveCloudMac(mac);
+      this.token = null;
+    }
+    if (previous && previous.id !== mac.id) set({ ...initialData });
+    set({ mac, phase: 'online', host: CLOUD_HOST, lastError: null, forgotten: false });
+    this.attempts = 0;
+    this.adopt(connection);
+    void this.refreshAll();
+    return mac;
+  }
+
+  /**
    * Forgets the pairing: asks the Mac to forget this iPhone too (when it can be reached; otherwise it stays listed on the
    * Mac until removed there), closes the connection and deletes the Mac's record and the token.
    */
@@ -122,7 +196,7 @@ class LinkController {
     this.stop();
     this.token = null;
     await forgetPairing();
-    set({ ...initialData, mac: null, phase: 'unpaired' });
+    set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });
   }
 
   // MARK: Requests
@@ -173,6 +247,7 @@ class LinkController {
         'message.send',
         threadId === MAIN_THREAD_ID ? { text: message.text } : { text: message.text, thread_id: threadId },
       );
+      this.sentThisSession = true;
       const arrived = (get().events[threadId] ?? []).some((event) => event.id === result.event_id);
       patchOutbox(threadId, (list) =>
         arrived
@@ -291,6 +366,8 @@ class LinkController {
 
   retryNow() {
     this.attempts = 0;
+    // Through iCloud the connection is there; what may be new is in iCloud.
+    if (this.connection?.isOpen && this.connection.host === CLOUD_HOST) void cloud.fetchNow().catch(() => {});
     void this.connect();
   }
 
@@ -298,7 +375,7 @@ class LinkController {
 
   private async connect() {
     const { mac, phase } = get();
-    if (!mac || !this.token || this.inBackground || phase === 'revoked' || this.connecting) return;
+    if (!mac || (!this.token && !mac.icloud) || this.inBackground || phase === 'revoked' || this.connecting) return;
     if (this.connection?.isOpen) return;
     this.clearRetry();
     const generation = ++this.generation;
@@ -307,17 +384,20 @@ class LinkController {
     if (phase !== 'offline') set({ phase: 'connecting' });
     let connection: Connection | null = null;
     try {
+      const id = await deviceId();
       connection = await connectToMac(
         {
-          hosts: mac.hosts,
+          // Without a token the local network can't be used: iCloud alone, until `device.link` gives one.
+          hosts: this.token ? mac.hosts : [],
           port: mac.port,
           fingerprint: mac.fingerprint,
           lastHost: mac.last_host,
           relay: await savedRelay(mac.id),
+          cloud: { macId: mac.id, deviceId: id },
         },
         cancelled,
       );
-      const hello = await connection.hello(await deviceId(), this.token, appVersion());
+      const hello = await connection.hello(mac.device_id ?? id, this.token ?? '', appVersion());
       if (cancelled()) {
         connection.close('cancelled');
         return;
@@ -335,6 +415,13 @@ class LinkController {
       connection?.close('failed');
       if (cancelled()) return;
       if (error instanceof LinkError && error.code === 'unauthorized') {
+        // The Mac no longer takes this iPhone's local-network credential; through iCloud the Apple ID still counts.
+        if (mac.icloud && this.token) {
+          await this.dropLocalCredential();
+          this.connecting = false;
+          void this.connect();
+          return;
+        }
         set({ phase: 'revoked', host: null, lastError: error.message });
         return;
       }
@@ -347,14 +434,18 @@ class LinkController {
   }
 
   private adopt(connection: Connection) {
-    this.connection?.close('replaced');
+    const previous = this.connection;
     this.connection = connection;
     this.watching = null;
+    // After the switch, so its closing isn't taken for a drop.
+    previous?.close('replaced');
     connection.attach({
       onPush: (push) => this.onPush(push),
       onClose: () => this.onClose(connection),
     });
     this.startHeartbeat();
+    this.stopCloudWork();
+    if (connection.host === CLOUD_HOST) this.startCloudWork(connection);
   }
 
   private onClose(connection: Connection) {
@@ -362,6 +453,7 @@ class LinkController {
     this.connection = null;
     this.watching = null;
     this.stopHeartbeat();
+    this.stopCloudWork();
     if (this.inBackground || !get().mac || get().phase === 'revoked') return;
     set({ phase: 'connecting', host: null });
     this.attempts = 0;
@@ -375,6 +467,7 @@ class LinkController {
     this.connecting = false;
     this.clearRetry();
     this.stopHeartbeat();
+    this.stopCloudWork();
     const connection = this.connection;
     this.connection = null;
     this.watching = null;
@@ -449,10 +542,14 @@ class LinkController {
    */
   private async refreshAll() {
     try {
-      const status = await this.request('status', {});
-      set({ status });
+      // Through iCloud the Mac may not have said yet: the rest still loads.
+      const status = await this.request('status', {}).catch((error: unknown) => {
+        if (error instanceof LinkError && error.code === 'not_found') return null;
+        throw error;
+      });
+      if (status) set({ status });
       const threadIds = new Set([MAIN_THREAD_ID, ...this.viewers.keys()]);
-      if (status.running_task) threadIds.add(status.running_task.thread_id);
+      if (status?.running_task) threadIds.add(status.running_task.thread_id);
       await Promise.all([
         this.refreshThreads(),
         this.refreshTasks().catch(() => {}),
@@ -484,10 +581,135 @@ class LinkController {
     const connection = this.connection;
     if (!connection?.isOpen || get().phase !== 'online') return;
     const wanted = [...this.watchers.keys()].pop() ?? null;
+    this.renewWatch(connection, wanted);
     if (wanted === this.watching) return;
     this.watching = wanted;
     if (wanted) connection.request('live.watch', { task_id: wanted }).catch(() => {});
     else connection.request('live.unwatch', {}).catch(() => {});
+  }
+
+  // MARK: Through iCloud
+
+  /** A connection through iCloud: say which iPhone this is, get a local-network credential, and look for the Mac. */
+  private startCloudWork(connection: Connection) {
+    const mac = get().mac;
+    if (!mac) return;
+    void this.saveDevice();
+    if (!this.token) void this.linkLocalNetwork();
+    this.probeTimer = setInterval(() => void this.probe(connection), PROBE_MS);
+    const follow = () => set({ seenAt: cloud.mac(mac.id)?.seenAt ?? null });
+    follow();
+    this.stopFollowingMac = cloud.subscribe((change) => {
+      if (change.kind === 'records' && change.changed.some((record) => record.name === `mac.${mac.id}`)) follow();
+    });
+  }
+
+  private stopCloudWork() {
+    if (this.probeTimer) clearInterval(this.probeTimer);
+    this.probeTimer = null;
+    if (this.watchTimer) clearInterval(this.watchTimer);
+    this.watchTimer = null;
+    this.stopFollowingMac?.();
+    this.stopFollowingMac = null;
+    if (get().seenAt !== null) set({ seenAt: null });
+  }
+
+  /** `device.link`: a local-network credential for this iPhone, kept like a paired Mac's. */
+  private async linkLocalNetwork() {
+    if (this.linking) return;
+    this.linking = true;
+    try {
+      const link = await this.request('device.link', {});
+      const current = get().mac;
+      if (!current || !link.token || !link.fingerprint || !Array.isArray(link.hosts) || link.hosts.length === 0) return;
+      const mac: MacRecord = {
+        ...current,
+        hosts: link.hosts,
+        port: link.port || DEFAULT_PORT,
+        fingerprint: link.fingerprint,
+        device_id: link.device_id || undefined,
+        icloud: true,
+      };
+      await savePairing(mac, link.token);
+      this.token = link.token;
+      set({ mac });
+      // Maybe the Mac is right here.
+      const connection = this.connection;
+      if (connection?.host === CLOUD_HOST) void this.probe(connection);
+    } catch {
+      // The Mac may be asleep: asked again on the next connection through iCloud.
+    } finally {
+      this.linking = false;
+    }
+  }
+
+  /** Forgets a local-network credential the Mac no longer takes; iCloud then gets a new one. */
+  private async dropLocalCredential() {
+    const mac = get().mac;
+    if (!mac) return;
+    const updated: MacRecord = { ...mac, last_host: CLOUD_HOST, device_id: undefined };
+    this.token = null;
+    await saveCloudMac(updated);
+    set({ mac: updated });
+  }
+
+  /** Is the Mac on this network now? Then move there: instant, with the live picture. */
+  private async probe(current: Connection) {
+    const mac = get().mac;
+    if (this.probing || this.inBackground || !mac || !this.token || mac.hosts.length === 0) return;
+    if (this.connection !== current) return;
+    this.probing = true;
+    const generation = this.generation;
+    const cancelled = () => generation !== this.generation || this.connection !== current;
+    let connection: Connection | null = null;
+    try {
+      connection = await connectOnLocalNetwork(
+        { hosts: mac.hosts, port: mac.port, fingerprint: mac.fingerprint, lastHost: mac.last_host },
+        cancelled,
+      );
+      await connection.hello(mac.device_id ?? (await deviceId()), this.token, appVersion());
+      if (cancelled()) {
+        connection.close('cancelled');
+        return;
+      }
+      const updated: MacRecord = { ...mac, last_host: connection.host };
+      void saveMac(updated);
+      set({ mac: updated, host: connection.host });
+      this.adopt(connection);
+      void this.refreshAll();
+    } catch (error) {
+      connection?.close('failed');
+      if (error instanceof LinkError && error.code === 'unauthorized' && mac.icloud && !cancelled()) {
+        await this.dropLocalCredential();
+        void this.linkLocalNetwork();
+      }
+    } finally {
+      this.probing = false;
+    }
+  }
+
+  /** Lets the Mac list the iPhones that reach it through iCloud (once a launch). */
+  private async saveDevice() {
+    if (this.deviceSaved) return;
+    this.deviceSaved = true;
+    const info = await deviceInfo();
+    await cloud
+      .saveDevice(info.id, { id: info.id, name: info.name, model: info.model, os: info.os, app: info.app_version })
+      .catch(() => {
+        this.deviceSaved = false;
+      });
+  }
+
+  /** Through iCloud, the watch is renewed while the picture is on screen (it lapses on its own otherwise). */
+  private renewWatch(connection: Connection, wanted: string | null) {
+    if (this.watchTimer) clearInterval(this.watchTimer);
+    this.watchTimer = null;
+    if (!wanted || connection.host !== CLOUD_HOST) return;
+    this.watchTimer = setInterval(() => {
+      if (this.connection === connection && connection.isOpen) {
+        connection.request('live.watch', { task_id: wanted }).catch(() => {});
+      }
+    }, WATCH_RENEW_MS);
   }
 
   // MARK: Pushes
@@ -517,7 +739,10 @@ class LinkController {
     const tasks = applyToTasks(state.tasks, { threadId: thread_id, event, isNew: !previous, threadEvents: after });
     set({
       events: { ...state.events, [thread_id]: after },
-      outbox: event.kind === 'user' ? withoutArrived(state.outbox, thread_id, after) : state.outbox,
+      outbox:
+        event.kind === 'user'
+          ? withoutArrived(previous ? state.outbox : withoutDelivered(state.outbox, thread_id, event.text), thread_id, after)
+          : state.outbox,
       threads: summary
         ? sortThreads(state.threads.map((thread) => (thread.id === thread_id ? summarize(thread, event) : thread)))
         : state.threads,
@@ -530,6 +755,10 @@ class LinkController {
       this.refreshTasksSoon();
     }
     celebrate(previous, event, after);
+    if (event.kind === 'assistant' && !event.streaming && event.text.trim() && this.sentThisSession) {
+      // After the first exchange, not at launch: notifications are worth it once Aero has answered.
+      setTimeout(() => void askForNotifications(), 1_500);
+    }
   }
 
   private onFrame(frame: FramePush) {
@@ -573,6 +802,21 @@ function withoutArrived(
   return kept.length === list.length ? outbox : { ...outbox, [threadId]: kept };
 }
 
+/**
+ * The outbox without the oldest message marked as not delivered whose words just arrived as the Mac's `user` event:
+ * through iCloud, a message that timed out may still reach the Mac later (it handles commands when it wakes).
+ */
+function withoutDelivered(
+  outbox: Record<string, readonly OutboxMessage[]>,
+  threadId: string,
+  text: string,
+): Record<string, readonly OutboxMessage[]> {
+  const list = outbox[threadId];
+  const index = list?.findIndex((entry) => entry.state === 'failed' && !entry.eventId && entry.text === text) ?? -1;
+  if (!list || index < 0) return outbox;
+  return { ...outbox, [threadId]: list.filter((_, at) => at !== index) };
+}
+
 function explainPairingError(error: unknown, macName: string): LinkError {
   if (!(error instanceof LinkError)) return new LinkError('internal', 'Something went wrong. Try again.');
   switch (error.code) {
@@ -597,10 +841,18 @@ function explainPairingError(error: unknown, macName: string): LinkError {
   }
 }
 
+/** Why setting up through iCloud failed, fit to show. */
+function explainCloudError(error: unknown, macName: string): LinkError {
+  if (!(error instanceof LinkError)) return new LinkError('internal', 'Something went wrong. Try again.');
+  if (error.code === 'icloud_off' || error.code === 'cancelled') return error;
+  return new LinkError(error.code, `Couldn’t reach ${macName} through iCloud. Check that this iPhone is online, and try again.`);
+}
+
 function explainConnectionError(error: unknown, macName: string): string {
   if (error instanceof LinkError && error.code === CLIENT_ERRORS.pinMismatch) {
     return `Something answered at ${macName}’s address with another identity, so Aero didn’t connect.`;
   }
+  if (error instanceof LinkError && error.code === 'icloud_off') return error.message;
   return `${macName} may be asleep or offline, or Aero isn’t open on it.`;
 }
 

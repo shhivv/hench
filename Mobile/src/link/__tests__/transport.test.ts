@@ -216,7 +216,7 @@ describe('connectToMac through iCloud', () => {
     expect(mockCloud.attempts).toHaveLength(0);
   });
 
-  it('goes to iCloud at once when no local host answers, or when the last connection went through it', async () => {
+  it('goes to iCloud at once when no local host answers, and gives the local network its head start every time', async () => {
     const connecting = connectToMac({ ...lan, cloud });
     await jest.advanceTimersByTimeAsync(0);
     fail(attempts('lan')[0].id);
@@ -227,8 +227,11 @@ describe('connectToMac through iCloud', () => {
     mockCloud.attempts[0].resolve(cloudConnection);
     expect((await connecting).host).toBe(CLOUD_HOST);
 
+    // iCloud opens at once from the copy: starting it first would leave the local network no chance.
     const again = connectToMac({ ...lan, cloud, lastHost: CLOUD_HOST });
-    await jest.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(RELAY_HEAD_START_MS - 1);
+    expect(mockCloud.attempts).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
     expect(mockCloud.attempts).toHaveLength(2);
     mockCloud.attempts[1].resolve(cloudConnection);
     expect((await again).host).toBe(CLOUD_HOST);
