@@ -173,6 +173,13 @@ final class StepDescriberTests: XCTestCase {
         XCTAssertEqual(click.title, "Clicking “Send”")
         XCTAssertEqual(click.windowID, 77)
         XCTAssertNil(click.foldKey)
+
+        let search = describer.describe(tool: "mcp__aero__email_search", input: ["query": "from:sam"])
+        XCTAssertEqual(search.title, "Searching your email for “from:sam”")
+        XCTAssertEqual(search.app, LinkApp(name: "Gmail"))
+        XCTAssertEqual(describer.describe(tool: "email_send", input: ["to": ["sam@example.com"], "subject": "Lunch"]),
+                       StepDescriber.Step(title: "Sending an email to sam@example.com", detail: "Lunch", app: LinkApp(name: "Gmail"), windowID: nil, foldKey: nil))
+        XCTAssertEqual(describer.describe(tool: "web_search", input: ["query": "weather in Lisbon"]).title, "Searching the web for “weather in Lisbon”")
         let type = describer.describe(tool: "mcp__aero__act", input: ["snapshot": "s3", "action": "TYPE_TEXT", "element": "ax_2", "value": "Dinner Friday"])
         XCTAssertEqual(type.title, "Typing in “Subject”")
         XCTAssertEqual(type.detail, "Dinner Friday")
@@ -190,6 +197,9 @@ final class StepDescriberTests: XCTestCase {
         XCTAssertEqual(ApprovalText.detail(subject: ApprovalSubject(appName: "Mail", control: "Send"), op: "act", windowTitle: "Re: dinner"),
                        "Clicks “Send” in “Re: dinner”")
         XCTAssertEqual(ApprovalText.detail(subject: ApprovalSubject(chord: "MOD+ENTER"), op: "press", windowTitle: nil), "Presses ⌘↩")
+        XCTAssertEqual(ApprovalText.detail(subject: ApprovalSubject(appName: "Gmail", action: "Email to sam@example.com: “Lunch”. Hi"),
+                                           op: "email_send", windowTitle: nil), "Email to sam@example.com: “Lunch”. Hi",
+                       "an operation's own description of the action comes first")
         XCTAssertEqual(ApprovalText.detail(subject: ApprovalSubject(appName: "Pages"), op: "app_quit", windowTitle: nil), "Quits Pages")
     }
 

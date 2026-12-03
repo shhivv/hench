@@ -55,11 +55,21 @@ direct call do the same thing under the same policy.
 | Tier | Tools |
 |---|---|
 | 0 data | `app_open`, `app_quit`, `app_hide`, `app_unhide`, `open_url`, `file_read`, `file_write`, `file_list`, `file_stat`, `file_move`, `file_trash`, `file_mkdir`, `file_search`, `shell_run`, `defaults_read`, `defaults_write`, `clipboard_read`, `clipboard_write`, `calendar_events`, `calendar_create_event`, `reminders_list`, `reminders_create`, `contacts_search`, `system_state` |
+| 0 accounts | `email_status`, `email_connect`, `email_search`, `email_read`, `email_draft`, `email_send`, `email_reply`: the person's Gmail through Composio's API (see below) |
 | 1 scripting | `app_profile`, `script_commands`, `script_call` (a command from the app's dictionary as a typed Apple Event), `run_script` (AppleScript or JXA), `browser_tabs`, `browser_open_tab`, `browser_close_tab`, `safari_js`, `shortcuts_list`, `shortcuts_run` |
 | 2 accessibility | arc-cua's `observe`, `act`, `settle`, `wait`, `commands`, `run_command`, `windows`, `apps`, `release`, `status` |
 | 3 input to one process | arc-cua's `click_at`, `drag`, `scroll_at`, `press`, `type_text` (hidden from remote callers unless allowed) |
 | 5 vision | `screenshot`, `read_text` (Vision OCR, with bounds `click_at` takes) |
 | tasks | `run_task`, `get_task`, `respond_task`, `cancel_task`, `list_tasks`, `undo_task`, `session_cleanup`, `session_allow_risks`, `host_status` |
+
+Email goes through Composio's REST API (`https://backend.composio.dev/api/v3.1`), not a mail app's window, with a
+Composio project key saved in the Keychain (`Aero.app/Contents/MacOS/Aero composio-key set`, the key on standard input)
+and a Composio user id made once with it. `email_connect` returns Composio's link where the person signs in to Google;
+`email_status` says whether the connection is active. Aero calls Composio itself rather than giving planners
+Composio's own MCP server, so email actions are host operations like any other: `email_send` and `email_reply`
+carry the send risk and wait for the person's approval, which shows the recipients, subject and first line; drafts
+send nothing. Results drop raw message parts and cut long text. In the shipping app the key moves to the Aero
+backend, which calls Composio for each subscriber.
 
 Every result names the channel that did the work (`channel: {tier, mechanism}`), so a run's channel mix can be
 measured. Checks for `expect` and `verification` read the Mac again, independently of the step: `app_running`,

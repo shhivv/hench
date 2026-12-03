@@ -42,15 +42,17 @@ public struct ApprovalSubject: Codable, Hashable, Sendable {
     public var control: String?
     /// The key chord the action presses, such as "MOD+ENTER".
     public var chord: String?
+    /// What the action does, in a line, when the operation can say (an email's recipient and subject).
+    public var action: String?
 
     public init(appName: String? = nil, bundleID: String? = nil, pid: Int32? = nil, windowID: UInt32? = nil,
-                control: String? = nil, chord: String? = nil) {
+                control: String? = nil, chord: String? = nil, action: String? = nil) {
         self.appName = appName; self.bundleID = bundleID; self.pid = pid; self.windowID = windowID
-        self.control = control; self.chord = chord
+        self.control = control; self.chord = chord; self.action = action
     }
 
     enum CodingKeys: String, CodingKey {
-        case pid, control, chord
+        case pid, control, chord, action
         case appName = "app_name", bundleID = "bundle_id", windowID = "window_id"
     }
 }

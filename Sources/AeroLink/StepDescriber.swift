@@ -31,6 +31,29 @@ public struct StepDescriber: Sendable {
     }
 
     /// The tool's own name, without Claude Code's `mcp__aero__` prefix.
+    /// Email goes through Gmail's API, not a window: its steps show as Gmail.
+    func describeEmail(_ name: String, _ input: JSONValue) -> Step {
+        let gmail = LinkApp(name: "Gmail")
+        func step(_ title: String, _ detail: String? = nil, fold: String? = nil) -> Step {
+            Step(title: title, detail: detail, app: gmail, windowID: nil, foldKey: fold)
+        }
+        let to = (input["to"]?.arrayValue?.compactMap(\.stringValue) ?? input["to"]?.stringValue.map { [$0] } ?? [])
+        let who = to.isEmpty ? nil : (to.count == 1 ? to[0] : "\(to[0]) and \(to.count - 1) more")
+        let subject = input["subject"]?.stringValue.map { Self.trim($0, 80) }
+        switch name {
+        case "email_status": return step("Checking your email", fold: "email")
+        case "email_connect": return step("Getting a link to connect Gmail")
+        case "email_search":
+            let query = input["query"]?.stringValue ?? ""
+            return step(query.isEmpty ? "Checking your inbox" : "Searching your email for “\(Self.trim(query, 40))”", fold: "email")
+        case "email_read": return step(input["thread_id"] != nil ? "Reading the conversation" : "Reading an email", fold: "email")
+        case "email_draft":
+            return step(who.map { "Drafting an email to \($0)" } ?? (input["thread_id"] != nil ? "Drafting a reply" : "Drafting an email"), subject)
+        case "email_send": return step(who.map { "Sending an email to \($0)" } ?? "Sending an email", subject)
+        default: return step(who.map { "Replying to \($0)" } ?? "Replying in Gmail")
+        }
+    }
+
     public static func bareName(_ tool: String) -> String {
         tool.hasPrefix("mcp__") ? String(tool.split(separator: "_", omittingEmptySubsequences: true).dropFirst(2).joined(separator: "_")) : tool
     }
@@ -67,6 +90,8 @@ public struct StepDescriber: Sendable {
             let url = input["url"]?.stringValue ?? ""
             return step("Opening \(Self.host(of: url) ?? "a page")", Self.trim(url, 80))
         case "browser_tabs": return step("Checking the browser's tabs", fold: "tabs")
+        case "email_status", "email_connect", "email_search", "email_read", "email_draft", "email_send", "email_reply":
+            return describeEmail(name, input)
         case "web_search", "WebSearch":
             let query = input["query"]?.stringValue
             return step(query.map { "Searching the web for “\(Self.trim($0, 50))”" } ?? "Searching the web", fold: "web")

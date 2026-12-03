@@ -66,9 +66,10 @@ public final class OperationContext: @unchecked Sendable {
             let target = resolved?.label
             var summary = "\(reason): \(request.op) in \(target ?? "the system")"
             if let label = request.elementLabel { summary += " (control labelled on screen: \"\(label.prefix(80))\")" }
+            if let action = request.action { summary += " (\(action.prefix(160)))" }
             let subject = ApprovalSubject(appName: resolved?.name, bundleID: resolved?.bundleID, pid: resolved?.pid,
                                           windowID: resolved?.windowID, control: request.elementLabel.map { String($0.prefix(80)) },
-                                          chord: request.chord?.description)
+                                          chord: request.chord?.description, action: request.action.map { String($0.prefix(300)) })
             let pending = await approvals.request(taskID: nil, actionHash: hash, summary: summary, op: request.op, target: target,
                                                   risks: Array(policy.risks(of: request)).sorted { $0.rawValue < $1.rawValue },
                                                   ttl: approvalTimeout, subject: subject)

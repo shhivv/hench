@@ -76,6 +76,7 @@ enum ApprovalText {
 
     static func detail(subject: ApprovalSubject?, op: String?, windowTitle: String?) -> String? {
         let place = windowTitle.flatMap { $0.isEmpty ? nil : " in “\(StepDescriber.trim($0, 50))”" } ?? ""
+        if let action = subject?.action, !action.isEmpty { return StepDescriber.trim(action, 300) }
         if let control = subject?.control, !control.isEmpty { return "Clicks “\(StepDescriber.trim(control, 50))”\(place)" }
         if let chord = subject?.chord, !chord.isEmpty { return "Presses \(StepDescriber.chord(chord))\(place)" }
         switch op {

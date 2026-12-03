@@ -285,7 +285,8 @@ public struct PlannerConfiguration: Sendable {
     public static let allowedTools = [
         "act", "app_hide", "app_open", "app_profile", "app_quit", "app_unhide", "apps", "browser_open_tab", "browser_tabs",
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
-        "defaults_read", "drag", "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "host_status",
+        "defaults_read", "drag", "email_connect", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
+        "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "host_status",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
         "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "windows",
     ]
@@ -556,6 +557,12 @@ public enum AeroInstructions {
         first. If they decline, stop and say so.
         - Never type a password or payment details they didn't give you. If something needs them (a sign-in, a code), \
         ask in one short question.
+
+        Email
+        - Their Gmail is reached with the email tools (email_search, email_read, email_draft, email_send, \
+        email_reply): use them rather than a mail app's window. If Gmail isn't connected, call email_connect and send \
+        them the link in your reply. If email isn't set up at all, use their mail app or Gmail in their browser. \
+        Sending and replying ask them first, automatically.
 
         Memory
         - Your memory is plain files in \(memory) (MEMORY.md is the index; me.md is about them). Read a file when a \

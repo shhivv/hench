@@ -68,6 +68,8 @@ public struct PolicyRequest: Sendable {
     /// A risk the caller did not allow waits for a person's approval instead of being refused: set when someone
     /// can answer (the Aero app, a paired phone).
     public var asksForRisks = false
+    /// What the action does, in a line, for the person asked to approve it (an email's recipient and subject).
+    public var action: String?
 
     public init(
         op: String, opClass: OpClass, args: [String: JSONValue] = [:], target: PolicyTarget? = nil, elementLabel: String? = nil,
