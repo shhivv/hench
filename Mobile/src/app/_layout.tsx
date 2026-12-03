@@ -10,6 +10,10 @@ import { usePalette } from '@/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
+/**
+ * The tabs (Aero's chat, and the Mac), with side threads, the live picture, Settings and Connect over them. The
+ * approval sheet sits above everything, whatever is on screen.
+ */
 export default function RootLayout() {
   const colors = usePalette();
   const phase = useLink((state) => state.phase);
@@ -46,12 +50,15 @@ export default function RootLayout() {
           headerBackButtonDisplayMode: 'minimal',
           headerTintColor: colors.accentText,
           headerTitleStyle: { color: colors.label },
+          headerStyle: { backgroundColor: colors.background },
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="index" options={{ headerTransparent: true, title: '' }} />
+        {/* Its title is what VoiceOver reads for the back button of screens pushed over the tabs. */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
         <Stack.Screen name="connect" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
-        <Stack.Screen name="thread/[id]" options={{ headerTransparent: true, title: '' }} />
+        <Stack.Screen name="thread/[id]" options={{ title: '' }} />
+        <Stack.Screen name="threads" options={{ title: 'Threads' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'Settings' }} />
         <Stack.Screen
           name="live/[taskId]"

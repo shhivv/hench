@@ -1,153 +1,521 @@
-import type {
-  ApprovalEvent,
-  AssistantEvent,
-  Event,
-  NoticeEvent,
-  StepEvent,
-  TaskEvent,
-  TaskStatus,
-  UserEvent,
+import {
+  isWebStep,
+  type ApprovalEvent,
+  type AssistantEvent,
+  type BranchEvent,
+  type Event,
+  type MemoryEvent,
+  type NoticeEvent,
+  type StepEvent,
+  type TaskEvent,
+  type TaskStatus,
+  type UserEvent,
 } from '@/link/protocol';
 
-/** A run of work: one task's steps, shown as a live card while it runs and as "12 steps · 41s" after. */
-export type TaskBlock = {
-  type: 'task';
+import type { OutboxMessage } from './store';
+
+/**
+ * Where a bubble sits in a run of bubbles from the same side, like Messages: it shapes the corners and the space above.
+ */
+export type GroupPosition = 'single' | 'first' | 'middle' | 'last';
+
+/** A message from the user: sent (`event`), or still on this phone (`local`). */
+export type MineItem = {
+  type: 'mine';
+  key: string;
+  text: string;
+  at: number;
+  /**
+   * - `sending`: on its way to the Mac.
+   * - `failed`: the Mac didn't take it; it can be sent again.
+   * - `queued`: on the Mac, waiting for Aero to be free.
+   * - `sent`: answered, or being answered.
+   */
+  state: 'sending' | 'failed' | 'queued' | 'sent';
+  event?: UserEvent;
+  local?: OutboxMessage;
+  position: GroupPosition;
+  /** Show the line under it: "Waiting" under the last of a run of queued messages, "Not delivered" under a failed one. */
+  showStatus: boolean;
+};
+
+export type AeroItem = { type: 'aero'; key: string; event: AssistantEvent; position: GroupPosition };
+
+export type WorkEntry = { kind: 'step'; step: StepEvent } | { kind: 'approval'; approval: ApprovalEvent };
+
+/**
+ * Work on the Mac: one task's steps (and the approvals they asked for). Shown where the task's first step happened, so
+ * Aero's opening words read before it and its closing words after.
+ */
+export type WorkItem = {
+  type: 'work';
   key: string;
   taskId: string;
   task?: TaskEvent;
   steps: StepEvent[];
+  /** Steps and approvals, in order. */
+  entries: WorkEntry[];
   state: TaskStatus;
   stepCount: number;
-  failedCount: number;
+  /** Apps it worked in, in order. */
+  apps: string[];
+  /** The step running now, or else the latest. */
+  current?: StepEvent;
+  /** An approval waiting for the user. */
+  pending?: ApprovalEvent;
   /** Known once the task ended. */
   durationMs?: number;
   startedAt?: number;
+  at: number;
+  position: GroupPosition;
+  /** Changes whenever anything shown changes, so a row can skip re-rendering. */
+  version: string;
 };
 
-export type ThreadItem =
-  | { type: 'user'; key: string; event: UserEvent }
-  | { type: 'assistant'; key: string; event: AssistantEvent }
-  | { type: 'approval'; key: string; event: ApprovalEvent }
-  | { type: 'notice'; key: string; event: NoticeEvent }
-  | TaskBlock;
+/** Aero is writing: a task in this thread runs and shows neither words in progress nor work. */
+export type TypingItem = {
+  type: 'typing';
+  key: 'typing';
+  taskId: string;
+  /** It already said something in this task (so a pause before the next words shouldn't flash dots). */
+  afterWords: boolean;
+  position: GroupPosition;
+};
+
+/** A task that was only words and failed or was stopped: a short line where it ended. */
+export type EndedItem = { type: 'ended'; key: string; task: TaskEvent };
 
 /**
- * Turns a thread's events into what the thread screen shows, in order. Steps and the task event of one task fold into
- * a single block, placed where that task's first step happened, so the planner's opening words read before it. A
- * running task with no steps yet sits at the end; a finished one with no steps shows only if it failed or stopped
- * (where its task event was). Messages, approvals and notices stay where they happened.
+ * Aero looked something up on the web in a task that did no work on the Mac: a quiet line where it searched, not a
+ * work bubble.
  */
-export function foldThread(events: readonly Event[]): ThreadItem[] {
-  const items: ThreadItem[] = [];
-  const blocks = new Map<string, TaskBlock>();
-  const placed = new Set<string>();
-  /** Where each task's event appeared, for blocks that never get a step. */
-  const taskEventIndex = new Map<string, number>();
+export type WebItem = {
+  type: 'web';
+  key: string;
+  taskId: string;
+  steps: StepEvent[];
+  /** The step running now, or else the latest. */
+  current: StepEvent;
+  running: boolean;
+  at: number;
+  version: string;
+};
 
-  const blockFor = (taskId: string, at: number): TaskBlock => {
-    let block = blocks.get(taskId);
-    if (!block) {
-      block = {
-        type: 'task',
-        key: `task:${taskId}`,
-        taskId,
-        steps: [],
-        state: 'running',
-        stepCount: 0,
-        failedCount: 0,
-        startedAt: at,
-      };
-      blocks.set(taskId, block);
+/** Aero saved to its memory in a task: one quiet line under its reply. */
+export type MemoryItem = {
+  type: 'memory';
+  key: string;
+  events: MemoryEvent[];
+  state: MemoryEvent['status'];
+  /** The files it wrote, by name. */
+  files: string[];
+  at: number;
+};
+
+export type ChatItem =
+  | MineItem
+  | AeroItem
+  | WorkItem
+  | TypingItem
+  | EndedItem
+  | WebItem
+  | MemoryItem
+  | { type: 'branch'; key: string; event: BranchEvent }
+  | { type: 'notice'; key: string; event: NoticeEvent }
+  | { type: 'approval'; key: string; event: ApprovalEvent }
+  | { type: 'time'; key: string; at: number };
+
+/** A gap this long between two messages shows the time between them, as Messages does. */
+export const TIME_GAP_MS = 45 * 60 * 1000;
+
+type TaskInfo = {
+  task?: TaskEvent;
+  /** Its steps and approvals, in one item where the first of them happened. */
+  work?: WorkItem;
+  workIndex?: number;
+  /** A step that isn't on the web, or an approval: work on the Mac. */
+  onMac: boolean;
+  hasWords: boolean;
+  streaming: boolean;
+  memories: MemoryEvent[];
+  /** Index in `items` just after this task's last words or work (or where its task event appeared). */
+  endIndex?: number;
+};
+
+/**
+ * Turns a thread's events, and the messages still on their way from this phone, into what the chat shows, in order.
+ *
+ * - The user's messages are bubbles; queued ones wait (until their task starts, when the Mac sends them again).
+ * - Aero's words are bubbles, streaming in place.
+ * - A task that worked on the Mac is one work item where its first step (or approval) happened. A task whose only steps
+ *   searched the web gets a quiet line there instead. A task that is only words has neither, unless it failed or was
+ *   stopped, which shows as a line where it ended.
+ * - What Aero saved to its memory in a task is one quiet line under its reply.
+ * - While a task runs and nothing else shows it (no work, no words streaming, no search or memory in progress), Aero is
+ *   typing: dots at the end.
+ * - Notices and a side thread's opening quote stay where they happened. Times show at the start and after long gaps.
+ */
+export function foldThread(events: readonly Event[], outbox: readonly OutboxMessage[] = []): ChatItem[] {
+  const items: ChatItem[] = [];
+  const tasks = new Map<string, TaskInfo>();
+  const seen = new Set<string>();
+  const info = (taskId: string) => {
+    let entry = tasks.get(taskId);
+    if (!entry) {
+      entry = { onMac: false, hasWords: false, streaming: false, memories: [] };
+      tasks.set(taskId, entry);
     }
-    return block;
+    return entry;
   };
 
-  for (const event of events) {
+  const { ordered, waiting } = inTurn(events);
+  for (const event of events) seen.add(event.id);
+  for (const event of ordered) {
     switch (event.kind) {
       case 'user':
-        items.push({ type: 'user', key: event.id, event });
+        items.push(mineItem(event));
         break;
-      case 'assistant':
-        items.push({ type: 'assistant', key: event.id, event });
+      case 'branch':
+        items.push({ type: 'branch', key: event.id, event });
         break;
-      case 'approval':
-        items.push({ type: 'approval', key: event.id, event });
+      case 'assistant': {
+        if (event.task_id) {
+          const task = info(event.task_id);
+          task.streaming = task.streaming || event.streaming;
+          if (event.text.trim()) task.hasWords = true;
+        }
+        // Nothing to show until the first words arrive.
+        if (!event.text.trim()) break;
+        items.push({ type: 'aero', key: event.id, event, position: 'single' });
+        if (event.task_id) info(event.task_id).endIndex = items.length;
+        break;
+      }
+      case 'step':
+      case 'approval': {
+        if (!event.task_id) {
+          if (event.kind === 'approval') items.push({ type: 'approval', key: event.id, event });
+          break;
+        }
+        const task = info(event.task_id);
+        if (!task.work) {
+          task.work = emptyWork(event.task_id, event.at);
+          task.workIndex = items.length;
+          items.push(task.work);
+          task.endIndex = items.length;
+        }
+        if (event.kind === 'approval' || !isWebStep(event)) task.onMac = true;
+        task.work.entries.push(event.kind === 'step' ? { kind: 'step', step: event } : { kind: 'approval', approval: event });
+        break;
+      }
+      case 'memory':
+        if (event.task_id) info(event.task_id).memories.push(event);
+        else items.push(memoryItem(event.id, [event]));
         break;
       case 'notice':
         items.push({ type: 'notice', key: event.id, event });
         break;
-      case 'step': {
-        const taskId = event.task_id ?? `step:${event.id}`;
-        const block = blockFor(taskId, event.at);
-        block.steps.push(event);
-        if (!placed.has(taskId)) {
-          placed.add(taskId);
-          items.push(block);
-        }
-        break;
-      }
       case 'task': {
         const taskId = event.task_id ?? event.id;
-        const block = blockFor(taskId, event.started_at);
-        block.task = event;
-        if (!taskEventIndex.has(taskId)) taskEventIndex.set(taskId, items.length);
+        const task = info(taskId);
+        task.task = event;
+        if (task.endIndex === undefined) task.endIndex = items.length;
         break;
       }
     }
   }
 
-  for (const block of blocks.values()) finishBlock(block);
-
-  // Blocks without steps.
-  const late: { index: number; block: TaskBlock }[] = [];
-  for (const block of blocks.values()) {
-    if (placed.has(block.taskId)) continue;
-    if (block.state === 'running') late.push({ index: Infinity, block });
-    else if (block.state !== 'done') late.push({ index: taskEventIndex.get(block.taskId) ?? items.length, block });
-  }
-  late
-    .sort((a, b) => b.index - a.index)
-    .forEach(({ index, block }) => items.splice(Number.isFinite(index) ? index : items.length, 0, block));
-  return items;
-}
-
-function finishBlock(block: TaskBlock) {
-  const { task, steps } = block;
-  block.stepCount = steps.length;
-  block.failedCount = steps.filter((step) => step.status === 'failed').length;
-  if (task) {
-    block.state = task.status;
-    block.startedAt = task.started_at;
-    if (task.ended_at != null) block.durationMs = Math.max(0, task.ended_at - task.started_at);
-  } else {
-    // No task event yet (or it was never sent): running while any step runs.
-    block.state = steps.some((step) => step.status === 'running') ? 'running' : 'done';
-    if (block.state !== 'running' && steps.length > 0) {
-      const last = steps[steps.length - 1];
-      block.durationMs = Math.max(0, last.at + (last.elapsed_ms ?? 0) - steps[0].at);
+  // Finish each task: its work (or web line), its memory line, a line for a word-only task that didn't finish, and the
+  // typing dots.
+  const inserts: { index: number; order: number; item: ChatItem }[] = [];
+  let typing: TypingItem | null = null;
+  for (const [taskId, task] of tasks) {
+    let searching = false;
+    if (task.work && task.workIndex !== undefined) {
+      if (task.onMac) {
+        finishWork(task.work, task.task);
+      } else {
+        const web = webItem(task.work, task.task);
+        items[task.workIndex] = web;
+        searching = web.running;
+      }
+    }
+    const state = task.task?.status;
+    const end = task.endIndex ?? items.length;
+    if (task.memories.length > 0) inserts.push({ index: end, order: 0, item: memoryItem(`memory:${taskId}`, task.memories) });
+    if (!task.onMac && task.task && (state === 'failed' || state === 'stopped')) {
+      inserts.push({ index: end, order: 1, item: { type: 'ended', key: `ended:${taskId}`, task: task.task } });
+    }
+    const remembering = task.memories.some((memory) => memory.status === 'running');
+    if (state === 'running' && !task.onMac && !task.streaming && !searching && !remembering) {
+      typing = {
+        type: 'typing',
+        key: 'typing',
+        taskId,
+        afterWords: task.hasWords || !!task.work || task.memories.length > 0,
+        position: 'single',
+      };
     }
   }
+  inserts
+    .sort((a, b) => b.index - a.index || b.order - a.order)
+    .forEach(({ index, item }) => items.splice(index, 0, item));
+
+  // Under Aero's reply to what came before: the dots, then messages waiting for their turn, then messages still on
+  // this phone, until the Mac's own copy is here.
+  if (typing) items.push(typing);
+  for (const event of waiting) items.push(mineItem(event));
+  for (const message of outbox) {
+    if (message.eventId && seen.has(message.eventId)) continue;
+    items.push({
+      type: 'mine',
+      key: message.localId,
+      text: message.text,
+      at: message.at,
+      state: message.state === 'failed' ? 'failed' : 'sending',
+      local: message,
+      position: 'single',
+      showStatus: false,
+    });
+  }
+
+  return group(withTimes(items));
+}
+
+function mineItem(event: UserEvent): MineItem {
+  return {
+    type: 'mine',
+    key: event.id,
+    text: event.text,
+    at: event.at,
+    state: event.queued ? 'queued' : 'sent',
+    event,
+    position: 'single',
+    showStatus: false,
+  };
 }
 
 /**
- * A finished task's headline: how it ended and where ("Done in Mail and Safari"). The planner's own words, which the Mac
- * also sends as the task's summary, are already in the thread right below, so they are not repeated here.
+ * The order the chat reads in. A message shows where Aero starts answering it, so a message sent while Aero was busy
+ * moves below the rest of Aero's reply to what came before. One still waiting for its turn (or whose task hasn't
+ * arrived yet) goes after everything: `waiting`, in the order sent.
  */
-export function outcomeTitle(block: Pick<TaskBlock, 'state' | 'steps'>): string {
+export function inTurn(events: readonly Event[]): { ordered: Event[]; waiting: UserEvent[] } {
+  const starts = new Map<string, number>();
+  events.forEach((event, index) => {
+    if (event.kind !== 'user' && event.task_id && !starts.has(event.task_id)) starts.set(event.task_id, index);
+  });
+  const before = new Map<number, UserEvent[]>();
+  const waiting: UserEvent[] = [];
+  const moved = new Set<string>();
+  events.forEach((event, index) => {
+    if (event.kind !== 'user') return;
+    const start = event.task_id ? starts.get(event.task_id) : undefined;
+    if (event.queued || (event.task_id && start === undefined)) waiting.push(event);
+    else if (start !== undefined && start > index) before.set(start, [...(before.get(start) ?? []), event]);
+    else return;
+    moved.add(event.id);
+  });
+  const ordered: Event[] = [];
+  events.forEach((event, index) => {
+    ordered.push(...(before.get(index) ?? []));
+    if (!moved.has(event.id)) ordered.push(event);
+  });
+  return { ordered, waiting };
+}
+
+function webItem(work: WorkItem, task?: TaskEvent): WebItem {
+  const steps = work.entries.flatMap((entry) => (entry.kind === 'step' ? [entry.step] : []));
+  const running = (task?.status ?? 'running') === 'running' && steps.some((step) => step.status === 'running');
+  return {
+    type: 'web',
+    key: `web:${work.taskId}`,
+    taskId: work.taskId,
+    steps,
+    current: steps.findLast((step) => step.status === 'running') ?? steps[steps.length - 1],
+    running,
+    at: work.at,
+    version: `${task?.status ?? '-'}:${steps.map((step) => step.seq).join(',')}`,
+  };
+}
+
+function memoryItem(key: string, events: MemoryEvent[]): MemoryItem {
+  const state = events.some((event) => event.status === 'running')
+    ? 'running'
+    : events.some((event) => event.status === 'done')
+      ? 'done'
+      : 'failed';
+  const files: string[] = [];
+  for (const event of events) if (event.detail && !files.includes(event.detail)) files.push(event.detail);
+  return { type: 'memory', key, events, state, files, at: events[0].at };
+}
+
+function emptyWork(taskId: string, at: number): WorkItem {
+  return {
+    type: 'work',
+    key: `work:${taskId}`,
+    taskId,
+    steps: [],
+    entries: [],
+    state: 'running',
+    stepCount: 0,
+    apps: [],
+    at,
+    position: 'single',
+    version: '',
+  };
+}
+
+function finishWork(work: WorkItem, task?: TaskEvent) {
+  const steps: StepEvent[] = [];
+  for (const entry of work.entries) {
+    if (entry.kind === 'step') steps.push(entry.step);
+    else if (entry.approval.status === 'pending') work.pending = entry.approval;
+  }
+  work.steps = steps;
+  work.stepCount = steps.length;
+  work.apps = appsOf(steps);
+  work.current = steps.findLast((step) => step.status === 'running') ?? steps.at(-1);
+  work.task = task;
+  if (task) {
+    work.state = task.status;
+    work.startedAt = task.started_at;
+    if (task.ended_at != null) work.durationMs = Math.max(0, task.ended_at - task.started_at);
+  } else {
+    // No task event (yet): running while any step runs or an approval waits.
+    work.startedAt = steps[0]?.at ?? work.at;
+    work.state = steps.some((step) => step.status === 'running') || work.pending ? 'running' : 'done';
+    const last = steps.at(-1);
+    if (work.state !== 'running' && last) {
+      work.durationMs = Math.max(0, last.at + (last.elapsed_ms ?? 0) - (steps[0]?.at ?? last.at));
+    }
+  }
+  if (work.state !== 'running') work.pending = undefined;
+  const seqs = work.entries.map((entry) => (entry.kind === 'step' ? entry.step.seq : entry.approval.seq));
+  work.version = `${task?.seq ?? '-'}:${seqs.join(',')}`;
+}
+
+/** The apps steps worked in, in order of first use. */
+export function appsOf(steps: readonly Pick<StepEvent, 'app'>[]): string[] {
   const apps: string[] = [];
-  for (const step of block.steps) {
+  for (const step of steps) {
     const name = step.app?.name;
     if (name && !apps.includes(name)) apps.push(name);
   }
-  const where =
-    apps.length === 0
-      ? ''
-      : apps.length === 1
-        ? ` in ${apps[0]}`
-        : apps.length === 2
-          ? ` in ${apps[0]} and ${apps[1]}`
-          : ` in ${apps[0]}, ${apps[1]} and ${apps.length - 2 === 1 ? 'one more app' : `${apps.length - 2} more apps`}`;
-  switch (block.state) {
+  return apps;
+}
+
+function itemTime(item: ChatItem): number | undefined {
+  switch (item.type) {
+    case 'mine':
+      return item.at;
+    case 'aero':
+    case 'branch':
+    case 'notice':
+    case 'approval':
+      return item.event.at;
+    case 'work':
+      return item.startedAt ?? item.at;
+    case 'ended':
+      return item.task.ended_at ?? item.task.at;
+    case 'web':
+    case 'memory':
+      return item.at;
+    default:
+      return undefined;
+  }
+}
+
+/** Inserts a time before the first message and after every long gap. A side thread's opening quote needs none. */
+function withTimes(items: ChatItem[]): ChatItem[] {
+  const out: ChatItem[] = [];
+  let previous: number | undefined;
+  for (const item of items) {
+    const at = item.type === 'branch' ? undefined : itemTime(item);
+    if (at !== undefined && (previous === undefined || at - previous >= TIME_GAP_MS)) {
+      out.push({ type: 'time', key: `time:${item.key}`, at });
+    }
+    if (at !== undefined) previous = Math.max(previous ?? at, at);
+    out.push(item);
+  }
+  return out;
+}
+
+type Side = 'me' | 'aero' | null;
+
+function sideOf(item: ChatItem): Side {
+  switch (item.type) {
+    case 'mine':
+      return 'me';
+    case 'aero':
+    case 'work':
+    case 'typing':
+      return 'aero';
+    default:
+      return null;
+  }
+}
+
+/** Sets each bubble's place in its run, and which queued or failed messages say so underneath. */
+function group(items: ChatItem[]): ChatItem[] {
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const side = sideOf(item);
+    if (!side) continue;
+    const before = index > 0 && sideOf(items[index - 1]) === side;
+    const after = index < items.length - 1 && sideOf(items[index + 1]) === side;
+    const position: GroupPosition = before ? (after ? 'middle' : 'last') : after ? 'first' : 'single';
+    (item as { position: GroupPosition }).position = position;
+    if (item.type === 'mine') {
+      const next = items[index + 1];
+      item.showStatus =
+        item.state === 'failed' || (item.state === 'queued' && !(next?.type === 'mine' && next.state === 'queued'));
+    }
+  }
+  return items;
+}
+
+// MARK: How work reads
+
+/**
+ * How a step reads, given how its task is going. A step that failed in a task that still finished was worked around
+ * (Aero found another way), so it isn't shown as a failure; while the task runs it may yet be.
+ */
+export type StepLook = 'running' | 'done' | 'workedAround' | 'retrying' | 'failed' | 'stopped';
+
+export function stepLook(step: Pick<StepEvent, 'status'>, taskState: TaskStatus): StepLook {
+  switch (step.status) {
+    case 'running':
+      return taskState === 'running' ? 'running' : 'stopped';
+    case 'done':
+    case 'changed':
+      return 'done';
+    case 'failed':
+      switch (taskState) {
+        case 'done':
+          return 'workedAround';
+        case 'running':
+          return 'retrying';
+        case 'stopped':
+          return 'stopped';
+        default:
+          return 'failed';
+      }
+  }
+}
+
+/** "in Mail", "in Mail and Safari", "in Mail, Safari and one more app", or nothing. */
+export function inApps(apps: readonly string[]): string {
+  if (apps.length === 0) return '';
+  if (apps.length === 1) return ` in ${apps[0]}`;
+  if (apps.length === 2) return ` in ${apps[0]} and ${apps[1]}`;
+  const more = apps.length - 2;
+  return ` in ${apps[0]}, ${apps[1]} and ${more === 1 ? 'one more app' : `${more} more apps`}`;
+}
+
+/** A task's headline: how it is going or how it ended, and where ("Done in Mail and Safari"). */
+export function outcomeTitle(work: Pick<WorkItem, 'state' | 'apps'>): string {
+  const where = inApps(work.apps);
+  switch (work.state) {
     case 'done':
       return `Done${where}`;
     case 'failed':
@@ -159,10 +527,13 @@ export function outcomeTitle(block: Pick<TaskBlock, 'state' | 'steps'>): string 
   }
 }
 
-/** "12 steps · 41s" */
-export function summaryLabel(block: Pick<TaskBlock, 'stepCount' | 'durationMs'>): string {
-  const steps = `${block.stepCount} ${block.stepCount === 1 ? 'step' : 'steps'}`;
-  return block.durationMs == null ? steps : `${steps} · ${formatDuration(block.durationMs)}`;
+export function stepCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'step' : 'steps'}`;
+}
+
+/** A finished task in one line: "Done in Mail · 4 steps". */
+export function workLine(work: Pick<WorkItem, 'state' | 'apps' | 'stepCount'>): string {
+  return `${outcomeTitle(work)} · ${stepCountLabel(work.stepCount)}`;
 }
 
 /** "41s", "2m 5s", "1h 4m". */
@@ -186,11 +557,20 @@ export function formatClock(ms: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** The task that is still running in a thread, if any. */
-export function runningTask(items: readonly ThreadItem[]): TaskBlock | undefined {
+/** The work still running in a thread, if any. */
+export function runningWork(items: readonly ChatItem[]): WorkItem | undefined {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item.type === 'task' && item.state === 'running') return item;
+    if (item.type === 'work' && item.state === 'running') return item;
+  }
+  return undefined;
+}
+
+/** The task running in a thread (work or words), if any. */
+export function runningTaskId(events: readonly Event[]): string | undefined {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.kind === 'task' && event.status === 'running') return event.task_id ?? event.id;
   }
   return undefined;
 }

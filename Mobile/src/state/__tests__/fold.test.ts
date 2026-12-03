@@ -1,98 +1,437 @@
-import type { Event } from '@/link/protocol';
+import type { Event, StepEvent, TaskEvent } from '@/link/protocol';
 
-import { foldThread, formatClock, formatDuration, outcomeTitle, runningTask, summaryLabel, type TaskBlock } from '../fold';
+import {
+  foldThread,
+  formatClock,
+  formatDuration,
+  outcomeTitle,
+  runningTaskId,
+  runningWork,
+  stepLook,
+  TIME_GAP_MS,
+  workLine,
+  type ChatItem,
+  type MineItem,
+  type WorkItem,
+} from '../fold';
+import type { OutboxMessage } from '../store';
 
-const events: Event[] = [
-  { id: 'u1', seq: 1, at: 1000, kind: 'user', text: 'Email Sam that I’m running late' },
-  { id: 't1', seq: 2, at: 1001, task_id: 'T1', kind: 'task', status: 'done', started_at: 1000, ended_at: 42_000 },
-  { id: 'a1', seq: 3, at: 1002, task_id: 'T1', kind: 'assistant', text: 'Writing it now.', streaming: false },
-  { id: 's1', seq: 4, at: 1003, task_id: 'T1', kind: 'step', tool: 'open', title: 'Opening Mail', status: 'done' },
-  {
-    id: 's2',
-    seq: 5,
-    at: 1004,
-    task_id: 'T1',
-    kind: 'step',
-    tool: 'click',
-    title: 'Clicking “Cc”',
-    status: 'failed',
-    error: 'The button was not found.',
-  },
-  {
-    id: 'p1',
-    seq: 6,
-    at: 1005,
-    task_id: 'T1',
-    kind: 'approval',
-    approval_id: 'ap1',
-    title: 'Send in Mail?',
-    risks: ['send'],
-    status: 'approved',
-    expires_at: 301_005,
-  },
-  { id: 's3', seq: 7, at: 1006, task_id: 'T1', kind: 'step', tool: 'click', title: 'Clicking “Send”', status: 'done' },
-  { id: 'a2', seq: 8, at: 1007, task_id: 'T1', kind: 'assistant', text: 'Sent.', streaming: false },
-  { id: 'u2', seq: 9, at: 2000, kind: 'user', text: 'And tell Maya too' },
-  { id: 's4', seq: 10, at: 2001, task_id: 'T2', kind: 'step', tool: 'open', title: 'Opening Mail', status: 'running' },
-];
+const T0 = 1_700_000_000_000;
 
-describe('foldThread', () => {
-  const items = foldThread(events);
+let seq = 0;
+const next = () => (seq += 1);
 
-  it('folds a task’s steps into one block where its first step happened', () => {
-    expect(items.map((item) => item.type)).toEqual([
-      'user',
-      'assistant',
-      'task',
-      'approval',
-      'assistant',
-      'user',
-      'task',
+const user = (id: string, text: string, extra: Partial<{ task_id: string; queued: boolean; at: number }> = {}): Event => ({
+  id,
+  seq: next(),
+  at: extra.at ?? T0 + seq,
+  kind: 'user',
+  text,
+  ...(extra.task_id ? { task_id: extra.task_id } : {}),
+  ...(extra.queued !== undefined ? { queued: extra.queued } : {}),
+});
+const said = (id: string, taskId: string, text: string, streaming = false): Event => ({
+  id,
+  seq: next(),
+  at: T0 + seq,
+  task_id: taskId,
+  kind: 'assistant',
+  text,
+  streaming,
+});
+const task = (taskId: string, status: TaskEvent['status'], extra: Partial<TaskEvent> = {}): TaskEvent => ({
+  id: `task-${taskId}`,
+  seq: next(),
+  at: T0 + seq,
+  task_id: taskId,
+  kind: 'task',
+  status,
+  started_at: T0,
+  ...extra,
+});
+const step = (id: string, taskId: string, status: StepEvent['status'], app = 'Mail', title = id): StepEvent => ({
+  id,
+  seq: next(),
+  at: T0 + seq,
+  task_id: taskId,
+  kind: 'step',
+  tool: 'click',
+  title,
+  app: { name: app },
+  status,
+});
+
+const shape = (items: ChatItem[]) => items.filter((item) => item.type !== 'time').map((item) => item.type);
+const find = <T extends ChatItem['type']>(items: ChatItem[], type: T) =>
+  items.find((item) => item.type === type) as Extract<ChatItem, { type: T }>;
+
+beforeEach(() => {
+  seq = 0;
+});
+
+describe('a task that is only words', () => {
+  it('shows typing dots while it runs with nothing said yet', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running')]);
+    expect(shape(items)).toEqual(['mine', 'typing']);
+    expect(find(items, 'typing')).toMatchObject({ taskId: 'T1', afterWords: false });
+  });
+
+  it('streams words as a bubble in place of the dots, and shows no card', () => {
+    const streaming = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'running'),
+      said('a1', 'T1', 'Hey! What', true),
     ]);
-    const block = items[2] as TaskBlock;
-    expect(block.steps.map((step) => step.id)).toEqual(['s1', 's2', 's3']);
-  });
+    expect(shape(streaming)).toEqual(['mine', 'aero']);
 
-  it('counts steps and failures, and measures the task', () => {
-    const block = items[2] as TaskBlock;
-    expect(block).toMatchObject({ state: 'done', stepCount: 3, failedCount: 1, durationMs: 41_000 });
-    expect(summaryLabel(block)).toBe('3 steps · 41s');
-  });
-
-  it('treats a task with a running step and no task event as running', () => {
-    const block = items[6] as TaskBlock;
-    expect(block.state).toBe('running');
-    expect(block.durationMs).toBeUndefined();
-    expect(runningTask(items)?.taskId).toBe('T2');
-  });
-
-  it('places a block without steps by its state', () => {
-    const task = (id: string, status: 'running' | 'done' | 'failed', seq: number) =>
-      ({ id, seq, at: seq, task_id: id, kind: 'task', status, started_at: seq }) as const;
-    const said = (id: string, seq: number) => ({ id, seq, at: seq, kind: 'assistant', text: id, streaming: false }) as const;
-    // Running, no steps yet: after the words that came with it, so it doesn't jump when the first step lands.
-    expect(foldThread([task('R', 'running', 1), said('hi', 2)]).map((item) => item.key)).toEqual(['hi', 'task:R']);
-    // Done with nothing done: nothing to show. Failed: where it happened.
-    expect(foldThread([task('D', 'done', 1), said('ok', 2)]).map((item) => item.key)).toEqual(['ok']);
-    expect(foldThread([said('a', 1), task('F', 'failed', 2), said('b', 3)]).map((item) => item.key)).toEqual([
-      'a',
-      'task:F',
-      'b',
+    const done = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'done', { ended_at: T0 + 900 }),
+      said('a1', 'T1', 'Hey! What do you need?'),
     ]);
+    expect(shape(done)).toEqual(['mine', 'aero']);
   });
 
-  it('shows the latest copy of a step after it was replaced', () => {
-    const replaced = foldThread([
-      { id: 's', seq: 1, at: 1, task_id: 'T', kind: 'step', tool: 'type', title: 'Typing in “To”', status: 'done' },
+  it('shows the dots again (flagged as after words) when it keeps running after it finished a sentence', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', 'One sec.')]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'typing']);
+    expect(find(items, 'typing').afterWords).toBe(true);
+  });
+
+  it('ignores a bubble with no words yet', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', '', true)]);
+    expect(shape(items)).toEqual(['mine']);
+  });
+
+  it('says so when it failed or was stopped, after its last words', () => {
+    const items = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'failed', { error: 'Claude Code stopped answering.' }),
+      said('a1', 'T1', 'Let me'),
+      user('u2', 'hello?', { task_id: 'T2' }),
     ]);
-    expect((replaced[0] as TaskBlock).steps[0].status).toBe('done');
+    expect(shape(items)).toEqual(['mine', 'aero', 'ended', 'mine']);
+    expect(find(items, 'ended').task.error).toBe('Claude Code stopped answering.');
   });
 });
 
-describe('labels', () => {
-  it('reads naturally', () => {
-    expect(summaryLabel({ stepCount: 1, durationMs: 800 })).toBe('1 step · 1s');
-    expect(summaryLabel({ stepCount: 12, durationMs: undefined })).toBe('12 steps');
+describe('work on the Mac', () => {
+  const events: Event[] = [
+    user('u1', 'Email Sam that I’m running late', { task_id: 'T1' }),
+    task('T1', 'done', { ended_at: T0 + 41_000 }),
+    said('a1', 'T1', 'Writing it now.'),
+    step('s1', 'T1', 'done', 'Mail', 'Opening Mail'),
+    { ...step('s2', 'T1', 'failed', 'Mail', 'Clicking “Cc”'), error: 'The button was not found.' },
+    {
+      id: 'p1',
+      seq: next(),
+      at: T0 + 30,
+      task_id: 'T1',
+      kind: 'approval',
+      approval_id: 'ap1',
+      title: 'Send in Mail?',
+      risks: ['send'],
+      status: 'approved',
+      expires_at: T0 + 300_000,
+    },
+    step('s3', 'T1', 'changed', 'Mail', 'Clicking “Send”'),
+    said('a2', 'T1', 'Sent.'),
+  ];
+
+  it('folds a task’s steps and approvals into one item where its first step happened', () => {
+    const items = foldThread(events);
+    expect(shape(items)).toEqual(['mine', 'aero', 'work', 'aero']);
+    const work = find(items, 'work');
+    expect(work.steps.map((s) => s.id)).toEqual(['s1', 's2', 's3']);
+    expect(work.entries.map((entry) => entry.kind)).toEqual(['step', 'step', 'approval', 'step']);
+    expect(work).toMatchObject({ state: 'done', stepCount: 3, apps: ['Mail'], durationMs: 41_000 });
+  });
+
+  it('reads as one line when done', () => {
+    const work = find(foldThread(events), 'work');
+    expect(workLine(work)).toBe('Done in Mail · 3 steps');
+  });
+
+  it('shows a step that failed in a task that ended done as worked around, not as a failure', () => {
+    const work = find(foldThread(events), 'work');
+    const failed = work.steps[1];
+    expect(stepLook(failed, work.state)).toBe('workedAround');
+    expect(stepLook(failed, 'running')).toBe('retrying');
+    expect(stepLook(failed, 'failed')).toBe('failed');
+    expect(stepLook(failed, 'stopped')).toBe('stopped');
+    expect(stepLook({ status: 'changed' }, 'done')).toBe('done');
+    expect(stepLook({ status: 'running' }, 'stopped')).toBe('stopped');
+  });
+
+  it('follows the running step and a pending approval, and shows no dots while working', () => {
+    const items = foldThread([
+      user('u1', 'Order the book', { task_id: 'T2' }),
+      task('T2', 'running'),
+      step('s1', 'T2', 'done', 'Safari', 'Opening Safari'),
+      step('s2', 'T2', 'running', 'Safari', 'Clicking “Place order”'),
+      {
+        id: 'p1',
+        seq: next(),
+        at: T0 + 30,
+        task_id: 'T2',
+        kind: 'approval',
+        approval_id: 'ap1',
+        title: 'Buy in Safari?',
+        risks: ['purchase'],
+        status: 'pending',
+        expires_at: T0 + 300_000,
+      },
+    ]);
+    expect(shape(items)).toEqual(['mine', 'work']);
+    const work = find(items, 'work');
+    expect(work.state).toBe('running');
+    expect(work.current?.id).toBe('s2');
+    expect(work.pending?.approval_id).toBe('ap1');
+    expect(runningWork(items)?.taskId).toBe('T2');
+  });
+
+  it('treats work with a running step and no task event yet as running', () => {
+    const work = find(foldThread([step('s', 'T3', 'running')]), 'work');
+    expect(work.state).toBe('running');
+    expect(work.durationMs).toBeUndefined();
+  });
+
+  it('changes its version only when something shown changes', () => {
+    const before = find(foldThread(events), 'work');
+    const again = find(foldThread(events), 'work');
+    expect(again.version).toBe(before.version);
+    const replaced = events.map((event) => (event.id === 's3' ? { ...event, status: 'failed', seq: 99 } : event)) as Event[];
+    const updated = find(foldThread(replaced), 'work');
+    expect(updated.version).not.toBe(before.version);
+  });
+
+  it('headlines how it ended and where', () => {
+    expect(outcomeTitle({ state: 'done', apps: [] })).toBe('Done');
+    expect(outcomeTitle({ state: 'done', apps: ['Mail', 'Safari'] })).toBe('Done in Mail and Safari');
+    expect(outcomeTitle({ state: 'failed', apps: ['Mail', 'Safari', 'Finder'] })).toBe(
+      'Couldn’t finish in Mail, Safari and one more app',
+    );
+    expect(outcomeTitle({ state: 'stopped', apps: ['Mail'] })).toBe('Stopped');
+    expect(workLine({ state: 'done', apps: ['Finder'], stepCount: 1 })).toBe('Done in Finder · 1 step');
+  });
+});
+
+describe('memory and the web', () => {
+  const memory = (id: string, taskId: string, status: 'running' | 'done' | 'failed', detail = 'me.md'): Event => ({
+    id,
+    seq: next(),
+    at: T0 + seq,
+    task_id: taskId,
+    kind: 'memory',
+    tool: 'write_file',
+    title: 'Memory updated',
+    detail,
+    status,
+  });
+  const search = (id: string, taskId: string, status: StepEvent['status']): StepEvent => ({
+    ...step(id, taskId, status),
+    tool: 'web_search',
+    title: 'Searching the web for “weather in SF”',
+    app: undefined,
+  });
+
+  it('puts what Aero remembered in one quiet line under its reply, and never makes it work on the Mac', () => {
+    const items = foldThread([
+      user('u1', 'Remember that Sam is vegetarian', { task_id: 'T1' }),
+      task('T1', 'done', { ended_at: T0 + 2000 }),
+      memory('m1', 'T1', 'done', 'people/sam.md'),
+      said('a1', 'T1', 'Got it.'),
+      memory('m2', 'T1', 'done', 'me.md'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'memory']);
+    expect(find(items, 'memory')).toMatchObject({ state: 'done', files: ['people/sam.md', 'me.md'] });
+  });
+
+  it('shows a memory being saved instead of typing dots', () => {
+    const items = foldThread([
+      user('u1', 'I’m allergic to peanuts', { task_id: 'T1' }),
+      task('T1', 'running'),
+      said('a1', 'T1', 'Noted.'),
+      memory('m1', 'T1', 'running'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'memory']);
+    expect(find(items, 'memory').state).toBe('running');
+  });
+
+  it('shows a task that only searched the web as a quiet line where it searched, not as work', () => {
+    const items = foldThread([
+      user('u1', 'Weather in SF?', { task_id: 'T1' }),
+      task('T1', 'running'),
+      said('a1', 'T1', 'Let me check.'),
+      search('w1', 'T1', 'running'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'web']);
+    expect(find(items, 'web')).toMatchObject({ running: true, taskId: 'T1' });
+    expect(runningWork(items)).toBeUndefined();
+
+    const done = foldThread([
+      user('u1', 'Weather in SF?', { task_id: 'T1' }),
+      task('T1', 'done', { ended_at: T0 + 3000 }),
+      said('a1', 'T1', 'Let me check.'),
+      search('w1', 'T1', 'done'),
+      said('a2', 'T1', '64° and foggy.'),
+    ]);
+    expect(shape(done)).toEqual(['mine', 'aero', 'web', 'aero']);
+    expect(find(done, 'web').running).toBe(false);
+  });
+
+  it('shows the dots again after a search finishes, until Aero answers', () => {
+    const items = foldThread([
+      user('u1', 'Weather in SF?', { task_id: 'T1' }),
+      task('T1', 'running'),
+      search('w1', 'T1', 'done'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'web', 'typing']);
+    expect(find(items, 'typing').afterWords).toBe(true);
+  });
+
+  it('keeps web steps inside the work when the task also worked on the Mac', () => {
+    const items = foldThread([
+      user('u1', 'Find the restaurant and email Sam', { task_id: 'T1' }),
+      task('T1', 'running'),
+      search('w1', 'T1', 'done'),
+      step('s1', 'T1', 'running', 'Mail', 'Opening Mail'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'work']);
+    expect(find(items, 'work').steps.map((s) => s.id)).toEqual(['w1', 's1']);
+  });
+});
+
+describe('queued messages', () => {
+  it('wait at the bottom, under the rest of Aero’s reply to what came before, with one line under the last', () => {
+    const items = foldThread([
+      user('u1', 'Email Sam', { task_id: 'T1' }),
+      task('T1', 'running'),
+      step('s1', 'T1', 'running'),
+      user('u2', 'and cc Maya', { queued: true }),
+      user('u3', 'thanks!', { queued: true }),
+      said('a1', 'T1', 'Sent.'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'work', 'aero', 'mine', 'mine']);
+    const [, , , second, third] = items.filter((item) => item.type !== 'time') as MineItem[];
+    expect(second).toMatchObject({ state: 'queued', showStatus: false, position: 'first' });
+    expect(third).toMatchObject({ state: 'queued', showStatus: true, position: 'last' });
+  });
+
+  it('stay under Aero’s typing for the message before', () => {
+    const items = foldThread([
+      user('u1', 'hey', { task_id: 'T1' }),
+      task('T1', 'running'),
+      user('u2', 'are you there?', { queued: true }),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'typing', 'mine']);
+  });
+
+  it('turn into ordinary sent messages where their task starts', () => {
+    const items = foldThread([
+      user('u1', 'Email Sam', { task_id: 'T1' }),
+      task('T1', 'done'),
+      step('s1', 'T1', 'changed'),
+      user('u2', 'and cc Maya', { queued: false, task_id: 'T2' }),
+      user('u3', 'thanks!', { queued: false, task_id: 'T2' }),
+      said('a1', 'T1', 'Sent.'),
+      task('T2', 'running'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'work', 'aero', 'mine', 'mine', 'typing']);
+    expect((items.filter((item) => item.type === 'mine') as MineItem[]).map((item) => item.state)).toEqual([
+      'sent',
+      'sent',
+      'sent',
+    ]);
+  });
+
+  it('keep their place at the bottom until their task’s first event is here', () => {
+    const items = foldThread([
+      user('u1', 'Email Sam', { task_id: 'T1' }),
+      task('T1', 'done'),
+      user('u2', 'thanks!', { queued: false, task_id: 'T2' }),
+      said('a1', 'T1', 'Sent.'),
+    ]);
+    expect(shape(items)).toEqual(['mine', 'aero', 'mine']);
+  });
+});
+
+describe('messages still on this phone', () => {
+  const outbox = (over: Partial<OutboxMessage>): OutboxMessage => ({
+    localId: 'local-1',
+    threadId: 'main',
+    text: 'hello',
+    at: T0 + 500,
+    state: 'sending',
+    ...over,
+  });
+
+  it('show at once, at the end, under the dots', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running')], [outbox({})]);
+    expect(shape(items)).toEqual(['mine', 'typing', 'mine']);
+    expect(items.filter((item) => item.type === 'mine').map((item) => (item as MineItem).state)).toEqual([
+      'sent',
+      'sending',
+    ]);
+  });
+
+  it('give way to the Mac’s copy once it is here', () => {
+    const events = [user('u9', 'hello', { task_id: 'T1' })];
+    const items = foldThread(events, [outbox({ state: 'sent', eventId: 'u9' })]);
+    expect(items.filter((item) => item.type === 'mine')).toHaveLength(1);
+  });
+
+  it('say when they weren’t delivered', () => {
+    const items = foldThread([], [outbox({ state: 'failed', error: 'Not connected to your Mac.' })]);
+    expect(find(items, 'mine')).toMatchObject({ state: 'failed', showStatus: true });
+  });
+});
+
+describe('side threads', () => {
+  it('open with the message they branched from, with no time above it', () => {
+    const items = foldThread([
+      {
+        id: 'b',
+        seq: next(),
+        at: T0,
+        kind: 'branch',
+        from: { thread_id: 'main', event_id: 'a1' },
+        role: 'assistant',
+        text: 'Sent. Sam will see you’re late.',
+      },
+      user('u1', 'What did he say back?', { task_id: 'T1', at: T0 + 10 }),
+    ]);
+    expect(items.map((item) => item.type)).toEqual(['branch', 'time', 'mine']);
+  });
+});
+
+describe('grouping and times', () => {
+  it('groups runs of bubbles from the same side and shows the time after a long gap', () => {
+    const items = foldThread([
+      user('u1', 'hey', { task_id: 'T1', at: T0 }),
+      user('u2', 'you there?', { task_id: 'T1', at: T0 + 1000 }),
+      { ...said('a1', 'T1', 'Here!'), at: T0 + 2000 },
+      { ...user('u3', 'morning', { task_id: 'T2' }), at: T0 + TIME_GAP_MS + 5000 },
+    ]);
+    expect(items.map((item) => item.type)).toEqual(['time', 'mine', 'mine', 'aero', 'time', 'mine']);
+    expect(items.map((item) => ('position' in item ? item.position : '-'))).toEqual([
+      '-',
+      'first',
+      'last',
+      'single',
+      '-',
+      'single',
+    ]);
+  });
+});
+
+describe('helpers', () => {
+  it('finds the task running in a thread', () => {
+    expect(runningTaskId([task('T1', 'done'), task('T2', 'running')])).toBe('T2');
+    expect(runningTaskId([task('T1', 'done')])).toBeUndefined();
+  });
+
+  it('formats times naturally', () => {
     expect(formatDuration(41_000)).toBe('41s');
     expect(formatDuration(125_000)).toBe('2m 5s');
     expect(formatDuration(120_000)).toBe('2m');
@@ -100,18 +439,9 @@ describe('labels', () => {
     expect(formatClock(7_400)).toBe('0:07');
     expect(formatClock(750_000)).toBe('12:30');
   });
-});
 
-describe('outcomeTitle', () => {
-  const step = (app?: string) => ({ app: app ? { name: app } : undefined }) as TaskBlock['steps'][number];
-
-  it('says how the task ended and in which apps, without repeating the answer', () => {
-    expect(outcomeTitle({ state: 'done', steps: [step()] })).toBe('Done');
-    expect(outcomeTitle({ state: 'done', steps: [step('Mail'), step('Mail')] })).toBe('Done in Mail');
-    expect(outcomeTitle({ state: 'done', steps: [step('Mail'), step('Safari')] })).toBe('Done in Mail and Safari');
-    expect(outcomeTitle({ state: 'failed', steps: [step('Mail'), step('Safari'), step('Finder')] })).toBe(
-      'Couldn’t finish in Mail, Safari and one more app',
-    );
-    expect(outcomeTitle({ state: 'stopped', steps: [step('Mail')] })).toBe('Stopped');
+  it('keeps a work item’s type for callers', () => {
+    const work = find(foldThread([step('s', 'T', 'done')]), 'work') as WorkItem;
+    expect(work.type).toBe('work');
   });
 });

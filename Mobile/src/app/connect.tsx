@@ -127,7 +127,7 @@ export default function Connect() {
           symbol="checkmark.circle.fill"
           tint={colors.green}
           title="Connected"
-          body={`Ask ${step.name} to do something, and watch it happen here.`}
+          body={`Text Aero anything. When something needs ${step.name}, you’ll watch it happen here.`}
           bounce
         />
       ) : (
@@ -218,7 +218,7 @@ function Scan({
         Connect your Mac
       </Text>
       <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
-        Ask your Mac to do things from here, and watch each step as it happens.
+        Text Aero like you’d text yourself. It answers, remembers, and does things on your Mac for you.
       </Text>
       <View
         style={[

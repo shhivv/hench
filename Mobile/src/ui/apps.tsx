@@ -30,6 +30,8 @@ const APPS: Record<string, AppLook> = {
   chrome: { symbol: 'globe', tint: '#1A73E8' },
   arc: { symbol: 'globe', tint: '#F25C54' },
   firefox: { symbol: 'globe', tint: '#FF7139' },
+  /** Not an app: a step that searched or read the web. */
+  web: { symbol: 'globe', tint: '#5E5CE6' },
 };
 
 const FALLBACK: AppLook = { symbol: 'macwindow', tint: '#8E8E93' };
@@ -54,6 +56,43 @@ export function AppTile({ name, size = 24 }: { name?: string; size?: number }) {
   );
 }
 
+/** The apps a task worked in, as overlapping tiles (at most `max`), ringed in `ring` so they read apart. */
+export function AppStack({
+  apps,
+  size = 24,
+  ring,
+  max = 3,
+}: {
+  apps: readonly string[];
+  size?: number;
+  ring: string;
+  max?: number;
+}) {
+  const shown = apps.length > 0 ? apps.slice(0, max) : [undefined];
+  return (
+    <View style={styles.stack}>
+      {shown.map((name, index) => (
+        <View
+          key={name ?? 'none'}
+          style={[
+            styles.ring,
+            {
+              borderRadius: (size + 4) * 0.27,
+              backgroundColor: ring,
+              marginLeft: index === 0 ? 0 : -size * 0.38,
+              zIndex: shown.length - index,
+            },
+          ]}
+        >
+          <AppTile name={name} size={size} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   tile: { alignItems: 'center', justifyContent: 'center' },
+  stack: { flexDirection: 'row', alignItems: 'center' },
+  ring: { padding: 2 },
 });

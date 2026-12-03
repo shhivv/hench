@@ -62,7 +62,7 @@ export default function Settings() {
         options={{
           headerStyle: { backgroundColor: colors.groupedBackground },
           headerRight: () => (
-            <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Done" hitSlop={8}>
               <Text style={[type.headline, { color: colors.accentText }]}>Done</Text>
             </Pressable>
           ),
@@ -76,10 +76,7 @@ export default function Settings() {
         <Text style={[type.title2, { color: colors.label }]}>{mac?.name ?? 'No Mac'}</Text>
         <View style={styles.connection}>
           <View style={[styles.dot, { backgroundColor: connection.color }]} />
-          <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>
-            {connection.word}
-  
-          </Text>
+          <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>{connection.word}</Text>
         </View>
       </View>
 
@@ -99,11 +96,19 @@ export default function Settings() {
       </Section>
 
       <Section
+        title="Memory"
+        footer="Aero keeps what it learns about you as plain files on your Mac, in the Aero folder in your home folder. Open it there to read, change or delete anything."
+        colors={colors}
+      >
+        <Row label="Kept in" value="~/Aero on your Mac" colors={colors} last />
+      </Section>
+
+      <Section
         title="Planner"
         footer={
           planner && !(planner.available && planner.signed_in)
-            ? planner.detail ?? 'Aero plans with Claude Code on the Mac. Sign in to it there.'
-            : 'Aero plans each task with Claude Code on the Mac, signed in with your own account.'
+            ? planner.detail ?? 'Aero thinks with Claude Code on the Mac. Sign in to it there.'
+            : 'Aero thinks with Claude Code on the Mac, signed in with your own account.'
         }
         colors={colors}
       >

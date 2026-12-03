@@ -2,11 +2,23 @@ import * as Haptics from 'expo-haptics';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { applyEvent, mergeSnapshot, sortThreads, summarize } from '@/state/events';
-import { initialData, useLink } from '@/state/store';
+import { initialData, macNow, useLink, type OutboxMessage } from '@/state/store';
+import { applyToTasks, sortTasks } from '@/state/tasks';
 
-import { CLIENT_ERRORS, connectToMac, LinkError, type Connection } from './client';
+import { CLIENT_ERRORS, LinkError, type Connection } from './client';
 import type { PairingOffer } from './pairing';
-import type { Event, EventPush, FramePush, Push, Requests, RequestType } from './protocol';
+import {
+  isWebStep,
+  MAIN_THREAD_ID,
+  type Event,
+  type EventPush,
+  type FramePush,
+  type Push,
+  type Requests,
+  type RequestType,
+  type ThreadSummary,
+} from './protocol';
+import { connectToMac, relayForOffer, savedRelay } from './transport';
 import { appVersion, deviceId, deviceInfo, forgetPairing, loadPairing, saveMac, savePairing, type MacRecord } from './vault';
 
 const HEARTBEAT_MS = 20_000;
@@ -18,8 +30,9 @@ const get = useLink.getState;
 
 /**
  * Keeps one authenticated connection to the paired Mac and mirrors what it says into the store: reconnects with
- * backoff and on returning to the foreground, re-requests status and the open threads afterwards, applies pushed events
- * by id, and keeps `live.watch` in step with the screens that show a running task.
+ * backoff and on returning to the foreground, re-requests status, the threads, the Mac's work and the open threads
+ * afterwards, applies pushed events by id, sends messages through an outbox (so they show at once), and keeps
+ * `live.watch` in step with the screens that show a running task.
  */
 class LinkController {
   private connection: Connection | null = null;
@@ -31,6 +44,8 @@ class LinkController {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private threadsTimer: ReturnType<typeof setTimeout> | null = null;
+  private tasksTimer: ReturnType<typeof setTimeout> | null = null;
+  private localIds = 0;
   private inBackground = AppState.currentState === 'background';
   private booted = false;
 
@@ -64,7 +79,7 @@ class LinkController {
     let connection: Connection;
     try {
       connection = await connectToMac(
-        { hosts: offer.hosts, port: offer.port, fingerprint: offer.fingerprint },
+        { hosts: offer.hosts, port: offer.port, fingerprint: offer.fingerprint, relay: relayForOffer(offer) },
         () => generation !== this.generation,
       );
     } catch (error) {
@@ -120,10 +135,69 @@ class LinkController {
     return connection.request(type, fields);
   }
 
-  async startTask(text: string, threadId?: string) {
-    const result = await this.request('task.start', threadId ? { text, thread_id: threadId } : { text });
-    this.refreshThreadsSoon();
-    return result;
+  /**
+   * Sends a message. It shows in the thread at once (from the outbox) and gives way to the Mac's `user` event when that
+   * arrives; if the Mac doesn't take it, it stays, marked as not delivered, to send again or delete.
+   */
+  send(text: string, threadId: string = MAIN_THREAD_ID) {
+    const message: OutboxMessage = {
+      localId: `local-${Date.now().toString(36)}-${++this.localIds}`,
+      threadId,
+      text,
+      at: macNow(),
+      state: 'sending',
+    };
+    patchOutbox(threadId, (list) => [...list, message]);
+    void this.deliver(message);
+  }
+
+  /** Sends a message that wasn't delivered again. */
+  resend(threadId: string, localId: string) {
+    const message = get().outbox[threadId]?.find((entry) => entry.localId === localId);
+    if (!message || message.state !== 'failed') return;
+    // To the end, as a new message would be.
+    const again: OutboxMessage = { ...message, state: 'sending', error: undefined, at: macNow() };
+    patchOutbox(threadId, (list) => [...list.filter((entry) => entry.localId !== localId), again]);
+    void this.deliver(again);
+  }
+
+  /** Deletes a message that wasn't delivered. */
+  discard(threadId: string, localId: string) {
+    patchOutbox(threadId, (list) => list.filter((entry) => entry.localId !== localId));
+  }
+
+  private async deliver(message: OutboxMessage) {
+    const { threadId, localId } = message;
+    try {
+      const result = await this.request(
+        'message.send',
+        threadId === MAIN_THREAD_ID ? { text: message.text } : { text: message.text, thread_id: threadId },
+      );
+      const arrived = (get().events[threadId] ?? []).some((event) => event.id === result.event_id);
+      patchOutbox(threadId, (list) =>
+        arrived
+          ? list.filter((entry) => entry.localId !== localId)
+          : list.map((entry) => (entry.localId === localId ? { ...entry, state: 'sent', eventId: result.event_id } : entry)),
+      );
+      this.refreshThreadsSoon();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Your Mac didn’t take it.';
+      patchOutbox(threadId, (list) =>
+        list.map((entry) => (entry.localId === localId ? { ...entry, state: 'failed', error: reason } : entry)),
+      );
+    }
+  }
+
+  /** Starts a side thread from a message, and returns it. */
+  async branch(threadId: string, eventId: string): Promise<ThreadSummary> {
+    const { thread } = await this.request('thread.branch', { thread_id: threadId, event_id: eventId });
+    set((state) => ({ threads: sortThreads([thread, ...state.threads.filter((existing) => existing.id !== thread.id)]) }));
+    return thread;
+  }
+
+  /** Asks the screen showing `threadId` to scroll to one of its items (a task's work: `work:<task id>`). */
+  focus(threadId: string, key: string) {
+    set({ focus: { threadId, key, nonce: Date.now() } });
   }
 
   stopTask(taskId: string) {
@@ -157,22 +231,39 @@ class LinkController {
     set((state) => {
       const events = { ...state.events };
       delete events[threadId];
-      return { events, threads: state.threads.filter((thread) => thread.id !== threadId) };
+      const outbox = { ...state.outbox };
+      delete outbox[threadId];
+      return {
+        events,
+        outbox,
+        threads: state.threads.filter((thread) => thread.id !== threadId),
+        tasks: state.tasks.filter((task) => task.thread_id !== threadId),
+      };
     });
   }
 
   async refreshThreads() {
-    const { threads } = await this.request('threads.list', { limit: 50 });
+    const { threads } = await this.request('threads.list', { limit: 100 });
     set({ threads: sortThreads(threads), threadsLoaded: true });
+  }
+
+  async refreshTasks() {
+    const { tasks } = await this.request('tasks.list', { limit: 100 });
+    set({ tasks: sortTasks(tasks), tasksLoaded: true });
   }
 
   async loadThread(threadId: string) {
     const thread = await this.request('thread.get', { thread_id: threadId });
     const { events: _events, ...summary } = thread;
-    set((state) => ({
-      events: { ...state.events, [threadId]: mergeSnapshot(state.events[threadId] ?? [], thread.events) },
-      threads: sortThreads([summary, ...state.threads.filter((existing) => existing.id !== threadId)]),
-    }));
+    set((state) => {
+      const events = mergeSnapshot(state.events[threadId] ?? [], thread.events);
+      return {
+        events: { ...state.events, [threadId]: events },
+        loaded: state.loaded[threadId] ? state.loaded : { ...state.loaded, [threadId]: true },
+        outbox: withoutArrived(state.outbox, threadId, events),
+        threads: sortThreads([summary, ...state.threads.filter((existing) => existing.id !== threadId)]),
+      };
+    });
   }
 
   /** A screen started showing a thread. Returns the matching `close`. */
@@ -217,7 +308,13 @@ class LinkController {
     let connection: Connection | null = null;
     try {
       connection = await connectToMac(
-        { hosts: mac.hosts, port: mac.port, fingerprint: mac.fingerprint, lastHost: mac.last_host },
+        {
+          hosts: mac.hosts,
+          port: mac.port,
+          fingerprint: mac.fingerprint,
+          lastHost: mac.last_host,
+          relay: await savedRelay(mac.id),
+        },
         cancelled,
       );
       const hello = await connection.hello(await deviceId(), this.token, appVersion());
@@ -346,15 +443,19 @@ class LinkController {
     }
   }
 
-  /** After (re)connecting: status, the thread list, every thread on screen and the running one, and the live view. */
+  /**
+   * After (re)connecting: status, the threads, the Mac's work, the main thread, every thread on screen and the one
+   * running, and the live view.
+   */
   private async refreshAll() {
     try {
       const status = await this.request('status', {});
       set({ status });
-      const threadIds = new Set(this.viewers.keys());
+      const threadIds = new Set([MAIN_THREAD_ID, ...this.viewers.keys()]);
       if (status.running_task) threadIds.add(status.running_task.thread_id);
       await Promise.all([
         this.refreshThreads(),
+        this.refreshTasks().catch(() => {}),
         ...[...threadIds].map((threadId) => this.loadThread(threadId).catch(() => {})),
       ]);
       this.syncWatch();
@@ -369,6 +470,14 @@ class LinkController {
       this.threadsTimer = null;
       this.refreshThreads().catch(() => {});
     }, 400);
+  }
+
+  private refreshTasksSoon() {
+    if (this.tasksTimer) clearTimeout(this.tasksTimer);
+    this.tasksTimer = setTimeout(() => {
+      this.tasksTimer = null;
+      this.refreshTasks().catch(() => {});
+    }, 600);
   }
 
   private syncWatch() {
@@ -405,15 +514,22 @@ class LinkController {
     const previous = before.find((existing) => existing.id === event.id);
     const summary = state.threads.find((thread) => thread.id === thread_id);
     const frames = event.kind === 'task' && event.status !== 'running' ? withoutFrame(state.frames, event) : state.frames;
+    const tasks = applyToTasks(state.tasks, { threadId: thread_id, event, isNew: !previous, threadEvents: after });
     set({
       events: { ...state.events, [thread_id]: after },
+      outbox: event.kind === 'user' ? withoutArrived(state.outbox, thread_id, after) : state.outbox,
       threads: summary
         ? sortThreads(state.threads.map((thread) => (thread.id === thread_id ? summarize(thread, event) : thread)))
         : state.threads,
+      tasks,
       frames,
     });
     if (!summary || event.kind === 'task') this.refreshThreadsSoon();
-    celebrate(previous, event);
+    // A task this phone hadn't seen started (it connected mid-way): the Mac's list has its title.
+    if (tasks !== state.tasks && tasks.some((task) => task.task_id === event.task_id && !task.title)) {
+      this.refreshTasksSoon();
+    }
+    celebrate(previous, event, after);
   }
 
   private onFrame(frame: FramePush) {
@@ -430,11 +546,31 @@ function withoutFrame(frames: Record<string, FramePush>, event: Event) {
   return next;
 }
 
-/** A haptic when a task the user watched finishes. */
-function celebrate(previous: Event | undefined, event: Event) {
+/**
+ * A haptic when work on the Mac the user watched finishes. A task that was only words (or a web search, or a memory) is
+ * just a reply: no buzz.
+ */
+function celebrate(previous: Event | undefined, event: Event, thread: readonly Event[]) {
   if (event.kind !== 'task' || previous?.kind !== 'task' || previous.status !== 'running') return;
+  if (!thread.some((other) => other.kind === 'step' && other.task_id === event.task_id && !isWebStep(other))) return;
   if (event.status === 'done') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   else if (event.status === 'failed') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+}
+
+function patchOutbox(threadId: string, change: (list: readonly OutboxMessage[]) => readonly OutboxMessage[]) {
+  set((state) => ({ outbox: { ...state.outbox, [threadId]: change(state.outbox[threadId] ?? []) } }));
+}
+
+/** The outbox without messages whose `user` event is now in the thread. */
+function withoutArrived(
+  outbox: Record<string, readonly OutboxMessage[]>,
+  threadId: string,
+  events: readonly Event[],
+): Record<string, readonly OutboxMessage[]> {
+  const list = outbox[threadId];
+  if (!list?.some((entry) => entry.eventId)) return outbox;
+  const kept = list.filter((entry) => !entry.eventId || !events.some((event) => event.id === entry.eventId));
+  return kept.length === list.length ? outbox : { ...outbox, [threadId]: kept };
 }
 
 function explainPairingError(error: unknown, macName: string): LinkError {

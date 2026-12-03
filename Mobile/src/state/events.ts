@@ -1,4 +1,4 @@
-import type { Event, ThreadStatus, ThreadSummary } from '@/link/protocol';
+import { MAIN_THREAD_ID, type Event, type ThreadStatus, type ThreadSummary } from '@/link/protocol';
 
 /**
  * Applies one event to a thread's list. An event whose `id` was seen replaces the earlier one in place when its `seq`
@@ -34,7 +34,7 @@ export function mergeSnapshot(local: readonly Event[], snapshot: readonly Event[
   return merged;
 }
 
-/** Updates a thread's summary from a live event, so the list on Home is right before the next `threads.list`. */
+/** Updates a thread's summary from a live event, so lists are right before the next `threads.list`. */
 export function summarize(summary: ThreadSummary, event: Event): ThreadSummary {
   let status: ThreadStatus = summary.status;
   let preview = summary.preview;
@@ -48,6 +48,23 @@ export function summarize(summary: ThreadSummary, event: Event): ThreadSummary {
   return { ...summary, status, preview, updated_at };
 }
 
+export function isMainThread(thread: Pick<ThreadSummary, 'id' | 'kind'>): boolean {
+  return thread.kind === 'main' || thread.id === MAIN_THREAD_ID;
+}
+
+/** As `threads.list` orders them: the main thread first, then side threads, newest first. */
 export function sortThreads(threads: readonly ThreadSummary[]): ThreadSummary[] {
-  return threads.slice().sort((a, b) => b.updated_at - a.updated_at);
+  return threads.slice().sort((a, b) => {
+    const main = Number(isMainThread(b)) - Number(isMainThread(a));
+    return main !== 0 ? main : b.updated_at - a.updated_at;
+  });
+}
+
+/** How many side threads branched from each message: `event_id` → count. */
+export function branchCounts(threads: readonly ThreadSummary[], threadId: string): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const thread of threads) {
+    if (thread.parent?.thread_id === threadId) counts[thread.parent.event_id] = (counts[thread.parent.event_id] ?? 0) + 1;
+  }
+  return counts;
 }

@@ -19,6 +19,10 @@ const light = {
   accentText: '#2F5AD6',
   accentSoft: 'rgba(52,97,224,0.12)',
   onAccent: '#FFFFFF',
+  /** Aero's bubbles, like an incoming message. */
+  incoming: '#E9E9EB',
+  /** A message waiting for Aero to be free. */
+  queued: 'rgba(52,97,224,0.45)',
   green: '#34C759',
   red: '#FF3B30',
   redSoft: 'rgba(255,59,48,0.12)',
@@ -48,6 +52,8 @@ const dark: Palette = {
   accentText: '#7C9BFF',
   accentSoft: 'rgba(92,134,255,0.2)',
   onAccent: '#FFFFFF',
+  incoming: '#262629',
+  queued: 'rgba(61,107,240,0.45)',
   green: '#30D158',
   red: '#FF453A',
   redSoft: 'rgba(255,69,58,0.18)',

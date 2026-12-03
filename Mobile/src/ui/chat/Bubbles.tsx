@@ -1,0 +1,459 @@
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  LayoutAnimation,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent,
+  type ViewStyle,
+} from 'react-native';
+
+import type { AssistantEvent, BranchEvent, TaskEvent } from '@/link/protocol';
+import type { GroupPosition, MemoryItem, MineItem, WebItem } from '@/state/fold';
+
+import { Icon } from '../Icon';
+import { type, usePalette, type Palette } from '../theme';
+import { dayAndTime } from '../time';
+
+export type Side = 'me' | 'aero';
+export type Rect = { x: number; y: number; width: number; height: number };
+
+/** Space above a bubble: a little within a run from one side, more between runs. */
+export function gapAbove(position: GroupPosition): number {
+  return position === 'middle' || position === 'last' ? 2 : 10;
+}
+
+/** Rounded like Messages; the corners that face the bubbles next to it in a run are tighter. */
+function corners(side: Side, position: GroupPosition): ViewStyle {
+  const tight = 6;
+  const top = position === 'middle' || position === 'last';
+  const bottom = position === 'first' || position === 'middle';
+  return side === 'me'
+    ? { borderTopRightRadius: top ? tight : 19, borderBottomRightRadius: bottom ? tight : 19 }
+    : { borderTopLeftRadius: top ? tight : 19, borderBottomLeftRadius: bottom ? tight : 19 };
+}
+
+/** The bubble itself, without behaviour: used in the chat and lifted into the message menu. */
+export function BubbleBody({
+  side,
+  text,
+  position,
+  queued,
+  colors,
+}: {
+  side: Side;
+  text: string;
+  position: GroupPosition;
+  queued?: boolean;
+  colors: Palette;
+}) {
+  const mine = side === 'me';
+  return (
+    <View
+      style={[
+        styles.bubble,
+        corners(side, position),
+        { backgroundColor: mine ? (queued ? colors.queued : colors.accent) : colors.incoming },
+      ]}
+    >
+      <Text style={[type.body, { color: mine ? colors.onAccent : colors.label }]}>{text}</Text>
+    </View>
+  );
+}
+
+type MenuHandler = (rect: Rect) => void;
+
+const MESSAGE_ACTIONS = [
+  { name: 'reply', label: 'Reply in New Thread' },
+  { name: 'copy', label: 'Copy' },
+];
+const COPY_ONLY = [{ name: 'copy', label: 'Copy' }];
+
+/** A bubble that opens the message menu on a long press, and offers the same actions to VoiceOver. */
+function useMenu(onMenu?: MenuHandler, onAction?: (action: 'reply' | 'copy') => void) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const open = () => {
+    ref.current?.measureInWindow((x, y, width, height) => onMenu?.({ x, y, width, height }));
+  };
+  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
+    const name = event.nativeEvent.actionName;
+    if (name === 'reply' || name === 'copy') onAction?.(name);
+  };
+  return { ref, open, onAccessibilityAction };
+}
+
+export const MineBubble = memo(function MineBubble({
+  item,
+  threadCount,
+  waitingNote,
+  canBranch,
+  onMenu,
+  onAction,
+  onPressFailed,
+  onOpenThreads,
+}: {
+  item: MineItem;
+  threadCount: number;
+  /** Under the last of a run of queued messages: why it waits. */
+  waitingNote: string;
+  canBranch: boolean;
+  onMenu: (item: MineItem, rect: Rect) => void;
+  onAction: (item: MineItem, action: 'reply' | 'copy') => void;
+  onPressFailed: (item: MineItem) => void;
+  onOpenThreads: (eventId: string) => void;
+}) {
+  const colors = usePalette();
+  const { ref, open, onAccessibilityAction } = useMenu(
+    (rect) => onMenu(item, rect),
+    (action) => onAction(item, action),
+  );
+  const failed = item.state === 'failed';
+  const queued = item.state === 'queued';
+  const state = failed ? ', not delivered' : queued ? ', waiting for Aero' : '';
+  return (
+    <View style={[styles.mineRow, { marginTop: gapAbove(item.position) }]}>
+      <View style={styles.mineLine}>
+        {failed ? (
+          <Pressable
+            onPress={() => onPressFailed(item)}
+            accessibilityRole="button"
+            accessibilityLabel="Not delivered. Options"
+            hitSlop={10}
+            style={styles.failedIcon}
+          >
+            <Icon name="exclamationmark.circle.fill" size={22} color={colors.red} />
+          </Pressable>
+        ) : null}
+        <Pressable
+          ref={ref}
+          onPress={failed ? () => onPressFailed(item) : undefined}
+          onLongPress={open}
+          delayLongPress={280}
+          style={styles.mineBubble}
+          accessible
+          accessibilityLabel={`You: ${item.text}${state}`}
+          accessibilityActions={canBranch ? MESSAGE_ACTIONS : COPY_ONLY}
+          onAccessibilityAction={onAccessibilityAction}
+        >
+          <BubbleBody side="me" text={item.text} position={item.position} queued={queued} colors={colors} />
+        </Pressable>
+      </View>
+      {item.showStatus ? (
+        failed ? (
+          <Text style={[type.caption, styles.status, { color: colors.red }]} accessibilityElementsHidden>
+            Not delivered{item.local?.error ? ` · ${item.local.error}` : ''}
+          </Text>
+        ) : (
+          <View style={styles.statusRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Icon name="clock" size={11} color={colors.secondaryLabel} />
+            <Text style={[type.caption, { color: colors.secondaryLabel }]}>{waitingNote}</Text>
+          </View>
+        )
+      ) : null}
+      {threadCount > 0 && item.event ? (
+        <ThreadChip count={threadCount} side="me" onPress={() => onOpenThreads(item.event!.id)} />
+      ) : null}
+    </View>
+  );
+});
+
+export const AeroBubble = memo(function AeroBubble({
+  event,
+  position,
+  threadCount,
+  onMenu,
+  onAction,
+  onOpenThreads,
+}: {
+  event: AssistantEvent;
+  position: GroupPosition;
+  threadCount: number;
+  onMenu: (event: AssistantEvent, position: GroupPosition, rect: Rect) => void;
+  onAction: (event: AssistantEvent, action: 'reply' | 'copy') => void;
+  onOpenThreads: (eventId: string) => void;
+}) {
+  const colors = usePalette();
+  const { ref, open, onAccessibilityAction } = useMenu(
+    (rect) => onMenu(event, position, rect),
+    (action) => onAction(event, action),
+  );
+  return (
+    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]}>
+      <Pressable
+        ref={ref}
+        onLongPress={open}
+        delayLongPress={280}
+        style={styles.aeroBubble}
+        accessible
+        accessibilityLabel={`Aero: ${event.text}`}
+        accessibilityActions={event.streaming ? COPY_ONLY : MESSAGE_ACTIONS}
+        onAccessibilityAction={onAccessibilityAction}
+      >
+        <BubbleBody side="aero" text={event.text} position={position} colors={colors} />
+      </Pressable>
+      {threadCount > 0 ? <ThreadChip count={threadCount} side="aero" onPress={() => onOpenThreads(event.id)} /> : null}
+    </View>
+  );
+});
+
+/** A bubble Aero didn't send: composed on this phone (the greeting in an empty chat). */
+export function LocalAeroBubble({ text, position }: { text: string; position: GroupPosition }) {
+  const colors = usePalette();
+  return (
+    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel={`Aero: ${text}`}>
+      <View style={styles.aeroBubble}>
+        <BubbleBody side="aero" text={text} position={position} colors={colors} />
+      </View>
+    </View>
+  );
+}
+
+/** "1 thread": the side threads that branched from a message. */
+function ThreadChip({ count, side, onPress }: { count: number; side: Side; onPress: () => void }) {
+  const colors = usePalette();
+  const label = `${count} ${count === 1 ? 'thread' : 'threads'}`;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={count === 1 ? 'Opens the side thread' : 'Lists the side threads'}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.chip,
+        { alignSelf: side === 'me' ? 'flex-end' : 'flex-start', backgroundColor: colors.accentSoft, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <Icon name="bubble.left.and.bubble.right.fill" size={11} color={colors.accentText} />
+      <Text style={[type.caption, styles.chipText, { color: colors.accentText }]}>{label}</Text>
+      <Icon name="chevron.right" size={9} weight="bold" color={colors.accentText} />
+    </Pressable>
+  );
+}
+
+/** Aero is writing: three dots in a bubble. `delayed` waits a moment first, so a short pause doesn't flash them. */
+export function TypingBubble({ position, delayed }: { position: GroupPosition; delayed: boolean }) {
+  const colors = usePalette();
+  const [visible, setVisible] = useState(!delayed);
+  const [phase] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (visible) return;
+    const timer = setTimeout(() => setVisible(true), 900);
+    return () => clearTimeout(timer);
+  }, [visible]);
+  useEffect(() => {
+    if (!visible) return;
+    const loop = Animated.loop(
+      Animated.timing(phase, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [visible, phase]);
+  if (!visible) return null;
+  const dot = (offset: number) => {
+    const input = [0, offset, offset + 0.2, offset + 0.4, 1].map((value) => Math.min(1, value));
+    return {
+      opacity: phase.interpolate({ inputRange: input, outputRange: [0.35, 0.35, 1, 0.35, 0.35] }),
+      transform: [{ scale: phase.interpolate({ inputRange: input, outputRange: [0.85, 0.85, 1.1, 0.85, 0.85] }) }],
+    };
+  };
+  return (
+    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Aero is typing">
+      <View style={[styles.typing, corners('aero', position), { backgroundColor: colors.incoming }]}>
+        {[0, 0.2, 0.4].map((offset) => (
+          <Animated.View key={offset} style={[styles.dot, { backgroundColor: colors.secondaryLabel }, dot(offset)]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** A side thread's first item: the message it branched from. */
+export function BranchQuote({
+  event,
+  from,
+  onPress,
+}: {
+  event: BranchEvent;
+  /** Where it came from: "the main chat", or a side thread's title. */
+  from: string;
+  onPress?: () => void;
+}) {
+  const colors = usePalette();
+  const who = event.role === 'user' ? 'You' : 'Aero';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`Thread from ${from}. ${who} said: ${event.text}`}
+      accessibilityHint={onPress ? 'Shows it where it was said' : undefined}
+      style={({ pressed }) => [styles.quote, { backgroundColor: colors.raised, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <View style={[styles.quoteBar, { backgroundColor: event.role === 'user' ? colors.accent : colors.secondaryLabel }]} />
+      <View style={styles.quoteText}>
+        <View style={styles.quoteHead}>
+          <Icon name="arrowshape.turn.up.left.fill" size={11} color={colors.secondaryLabel} />
+          <Text style={[type.caption, { color: colors.secondaryLabel }]} numberOfLines={1}>
+            {who} · from {from}
+          </Text>
+        </View>
+        <Text style={[type.subheadline, { color: colors.label }]} numberOfLines={8}>
+          {event.text}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** A task that was only words and didn't finish. */
+export function EndedLine({ task }: { task: TaskEvent }) {
+  const colors = usePalette();
+  const failed = task.status === 'failed';
+  const text = failed ? `Couldn’t answer${task.error ? `. ${task.error}` : '.'}` : 'Stopped';
+  return (
+    <View style={styles.ended} accessible accessibilityLabel={text}>
+      <Icon
+        name={failed ? 'exclamationmark.circle.fill' : 'stop.circle'}
+        size={13}
+        color={failed ? colors.red : colors.secondaryLabel}
+      />
+      <Text style={[type.footnote, styles.endedText, { color: failed ? colors.red : colors.secondaryLabel }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** What Aero saved to its memory in a turn: a quiet line under its reply. */
+export const MemoryLine = memo(function MemoryLine({ item }: { item: MemoryItem }) {
+  const colors = usePalette();
+  const label =
+    item.state === 'running' ? 'Updating memory…' : item.state === 'failed' ? 'Couldn’t update memory' : 'Memory updated';
+  const files = item.files.join(', ');
+  const explain = () =>
+    Alert.alert(
+      label,
+      `Aero keeps what it learns about you as plain files on your Mac, in ~/Aero/memory${
+        files ? ` (this time: ${files})` : ''
+      }. You can open, change or delete them there.`,
+    );
+  return (
+    <Pressable
+      onPress={explain}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}${files ? `: ${files}` : ''}`}
+      accessibilityHint="Explains where Aero keeps its memory"
+      hitSlop={6}
+      style={({ pressed }) => [styles.quiet, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Icon name="brain" size={12} color={item.state === 'failed' ? colors.orange : colors.secondaryLabel} />
+      <Text style={[type.footnote, styles.quietText, { color: colors.secondaryLabel }]} numberOfLines={1}>
+        {label}
+        {files && item.state !== 'running' ? <Text style={{ color: colors.tertiaryLabel }}> · {files}</Text> : null}
+      </Text>
+    </Pressable>
+  );
+});
+
+/** A turn that looked things up on the web (and did no work on the Mac): a quiet line that opens to what it read. */
+export const WebLine = memo(function WebLine({ item }: { item: WebItem }) {
+  const colors = usePalette();
+  const [open, setOpen] = useState(false);
+  const label = item.running ? item.current.title : 'Searched the web';
+  const count = item.steps.length;
+  return (
+    <View style={styles.webWrap}>
+      <Pressable
+        onPress={() => {
+          if (item.running) return;
+          LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity'));
+          setOpen((value) => !value);
+        }}
+        accessibilityRole={item.running ? undefined : 'button'}
+        accessibilityState={item.running ? undefined : { expanded: open }}
+        accessibilityLabel={item.running ? label : `Searched the web: ${item.steps.map((step) => step.title).join(', ')}`}
+        hitSlop={6}
+        style={({ pressed }) => [styles.quiet, { opacity: pressed ? 0.5 : 1 }]}
+      >
+        <Icon name="globe" size={12} color={colors.secondaryLabel} />
+        <Text style={[type.footnote, styles.quietText, { color: colors.secondaryLabel }]} numberOfLines={1}>
+          {label}
+          {!item.running && count > 1 ? <Text style={{ color: colors.tertiaryLabel }}> · {count}</Text> : null}
+        </Text>
+        {item.running ? (
+          <ActivityIndicator size="small" color={colors.secondaryLabel} style={styles.quietSpinner} />
+        ) : (
+          <Icon name={open ? 'chevron.up' : 'chevron.down'} size={9} weight="semibold" color={colors.tertiaryLabel} />
+        )}
+      </Pressable>
+      {open && !item.running ? (
+        <View style={styles.webSteps}>
+          {item.steps.map((step) => (
+            <Text key={step.id} style={[type.footnote, { color: colors.secondaryLabel }]} numberOfLines={2}>
+              {step.title}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+/** "Today 9:41 AM", between messages, as Messages shows it. */
+export function TimeLine({ at, now }: { at: number; now: number }) {
+  const colors = usePalette();
+  const { day, time } = dayAndTime(at, now);
+  return (
+    <Text style={[type.caption, styles.time, { color: colors.secondaryLabel }]} accessibilityRole="header">
+      <Text style={styles.timeDay}>{day}</Text> {time}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  bubble: { borderRadius: 19, paddingHorizontal: 13, paddingVertical: 8 },
+  mineRow: { alignItems: 'flex-end' },
+  mineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', maxWidth: '80%' },
+  mineBubble: { flexShrink: 1 },
+  failedIcon: { marginRight: 8 },
+  aeroRow: { alignItems: 'flex-start' },
+  aeroBubble: { maxWidth: '80%' },
+  status: { marginTop: 3, marginRight: 4, marginLeft: 48, textAlign: 'right' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginRight: 4 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 5,
+    paddingHorizontal: 9,
+    height: 24,
+    borderRadius: 12,
+  },
+  chipText: { fontWeight: '600' },
+  typing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 19,
+    paddingHorizontal: 15,
+    height: 38,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  quote: { flexDirection: 'row', borderRadius: 16, overflow: 'hidden', marginTop: 4, marginBottom: 6 },
+  quoteBar: { width: 4 },
+  quoteText: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
+  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  ended: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginLeft: 4 },
+  endedText: { flexShrink: 1 },
+  time: { textAlign: 'center', marginTop: 16, marginBottom: 2 },
+  quiet: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6, marginLeft: 6 },
+  quietText: { flexShrink: 1 },
+  quietSpinner: { transform: [{ scale: 0.6 }], width: 14, height: 14 },
+  webWrap: { alignItems: 'flex-start' },
+  webSteps: { marginLeft: 23, marginTop: 4, gap: 3, maxWidth: '85%' },
+  timeDay: { fontWeight: '600' },
+});

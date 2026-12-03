@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import type { PairingParseResult } from '@/link/pairing';
-import type { ApprovalEvent, Event, FramePush, Status, ThreadSummary } from '@/link/protocol';
+import type { ApprovalEvent, Event, FramePush, Status, TaskSummary, ThreadSummary } from '@/link/protocol';
 import type { MacRecord } from '@/link/vault';
 
 /**
@@ -14,6 +14,25 @@ import type { MacRecord } from '@/link/vault';
  */
 export type Phase = 'booting' | 'unpaired' | 'connecting' | 'online' | 'offline' | 'revoked';
 
+/**
+ * A message typed on this phone that the Mac hasn't confirmed yet. It shows in the thread at once, and gives way to the
+ * Mac's own `user` event (`eventId`) once that has arrived.
+ */
+export type OutboxMessage = {
+  localId: string;
+  threadId: string;
+  text: string;
+  at: number;
+  state: 'sending' | 'sent' | 'failed';
+  /** The Mac's `user` event, once `message.send` answered. */
+  eventId?: string;
+  /** Why it wasn't delivered, fit to show. */
+  error?: string;
+};
+
+/** A request to show one item of a thread (a task, from the Mac tab), consumed by the screen showing that thread. */
+export type FocusRequest = { threadId: string; key: string; nonce: number };
+
 export type LinkState = {
   phase: Phase;
   mac: MacRecord | null;
@@ -24,8 +43,15 @@ export type LinkState = {
   status: Status | null;
   threads: ThreadSummary[];
   threadsLoaded: boolean;
+  /** Work on the Mac, newest first: `tasks.list`, kept current by events. */
+  tasks: readonly TaskSummary[];
+  tasksLoaded: boolean;
   /** Each thread's events, in order of first appearance. */
   events: Record<string, readonly Event[]>;
+  /** Threads whose `thread.get` has answered at least once since launch. */
+  loaded: Record<string, true>;
+  /** Messages on their way to the Mac, per thread. */
+  outbox: Record<string, readonly OutboxMessage[]>;
   /** Newest frame per task. */
   frames: Record<string, FramePush>;
   /** Approvals this phone already answered (or gave up on), so the sheet moves on before the Mac's update arrives. */
@@ -34,6 +60,7 @@ export type LinkState = {
   offer: { result: PairingParseResult; receivedAt: number } | null;
   /** Mac clock minus this phone's clock, from `ping`. Used for approval countdowns. */
   clockOffset: number;
+  focus: FocusRequest | null;
 };
 
 export const initialData = {
@@ -42,10 +69,15 @@ export const initialData = {
   status: null,
   threads: [],
   threadsLoaded: false,
+  tasks: [],
+  tasksLoaded: false,
   events: {},
+  loaded: {},
+  outbox: {},
   frames: {},
   answered: {},
   clockOffset: 0,
+  focus: null,
 } satisfies Partial<LinkState>;
 
 export const useLink = create<LinkState>(() => ({

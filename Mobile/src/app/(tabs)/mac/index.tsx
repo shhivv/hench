@@ -1,0 +1,304 @@
+import { router, Stack, useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { link } from '@/link/controller';
+import { isWebStep, MAIN_THREAD_ID, type StepEvent, type TaskSummary } from '@/link/protocol';
+import { formatClock, formatDuration, inApps, stepCountLabel } from '@/state/fold';
+import { useAttention, useNow } from '@/state/hooks';
+import { useLink, type LinkState } from '@/state/store';
+import { AppStack, AppTile } from '@/ui/apps';
+import { Banner } from '@/ui/Banner';
+import { HeaderButton } from '@/ui/HeaderButton';
+import { Icon } from '@/ui/Icon';
+import { type, usePalette, type Palette } from '@/ui/theme';
+import { dayHeading, shortTime } from '@/ui/time';
+import { LiveFrame, Pulse, StopButton } from '@/ui/work';
+
+/** Opens the thread a task ran in, scrolled to its work. */
+function openTask(task: TaskSummary) {
+  link.focus(task.thread_id, `work:${task.task_id}`);
+  if (task.thread_id === MAIN_THREAD_ID) router.navigate('/');
+  else router.push({ pathname: '/thread/[id]', params: { id: task.thread_id } });
+}
+
+function latestStep(state: LinkState, taskId: string): StepEvent | undefined {
+  for (const events of Object.values(state.events)) {
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index];
+      if (event.kind === 'step' && event.task_id === taskId && !isWebStep(event)) return event;
+    }
+  }
+  return undefined;
+}
+
+function pendingApprovalTitle(state: LinkState, taskId: string): string | undefined {
+  for (const events of Object.values(state.events)) {
+    for (const event of events) {
+      if (event.kind === 'approval' && event.task_id === taskId && event.status === 'pending') return event.title;
+    }
+  }
+  return undefined;
+}
+
+type Section = { title: string; data: TaskSummary[] };
+
+/** Everything Aero has done, or is doing, on the Mac: what runs now (with its live picture), then the history. */
+export default function MacTab() {
+  const colors = usePalette();
+  const mac = useLink((state) => state.mac);
+  const phase = useLink((state) => state.phase);
+  const tasks = useLink((state) => state.tasks);
+  const loaded = useLink((state) => state.tasksLoaded);
+  const attention = useAttention();
+  const isFocused = useIsFocused();
+  const now = useNow(60_000);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const running = tasks.find((task) => task.status === 'running');
+  const runningId = running?.task_id;
+  // The live picture streams while this tab is on screen.
+  useEffect(() => (runningId && isFocused ? link.watch(runningId) : undefined), [runningId, isFocused]);
+
+  const sections = useMemo<Section[]>(() => {
+    const out: Section[] = [];
+    for (const task of tasks) {
+      if (task.status === 'running') continue;
+      const title = dayHeading(task.started_at, now);
+      const last = out[out.length - 1];
+      if (last?.title === title) last.data.push(task);
+      else out.push({ title, data: [task] });
+    }
+    return out;
+  }, [tasks, now]);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await link.refreshTasks().catch(() => {});
+    setRefreshing(false);
+  }, []);
+
+  const bannerAction =
+    attention?.kind === 'offline'
+      ? { label: 'Try again', onPress: () => link.retryNow() }
+      : attention?.kind === 'revoked'
+        ? { label: 'Pair again', onPress: () => void link.forget() }
+        : undefined;
+
+  const connection =
+    phase === 'online'
+      ? { word: running ? 'Connected · Working' : 'Connected', color: colors.green }
+      : phase === 'connecting'
+        ? { word: 'Connecting…', color: colors.orange }
+        : phase === 'revoked'
+          ? { word: 'Disconnected', color: colors.red }
+          : { word: 'Not connected', color: colors.tertiaryLabel };
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: mac?.name ?? 'Mac',
+          headerRight: () => <HeaderButton symbol="gearshape" label="Settings" onPress={() => router.push('/settings')} />,
+        }}
+      />
+      <SectionList
+        style={{ backgroundColor: colors.groupedBackground }}
+        sections={sections}
+        keyExtractor={(task) => task.task_id}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.content}
+        stickySectionHeadersEnabled={false}
+        refreshControl={phase === 'online' ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <View style={styles.connection} accessible accessibilityLabel={connection.word}>
+              <View style={[styles.dot, { backgroundColor: connection.color }]} />
+              <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>{connection.word}</Text>
+            </View>
+            {attention ? <Banner attention={attention} action={bannerAction} /> : null}
+            {running ? <NowCard task={running} colors={colors} /> : null}
+            {loaded && tasks.length === 0 ? <Empty colors={colors} /> : null}
+          </View>
+        }
+        renderSectionHeader={({ section }) => (
+          <Text style={[type.footnote, styles.sectionTitle, { color: colors.secondaryLabel }]} accessibilityRole="header">
+            {section.title.toUpperCase()}
+          </Text>
+        )}
+        renderItem={({ item, index, section }) => (
+          <TaskRow
+            task={item}
+            first={index === 0}
+            last={index === section.data.length - 1}
+            colors={colors}
+            now={now}
+          />
+        )}
+      />
+    </>
+  );
+}
+
+/** The work running now: its live picture, the message it answers, the current step, and Stop. */
+function NowCard({ task, colors }: { task: TaskSummary; colors: Palette }) {
+  const frame = useLink((state) => state.frames[task.task_id]);
+  const step = useLink((state) => latestStep(state, task.task_id));
+  const waiting = useLink((state) => pendingApprovalTitle(state, task.task_id));
+  const now = useNow(1000);
+  const line = waiting ? `Waiting for you: ${waiting}` : step?.title ?? 'Getting started';
+  return (
+    <View style={[styles.now, { backgroundColor: colors.card }]}>
+      <View style={styles.nowHead}>
+        <Pulse color={colors.accent} />
+        <Text style={[type.footnote, styles.nowLabel, { color: colors.accentText }]}>WORKING NOW</Text>
+        <Text style={[type.footnote, styles.clock, { color: colors.secondaryLabel }]}>
+          {formatClock(now - task.started_at)}
+        </Text>
+      </View>
+      {frame ? (
+        <LiveFrame frame={frame} radius={12} onPress={() => router.push({ pathname: '/live/[taskId]', params: { taskId: task.task_id } })} />
+      ) : null}
+      <Text style={[type.headline, { color: colors.label }]} numberOfLines={3}>
+        {task.title || 'Working on your Mac'}
+      </Text>
+      <View style={styles.nowStep} accessible accessibilityLabel={line}>
+        {waiting ? (
+          <Icon name="hand.raised.fill" size={16} color={colors.orange} />
+        ) : (
+          <AppTile name={step?.app?.name ?? task.apps.at(-1)} size={20} />
+        )}
+        <Text style={[type.subheadline, { color: waiting ? colors.orange : colors.secondaryLabel, flex: 1 }]} numberOfLines={2}>
+          {line}
+        </Text>
+      </View>
+      <View style={styles.nowActions}>
+        <Pressable
+          onPress={() => openTask(task)}
+          accessibilityRole="button"
+          accessibilityHint="Opens the conversation it’s part of"
+          hitSlop={8}
+          style={({ pressed }) => [styles.open, { opacity: pressed ? 0.5 : 1 }]}
+        >
+          <Text style={[type.subheadline, styles.openText, { color: colors.accentText }]}>Show in Chat</Text>
+          <Icon name="chevron.right" size={11} weight="semibold" color={colors.accentText} />
+        </Pressable>
+        <StopButton onStop={() => link.stopTask(task.task_id)} />
+      </View>
+    </View>
+  );
+}
+
+const STATUS: Record<TaskSummary['status'], (task: TaskSummary) => string> = {
+  running: (task) => `Working${inApps(task.apps)}`,
+  done: (task) => `Done${inApps(task.apps)}`,
+  failed: (task) => `Couldn’t finish${inApps(task.apps)}`,
+  stopped: () => 'Stopped',
+};
+
+function TaskRow({
+  task,
+  first,
+  last,
+  colors,
+  now,
+}: {
+  task: TaskSummary;
+  first: boolean;
+  last: boolean;
+  colors: Palette;
+  now: number;
+}) {
+  const status = STATUS[task.status](task);
+  const detail = `${stepCountLabel(task.step_count)}${
+    task.ended_at ? ` · ${formatDuration(task.ended_at - task.started_at)}` : ''
+  }`;
+  const statusColor = task.status === 'failed' ? colors.red : colors.secondaryLabel;
+  const large = useWindowDimensions().fontScale >= 1.6;
+  return (
+    <Pressable
+      onPress={() => openTask(task)}
+      accessibilityRole="button"
+      accessibilityLabel={`${task.title}. ${status}, ${detail}. ${shortTime(task.started_at, now)}`}
+      accessibilityHint="Opens it in the conversation"
+      style={({ pressed }) => [
+        styles.row,
+        {
+          backgroundColor: pressed ? colors.fill : colors.card,
+          borderTopLeftRadius: first ? 14 : 0,
+          borderTopRightRadius: first ? 14 : 0,
+          borderBottomLeftRadius: last ? 14 : 0,
+          borderBottomRightRadius: last ? 14 : 0,
+        },
+      ]}
+    >
+      <View style={styles.rowIcon}>
+        <AppStack apps={task.apps} size={26} ring={colors.card} max={2} />
+      </View>
+      <View
+        style={[
+          styles.rowInner,
+          !last && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
+        ]}
+      >
+        <View style={[styles.rowTop, large && styles.rowTopStacked]}>
+          <Text style={[type.body, styles.rowTitle, { color: colors.label }]} numberOfLines={large ? 4 : 2}>
+            {task.title || 'Work on your Mac'}
+          </Text>
+          <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{shortTime(task.started_at, now)}</Text>
+        </View>
+        <View style={styles.rowStatus}>
+          {task.status === 'failed' ? (
+            <Icon name="exclamationmark.circle.fill" size={12} color={colors.red} />
+          ) : task.status === 'stopped' ? (
+            <Icon name="stop.circle" size={12} color={colors.secondaryLabel} />
+          ) : null}
+          <Text style={[type.footnote, { color: statusColor, flexShrink: 1 }]} numberOfLines={large ? 2 : 1}>
+            {status}
+            <Text style={{ color: colors.secondaryLabel }}> · {detail}</Text>
+          </Text>
+        </View>
+      </View>
+      <Icon name="chevron.right" size={12} weight="semibold" color={colors.tertiaryLabel} style={styles.chevron} />
+    </Pressable>
+  );
+}
+
+function Empty({ colors }: { colors: Palette }) {
+  return (
+    <View style={styles.empty}>
+      <Icon name="laptopcomputer" size={44} color={colors.tertiaryLabel} />
+      <Text style={[type.title3, styles.center, { color: colors.label }]}>Nothing done here yet</Text>
+      <Text style={[type.subheadline, styles.center, { color: colors.secondaryLabel }]}>
+        When something you ask needs your Mac (an email, an order, tidying files), Aero does it in your own apps, and it
+        shows up here as it happens.
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, paddingBottom: 32 },
+  header: { gap: 14, paddingBottom: 4 },
+  connection: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4, marginTop: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  now: { borderRadius: 18, padding: 14, gap: 10 },
+  nowHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  nowLabel: { flex: 1, fontWeight: '600', letterSpacing: 0.3 },
+  clock: { fontVariant: ['tabular-nums'] },
+  nowStep: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  nowActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+  open: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  openText: { fontWeight: '600' },
+  sectionTitle: { marginTop: 22, marginBottom: 7, marginLeft: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12 },
+  rowIcon: { width: 56, alignItems: 'flex-start' },
+  rowInner: { flex: 1, paddingVertical: 11, paddingRight: 8, gap: 3 },
+  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  rowTopStacked: { flexDirection: 'column', gap: 2 },
+  rowTitle: { flex: 1 },
+  rowStatus: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chevron: { marginRight: 12 },
+  empty: { alignItems: 'center', gap: 10, paddingTop: 70, paddingHorizontal: 24 },
+  center: { textAlign: 'center' },
+});

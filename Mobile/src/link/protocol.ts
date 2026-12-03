@@ -4,6 +4,8 @@
 export const PROTOCOL_VERSION = 1;
 export const LINK_PATH = '/v1';
 export const DEFAULT_PORT = 47800;
+/** The conversation with Aero: always there, can't be deleted. */
+export const MAIN_THREAD_ID = 'main';
 
 // MARK: Types
 
@@ -23,9 +25,14 @@ export type Status = {
   };
   busy: boolean;
   running_task?: { task_id: string; thread_id: string };
+  /** Messages waiting for their turn, across threads. */
+  queued: number;
 };
 
 export type ThreadStatus = 'idle' | 'running' | 'failed';
+export type ThreadKind = 'main' | 'side';
+/** A message of a thread: where a side thread branched from. */
+export type MessageRef = { thread_id: string; event_id: string };
 
 export type ThreadSummary = {
   id: string;
@@ -34,15 +41,35 @@ export type ThreadSummary = {
   updated_at: number;
   status: ThreadStatus;
   preview: string;
+  kind: ThreadKind;
+  parent?: MessageRef;
 };
 
 export type Thread = ThreadSummary & { events: Event[] };
+
+/** Work on the Mac: a task that took at least one step. */
+export type TaskSummary = {
+  task_id: string;
+  thread_id: string;
+  /** The message it answered. */
+  title: string;
+  status: TaskStatus;
+  started_at: number;
+  ended_at?: number;
+  step_count: number;
+  /** Apps it worked in, in order. */
+  apps: string[];
+};
 
 export type AppRef = { name: string; bundle_id?: string; pid?: number };
 
 export type EventBase = { id: string; seq: number; at: number; task_id?: string };
 
-export type UserEvent = EventBase & { kind: 'user'; text: string };
+/** `queued`: waiting for Aero to be free; sent again with `queued: false` and the `task_id` when its task starts. */
+export type UserEvent = EventBase & { kind: 'user'; text: string; queued?: boolean };
+
+/** A side thread's first event: the message it branched from. */
+export type BranchEvent = EventBase & { kind: 'branch'; from: MessageRef; role: 'user' | 'assistant'; text: string };
 
 /** The planner's words to the user; `text` is the text so far. */
 export type AssistantEvent = EventBase & { kind: 'assistant'; text: string; streaming: boolean };
@@ -58,6 +85,23 @@ export type StepEvent = EventBase & {
   status: StepStatus;
   error?: string;
   elapsed_ms?: number;
+};
+
+/** Steps that search or read the web: shown, but not work on the Mac. */
+export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
+
+export function isWebStep(step: Pick<StepEvent, 'tool'>): boolean {
+  return WEB_TOOLS.includes(step.tool);
+}
+
+/** Aero saved something to its memory (plain files in ~/Aero on the Mac): a quiet line, not work on the Mac. */
+export type MemoryEvent = EventBase & {
+  kind: 'memory';
+  tool: string;
+  title: string;
+  /** The file's name, e.g. `me.md`. */
+  detail?: string;
+  status: 'running' | 'done' | 'failed';
 };
 
 export type Risk = 'send' | 'purchase' | 'delete' | 'close';
@@ -93,7 +137,15 @@ export type NoticeEvent = EventBase & {
   action?: { kind: 'open_settings_on_mac'; pane: SettingsPane };
 };
 
-export type Event = UserEvent | AssistantEvent | StepEvent | ApprovalEvent | TaskEvent | NoticeEvent;
+export type Event =
+  | UserEvent
+  | BranchEvent
+  | AssistantEvent
+  | StepEvent
+  | MemoryEvent
+  | ApprovalEvent
+  | TaskEvent
+  | NoticeEvent;
 export type EventKind = Event['kind'];
 
 // MARK: Authentication
@@ -133,10 +185,20 @@ export type ResultMessage =
 
 export type Requests = {
   status: { fields: Record<string, never>; data: Status };
+  /** Adds the user's message to a thread (omit `thread_id` for the main thread). No `task_id` when it waits its turn. */
+  'message.send': {
+    fields: { text: string; thread_id?: string };
+    data: { thread_id: string; event_id: string; task_id?: string };
+  };
+  /** The main thread first, then side threads, newest first. */
   'threads.list': { fields: { limit?: number }; data: { threads: ThreadSummary[] } };
   'thread.get': { fields: { thread_id: string }; data: Thread };
+  /** A new side thread from a `user` or `assistant` event. */
+  'thread.branch': { fields: { thread_id: string; event_id: string }; data: { thread: ThreadSummary } };
+  /** A side thread; the main thread can't be deleted. */
   'thread.delete': { fields: { thread_id: string }; data: Record<string, never> };
-  'task.start': { fields: { text: string; thread_id?: string }; data: { thread_id: string; task_id: string } };
+  /** Aero's work on the Mac, across threads, newest first. */
+  'tasks.list': { fields: { limit?: number }; data: { tasks: TaskSummary[] } };
   'task.stop': { fields: { task_id: string }; data: Record<string, never> };
   'approval.respond': {
     fields: { approval_id: string; decision: 'approve' | 'deny' };

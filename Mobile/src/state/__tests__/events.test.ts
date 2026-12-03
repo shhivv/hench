@@ -1,6 +1,6 @@
 import type { Event, StepEvent, ThreadSummary } from '@/link/protocol';
 
-import { applyEvent, mergeSnapshot, summarize } from '../events';
+import { applyEvent, branchCounts, mergeSnapshot, sortThreads, summarize } from '../events';
 
 const step = (id: string, seq: number, status: StepEvent['status'], title = id): StepEvent => ({
   id,
@@ -69,6 +69,7 @@ describe('summarize', () => {
     updated_at: 10,
     status: 'idle',
     preview: '',
+    kind: 'side',
   };
 
   it('follows the task status and the latest words', () => {
@@ -93,5 +94,37 @@ describe('summarize', () => {
       ended_at: 40,
     });
     expect(failed.status).toBe('failed');
+  });
+});
+
+describe('threads', () => {
+  const thread = (id: string, updated_at: number, extra: Partial<ThreadSummary> = {}): ThreadSummary => ({
+    id,
+    title: id,
+    created_at: 0,
+    updated_at,
+    status: 'idle',
+    preview: '',
+    kind: id === 'main' ? 'main' : 'side',
+    ...extra,
+  });
+
+  it('keeps the main thread first, then side threads newest first', () => {
+    const sorted = sortThreads([thread('a', 5), thread('main', 1), thread('b', 9)]);
+    expect(sorted.map((t) => t.id)).toEqual(['main', 'b', 'a']);
+  });
+
+  it('counts the side threads that branched from each message of a thread', () => {
+    const counts = branchCounts(
+      [
+        thread('main', 1),
+        thread('a', 2, { parent: { thread_id: 'main', event_id: 'm1' } }),
+        thread('b', 3, { parent: { thread_id: 'main', event_id: 'm1' } }),
+        thread('c', 4, { parent: { thread_id: 'main', event_id: 'm2' } }),
+        thread('d', 5, { parent: { thread_id: 'a', event_id: 'x' } }),
+      ],
+      'main',
+    );
+    expect(counts).toEqual({ m1: 2, m2: 1 });
   });
 });

@@ -1,13 +1,45 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { foldThread, type ThreadItem } from './fold';
-import { selectPendingApprovals, useLink, type PendingApproval } from './store';
+import { foldThread, type ChatItem } from './fold';
+import { selectPendingApprovals, useLink, type OutboxMessage, type PendingApproval } from './store';
 
 const NO_EVENTS: readonly never[] = [];
+const NO_MESSAGES: readonly OutboxMessage[] = [];
 
-export function useThreadItems(threadId: string): ThreadItem[] {
+/**
+ * What a thread's chat shows. Items that didn't change keep their identity from one fold to the next, so only the
+ * bubble that is streaming (or the work that moved) renders again.
+ */
+export function useChatItems(threadId: string): ChatItem[] {
   const events = useLink((state) => state.events[threadId] ?? NO_EVENTS);
-  return useMemo(() => foldThread(events), [events]);
+  const outbox = useLink((state) => state.outbox[threadId] ?? NO_MESSAGES);
+  const [stabilize] = useState(stabilizer);
+  return useMemo(() => stabilize(foldThread(events, outbox)), [events, outbox, stabilize]);
+}
+
+/** Keeps the identity of items that didn't change since the last fold. */
+function stabilizer(): (items: ChatItem[]) => ChatItem[] {
+  let previous = new Map<string, ChatItem>();
+  return (items) => {
+    const stable = items.map((item) => {
+      const before = previous.get(item.key);
+      return before && sameItem(before, item) ? before : item;
+    });
+    previous = new Map(stable.map((item) => [item.key, item]));
+    return stable;
+  };
+}
+
+function sameItem(a: ChatItem, b: ChatItem): boolean {
+  if (a.type !== b.type) return false;
+  if (a.type === 'work' && b.type === 'work') return a.version === b.version && a.position === b.position;
+  if (a.type === 'web' && b.type === 'web') return a.version === b.version;
+  if (a.type === 'memory' && b.type === 'memory') {
+    return a.state === b.state && a.at === b.at && a.files.join('\n') === b.files.join('\n');
+  }
+  const keys = Object.keys(a) as (keyof ChatItem)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[key] === b[key]);
 }
 
 export function usePendingApprovals(): PendingApproval[] {
@@ -64,8 +96,8 @@ export function useAttention(): Attention | null {
       message:
         status.planner.detail ??
         (status.planner.available
-          ? 'Claude Code is signed out on your Mac. Sign in to it there to run tasks.'
-          : 'Claude Code isn’t set up on your Mac, so Aero can’t plan tasks.'),
+          ? 'Claude Code is signed out on your Mac. Sign in to it there so Aero can answer.'
+          : 'Claude Code isn’t set up on your Mac, so Aero can’t answer yet.'),
     };
   }
   const missing = (Object.keys(PERMISSION_NAMES) as (keyof typeof PERMISSION_NAMES)[])
@@ -76,7 +108,7 @@ export function useAttention(): Attention | null {
     return {
       kind: 'permission',
       missing,
-      message: `Aero needs ${list} on your Mac. Allow it in System Settings › Privacy & Security.`,
+      message: `Aero can still talk, but needs ${list} to work on your Mac. Allow it in System Settings › Privacy & Security.`,
     };
   }
   return null;

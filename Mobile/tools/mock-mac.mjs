@@ -7,6 +7,13 @@
 // Environment: MOCK_MAC_NAME (default "MacBook Pro"), APPROVAL_SECONDS (default 300), MOCK_PACE (default 1; 3 runs
 // three times slower), PORT.
 // It keeps its certificate and state in tools/.mock-mac/ (gitignored). Type "help" while it runs for commands.
+//
+// Like the Mac, it is one conversation: a main thread that is always there, and side threads branched from a message
+// (`thread.branch`, whose first event is a `branch`). It does one task at a time across threads; a message sent while
+// it's busy waits (`queued: true`) and is sent again with its task when its turn comes, together with any other message
+// waiting in the same thread. Most replies are only words. "Email Sam…", "order…" and "clean up/delete…" work in Mail,
+// Safari and Finder (with an approval each; the order retries one step); the weather or "look up…" searches the web;
+// "remember…" saves to memory. Only work in the apps is in `tasks.list`.
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -55,18 +62,28 @@ const fingerprint = crypto.createHash('sha256').update(new crypto.X509Certificat
 
 // MARK: State
 
-const blank = () => ({ mac_id: crypto.randomUUID().toUpperCase(), devices: {}, threads: {} });
+const STATE_VERSION = 2;
+const MAIN = 'main';
+
+const blank = () => ({ version: STATE_VERSION, mac_id: crypto.randomUUID().toUpperCase(), devices: {}, threads: {} });
 let state = blank();
 try {
-  state = { ...blank(), ...JSON.parse(fs.readFileSync(statePath, 'utf8')) };
+  const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  // Threads from before the conversation (version 1) don't fit it: keep the Mac and its paired devices, start talking anew.
+  state = saved.version === STATE_VERSION ? { ...blank(), ...saved } : { ...blank(), mac_id: saved.mac_id ?? blank().mac_id, devices: saved.devices ?? {} };
 } catch {}
-// A restart ends whatever was running.
+if (!state.threads[MAIN]) {
+  const now = Date.now();
+  state.threads[MAIN] = { id: MAIN, title: 'Aero', kind: 'main', created_at: now, updated_at: now, status: 'idle', preview: '', events: [], seq: 0 };
+}
+// A restart ends whatever was running. Messages that were waiting still wait (below, `queue`).
 for (const thread of Object.values(state.threads)) {
   for (const event of thread.events) {
     if (event.kind === 'task' && event.status === 'running') {
       Object.assign(event, { status: 'stopped', ended_at: Date.now(), error: 'Aero quit while it was running.' });
     }
     if (event.kind === 'step' && event.status === 'running') Object.assign(event, { status: 'failed', error: 'Stopped.' });
+    if (event.kind === 'memory' && event.status === 'running') event.status = 'failed';
     if (event.kind === 'approval' && event.status === 'pending') event.status = 'expired';
     if (event.kind === 'assistant') event.streaming = false;
   }
@@ -87,12 +104,19 @@ function save() {
 
 save(); // keeps the Mac id from the first run on
 
+/** Messages waiting for Aero to be free, oldest first: `{ threadId, eventId }`. */
+const queue = Object.values(state.threads)
+  .flatMap((thread) => thread.events.filter((event) => event.kind === 'user' && event.queued).map((event) => ({ threadId: thread.id, eventId: event.id, at: event.at })))
+  .sort((a, b) => a.at - b.at)
+  .map(({ threadId, eventId }) => ({ threadId, eventId }));
+
 const status = {
   mac: { id: state.mac_id, name: MAC_NAME },
   version: '1.0.0 (mock)',
   permissions: { accessibility: true, screen_recording: true, input_monitoring: true },
   planner: { kind: 'claude_code', available: true, signed_in: true, model: 'claude-opus-5-5' },
   busy: false,
+  queued: queue.length,
 };
 
 function statusSnapshot() {
@@ -280,7 +304,7 @@ function emit(thread, event) {
   if (index >= 0) thread.events[index] = stored;
   else thread.events.push(stored);
   thread.updated_at = Date.now();
-  if (stored.kind === 'user' || stored.kind === 'assistant') thread.preview = stored.text;
+  if (stored.kind === 'user' || stored.kind === 'assistant' || stored.kind === 'branch') thread.preview = stored.text;
   if (stored.kind === 'task') {
     thread.status = stored.status === 'running' ? 'running' : stored.status === 'failed' ? 'failed' : 'idle';
   }
@@ -291,13 +315,55 @@ function emit(thread, event) {
 
 function update(thread, eventId, patch) {
   const existing = thread.events.find((event) => event.id === eventId);
-  return emit(thread, { ...existing, ...patch });
+  return emit(thread, { ...existing, ...patch, at: existing.at });
 }
 
 function titleFor(text) {
-  const firstLine = text.trim().split(/[\n.!?]/)[0].trim();
+  const firstLine = text.trim().split(/[\n.!?]/)[0].trim() || text.trim();
   const title = firstLine.length > 44 ? `${firstLine.slice(0, 43).trimEnd()}…` : firstLine;
   return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+/** The main thread first, then side threads, newest first. */
+function threadList(limit) {
+  const side = Object.values(state.threads)
+    .filter((thread) => thread.id !== MAIN)
+    .sort((a, b) => b.updated_at - a.updated_at);
+  return [state.threads[MAIN], ...side].slice(0, limit).map(summary);
+}
+
+const WEB_TOOLS = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
+
+/** Work on the Mac, across threads, newest first: tasks with at least one step that isn't on the web. */
+function taskList(limit) {
+  const tasks = [];
+  for (const thread of Object.values(state.threads)) {
+    const byTask = new Map();
+    for (const event of thread.events) {
+      if (!event.task_id) continue;
+      let entry = byTask.get(event.task_id);
+      if (!entry) byTask.set(event.task_id, (entry = { task: null, steps: [], asked: null }));
+      if (event.kind === 'task') entry.task = event;
+      if (event.kind === 'step' && !WEB_TOOLS.includes(event.tool)) entry.steps.push(event);
+      if (event.kind === 'user' && !entry.asked) entry.asked = event;
+    }
+    for (const [taskId, { task, steps, asked }] of byTask) {
+      if (!task || steps.length === 0) continue;
+      const apps = [];
+      for (const step of steps) if (step.app?.name && !apps.includes(step.app.name)) apps.push(step.app.name);
+      tasks.push({
+        task_id: taskId,
+        thread_id: thread.id,
+        title: asked?.text ?? '',
+        status: task.status,
+        started_at: task.started_at,
+        ...(task.ended_at ? { ended_at: task.ended_at } : {}),
+        step_count: steps.length,
+        apps,
+      });
+    }
+  }
+  return tasks.sort((a, b) => b.started_at - a.started_at).slice(0, limit);
 }
 
 // MARK: Requests
@@ -318,32 +384,33 @@ async function handle(conn, message) {
     }
     case 'status':
       return ok(conn, rid, statusSnapshot());
-    case 'threads.list': {
-      const limit = Number(message.limit ?? 50);
-      const threads = Object.values(state.threads)
-        .sort((a, b) => b.updated_at - a.updated_at)
-        .slice(0, limit)
-        .map(summary);
-      return ok(conn, rid, { threads });
-    }
+    case 'message.send':
+      return sendMessage(conn, message);
+    case 'threads.list':
+      return ok(conn, rid, { threads: threadList(Number(message.limit ?? 50)) });
     case 'thread.get': {
       const thread = state.threads[message.thread_id];
-      if (!thread) return fail(conn, rid, 'not_found', 'That conversation no longer exists.');
+      if (!thread) return fail(conn, rid, 'not_found', 'That thread no longer exists.');
       return ok(conn, rid, { ...summary(thread), events: thread.events });
     }
+    case 'thread.branch':
+      return branch(conn, message);
     case 'thread.delete': {
       const thread = state.threads[message.thread_id];
-      if (!thread) return fail(conn, rid, 'not_found', 'That conversation no longer exists.');
-      if (thread.status === 'running') return fail(conn, rid, 'busy', 'Stop the task before deleting this.');
+      if (!thread) return fail(conn, rid, 'not_found', 'That thread no longer exists.');
+      if (thread.id === MAIN) return fail(conn, rid, 'invalid_request', 'The main chat can’t be deleted.');
+      if (thread.status === 'running') return fail(conn, rid, 'busy', 'Stop what Aero is doing there first.');
+      for (let index = queue.length - 1; index >= 0; index -= 1) if (queue[index].threadId === thread.id) queue.splice(index, 1);
       delete state.threads[message.thread_id];
       save();
+      setStatus({ queued: queue.length });
       return ok(conn, rid);
     }
-    case 'task.start':
-      return startTask(conn, message);
+    case 'tasks.list':
+      return ok(conn, rid, { tasks: taskList(Number(message.limit ?? 50)) });
     case 'task.stop': {
       if (!running || running.taskId !== message.task_id) {
-        return fail(conn, rid, 'not_found', 'That task isn’t running.');
+        return fail(conn, rid, 'not_found', 'That isn’t running.');
       }
       console.log(`  ${conn.device.name}: stop ${message.task_id}`);
       running.stop();
@@ -374,46 +441,98 @@ async function handle(conn, message) {
   }
 }
 
-// MARK: Tasks
-
-let running = null; // { taskId, thread, stopped, stop(), frame, frameSeq, waiters }
-const approvals = new Map(); // approval_id -> { resolve }
-
-function startTask(conn, message) {
+/** `message.send`: the message is in the thread at once; it's answered now, or waits its turn. */
+function sendMessage(conn, message) {
   const text = typeof message.text === 'string' ? message.text.trim() : '';
-  if (!text) return fail(conn, message.id, 'invalid_request', 'Say what to do.');
-  if (running) return fail(conn, message.id, 'busy', 'Aero is already working on a task.');
+  if (!text) return fail(conn, message.id, 'invalid_request', 'Say something.');
+  const thread = state.threads[message.thread_id ?? MAIN];
+  if (!thread) return fail(conn, message.id, 'not_found', 'That thread no longer exists.');
   if (!status.planner.available || !status.planner.signed_in) {
     return fail(conn, message.id, 'planner_unavailable', status.planner.detail ?? 'Claude Code isn’t available on this Mac.');
   }
-  if (!status.permissions.accessibility) {
-    return fail(conn, message.id, 'permission_missing', 'Aero needs Accessibility permission on this Mac.');
-  }
-  let thread = message.thread_id ? state.threads[message.thread_id] : null;
-  if (message.thread_id && !thread) return fail(conn, message.id, 'not_found', 'That conversation no longer exists.');
-  if (!thread) {
-    const now = Date.now();
-    thread = { id: id('th'), title: titleFor(text), created_at: now, updated_at: now, status: 'idle', preview: text, events: [], seq: 0 };
-    state.threads[thread.id] = thread;
+  if (running || queue.length > 0) {
+    const event = emit(thread, { id: id('ev'), kind: 'user', text, queued: true });
+    queue.push({ threadId: thread.id, eventId: event.id });
+    setStatus({ queued: queue.length });
+    console.log(`  Queued in ${thread.id}: “${text}”`);
+    return ok(conn, message.id, { thread_id: thread.id, event_id: event.id });
   }
   const taskId = id('tk');
-  emit(thread, { id: id('ev'), kind: 'user', text, task_id: taskId });
-  ok(conn, message.id, { thread_id: thread.id, task_id: taskId });
-  void run(thread, taskId, text);
+  const event = emit(thread, { id: id('ev'), kind: 'user', text, task_id: taskId });
+  ok(conn, message.id, { thread_id: thread.id, event_id: event.id, task_id: taskId });
+  void run(thread, taskId, [text]);
 }
 
-function pick(text) {
-  const t = text.toLowerCase();
-  if (/\b(buy|order|purchase|checkout)\b/.test(t)) return safariScenario;
-  if (/\b(delete|trash|clean|clear|remove)\b/.test(t)) return finderScenario;
-  return mailScenario;
+/** Starts the next task: the oldest waiting message, with every other message waiting in its thread. */
+function startNext() {
+  if (running || queue.length === 0) return;
+  const threadId = queue[0].threadId;
+  const thread = state.threads[threadId];
+  const mine = queue.filter((entry) => entry.threadId === threadId);
+  for (const entry of mine) queue.splice(queue.indexOf(entry), 1);
+  setStatus({ queued: queue.length });
+  if (!thread) return startNext();
+  const taskId = id('tk');
+  const texts = [];
+  for (const entry of mine) {
+    const event = thread.events.find((existing) => existing.id === entry.eventId);
+    if (!event) continue;
+    update(thread, event.id, { queued: false, task_id: taskId });
+    texts.push(event.text);
+  }
+  if (texts.length === 0) return startNext();
+  void run(thread, taskId, texts);
 }
+
+/** `thread.branch`: a side thread from one message, which it carries as its first event. */
+function branch(conn, message) {
+  const parent = state.threads[message.thread_id];
+  if (!parent) return fail(conn, message.id, 'not_found', 'That thread no longer exists.');
+  const from = parent.events.find((event) => event.id === message.event_id);
+  if (!from || (from.kind !== 'user' && from.kind !== 'assistant')) {
+    return fail(conn, message.id, 'invalid_request', 'A thread starts from something you or Aero said.');
+  }
+  if (from.kind === 'assistant' && from.streaming) {
+    return fail(conn, message.id, 'invalid_request', 'Wait for Aero to finish that message.');
+  }
+  const now = Date.now();
+  const thread = {
+    id: id('th'),
+    title: titleFor(from.text),
+    kind: 'side',
+    parent: { thread_id: parent.id, event_id: from.id },
+    created_at: now,
+    updated_at: now,
+    status: 'idle',
+    preview: from.text,
+    events: [],
+    seq: 0,
+  };
+  state.threads[thread.id] = thread;
+  emit(thread, {
+    id: id('ev'),
+    kind: 'branch',
+    from: { thread_id: parent.id, event_id: from.id },
+    role: from.kind === 'user' ? 'user' : 'assistant',
+    text: from.text,
+  });
+  console.log(`  New thread ${thread.id} from ${parent.id}/${from.id}`);
+  return ok(conn, message.id, { thread: summary(thread) });
+}
+
+// MARK: Tasks
+
+let running = null; // { taskId, thread, stopped, stop(), frame, frameSeq, sleepers }
+const approvals = new Map(); // approval_id -> { resolve }
 
 class Stopped extends Error {}
+/** The task can't go on: it ends `failed` with this message. */
+class Failure extends Error {}
 
-async function run(thread, taskId, text) {
-  const startedAt = Date.now();
-  const task = { id: id('ev'), kind: 'task', task_id: taskId, status: 'running', started_at: startedAt };
+/** Answers one or more messages of a thread, as one task. */
+async function run(thread, taskId, texts) {
+  const text = texts.join('\n');
+  const task = { id: id('ev'), kind: 'task', task_id: taskId, status: 'running', started_at: Date.now() };
   const ctx = {
     taskId,
     thread,
@@ -429,7 +548,7 @@ async function run(thread, taskId, text) {
   running = ctx;
   setStatus({ busy: true, running_task: { task_id: taskId, thread_id: thread.id } });
   emit(thread, task);
-  console.log(`  Task ${taskId}: “${text}”`);
+  console.log(`  Task ${taskId} in ${thread.id}: “${texts.join(' / ')}”`);
 
   const sleep = (ms) =>
     new Promise((resolve, reject) => {
@@ -444,8 +563,37 @@ async function run(thread, taskId, text) {
     });
 
   let currentStep = null;
+  let onMac = false;
+  const touchMac = () => {
+    // Notices about the Mac come only once a task first works there, never for words.
+    if (onMac) return;
+    onMac = true;
+    if (!status.permissions.accessibility) {
+      emit(thread, {
+        id: id('ev'),
+        kind: 'notice',
+        task_id: taskId,
+        level: 'error',
+        text: 'Aero needs Accessibility on this Mac to work in your apps.',
+        action: { kind: 'open_settings_on_mac', pane: 'accessibility' },
+      });
+      throw new Failure('Aero needs Accessibility on your Mac to do that.');
+    }
+    if (!status.permissions.screen_recording) {
+      emit(thread, {
+        id: id('ev'),
+        kind: 'notice',
+        task_id: taskId,
+        level: 'warning',
+        text: 'Aero can’t show you the window it’s working in until Screen Recording is allowed on the Mac.',
+        action: { kind: 'open_settings_on_mac', pane: 'screen_recording' },
+      });
+    }
+  };
   const api = {
     sleep,
+    /** Aero thinking before it writes: the phone shows it typing. */
+    think: (ms = 700) => sleep(ms + Math.random() * 400),
     async say(words) {
       const eventId = id('ev');
       const parts = words.split(/(?<=\s)/);
@@ -453,10 +601,11 @@ async function run(thread, taskId, text) {
       for (let i = 0; i < parts.length; i += 3) {
         sofar += parts.slice(i, i + 3).join('');
         emit(thread, { id: eventId, kind: 'assistant', task_id: taskId, text: sofar, streaming: i + 3 < parts.length });
-        if (i + 3 < parts.length) await sleep(70 + Math.random() * 60);
+        if (i + 3 < parts.length) await sleep(60 + Math.random() * 50);
       }
     },
     async step(tool, title, app, { ms = 900, frame, fail: failure, window } = {}) {
+      touchMac();
       const began = Date.now();
       const event = { id: id('ev'), kind: 'step', task_id: taskId, tool, title, app: { name: app, bundle_id: bundleIds[app] }, status: 'running' };
       if (window) event.detail = window;
@@ -471,7 +620,23 @@ async function run(thread, taskId, text) {
       update(thread, event.id, { status: tool === 'observe' ? 'done' : 'changed', elapsed_ms: Date.now() - began });
       currentStep = null;
     },
+    /** Searching or reading the web: a step, but not work on the Mac. */
+    async web(tool, title, ms = 1200) {
+      const began = Date.now();
+      const event = emit(thread, { id: id('ev'), kind: 'step', task_id: taskId, tool, title, status: 'running' });
+      currentStep = event;
+      await sleep(ms);
+      update(thread, event.id, { status: 'done', elapsed_ms: Date.now() - began });
+      currentStep = null;
+    },
+    /** Saving to memory (~/Aero/memory): one `memory` event, running then done. */
+    async remember(file, ms = 600) {
+      const event = emit(thread, { id: id('ev'), kind: 'memory', task_id: taskId, tool: 'write_file', title: 'Memory updated', detail: file, status: 'running' });
+      await sleep(ms);
+      update(thread, event.id, { status: 'done' });
+    },
     async approve({ title, detail, risks, app, image, step }) {
+      touchMac();
       const began = Date.now();
       const stepEvent = emit(thread, { id: id('ev'), kind: 'step', task_id: taskId, tool: 'click', title: step, app: { name: app, bundle_id: bundleIds[app] }, status: 'running' });
       currentStep = stepEvent;
@@ -523,33 +688,27 @@ async function run(thread, taskId, text) {
 
   let outcome = { status: 'done' };
   try {
-    if (!status.permissions.screen_recording) {
-      emit(thread, {
-        id: id('ev'),
-        kind: 'notice',
-        task_id: taskId,
-        level: 'warning',
-        text: 'Aero can’t show you the window it’s working in until Screen Recording is allowed on the Mac.',
-        action: { kind: 'open_settings_on_mac', pane: 'screen_recording' },
-      });
-    }
-    outcome = await pick(text)(api);
+    outcome = (await pick(text)(api, text, texts)) ?? { status: 'done' };
   } catch (error) {
-    if (!(error instanceof Stopped)) {
+    if (error instanceof Stopped) {
+      if (currentStep) update(thread, currentStep.id, { status: 'failed', error: 'Stopped.' });
+      outcome = { status: 'stopped' };
+    } else if (error instanceof Failure) {
+      outcome = { status: 'failed', error: error.message };
+    } else {
       console.error(error);
       outcome = { status: 'failed', error: 'Something went wrong on the Mac.' };
-    } else {
-      if (currentStep) update(thread, currentStep.id, { status: 'failed', error: 'Stopped.' });
-      for (const event of thread.events) {
-        if (event.kind === 'assistant' && event.streaming) update(thread, event.id, { streaming: false });
-      }
-      outcome = { status: 'stopped' };
+    }
+    for (const event of thread.events) {
+      if (event.task_id === taskId && event.kind === 'assistant' && event.streaming) update(thread, event.id, { streaming: false });
+      if (event.task_id === taskId && event.kind === 'memory' && event.status === 'running') update(thread, event.id, { status: 'failed' });
     }
   }
   update(thread, task.id, { ...outcome, ended_at: Date.now() });
   console.log(`  Task ${taskId} ${outcome.status}`);
   running = null;
   setStatus({ busy: false });
+  startNext();
 }
 
 const bundleIds = { Mail: 'com.apple.mail', Safari: 'com.apple.Safari', Finder: 'com.apple.finder' };
@@ -579,9 +738,82 @@ function sendFrame(conn, ctx) {
 }
 
 // MARK: Scenarios
+//
+// Most messages are only words, as with a person. Work on the Mac happens only when a message needs it: an email, an
+// order, tidying files. Several messages answered together are read as one.
+
+function pick(text) {
+  const t = text.toLowerCase();
+  if (/\b(buy|order|purchase|checkout)\b/.test(t)) return safariScenario;
+  if (/\b(delete|trash|clean|clear out|tidy)\b/.test(t)) return finderScenario;
+  if (/\b(e-?mail|write to|reply to|tell)\s+(sam|him|her|them)\b/.test(t)) return mailScenario;
+  if (/\b(weather|forecast|look up|search|google|news|who won|score)\b/.test(t)) return webScenario;
+  if (/\b(remember|don'?t forget|my name is|call me|i('| a)m allergic|i (like|love|prefer|hate))\b/.test(t)) return memoryScenario;
+  return wordsScenario;
+}
+
+const oneOf = (options) => options[Math.floor(Math.random() * options.length)];
+
+async function wordsScenario(s, text) {
+  const t = text.toLowerCase().trim();
+  await s.think();
+  if (/^(hi|hey|hello|yo|sup|hiya|good (morning|afternoon|evening))\b/.test(t)) {
+    await s.say(oneOf(['Hey! What can I take off your plate?', 'Hi — what’s up?', 'Hey. What do you need?']));
+    return;
+  }
+  if (/\b(thanks|thank you|thx|ty|cheers)\b/.test(t)) {
+    await s.say(oneOf(['Anytime.', 'Of course.', 'Happy to.']));
+    return;
+  }
+  if (/\bhow are you\b|\bhow'?s it going\b/.test(t)) {
+    await s.say('All good here. Your Mac’s awake and I’m ready when you are.');
+    return;
+  }
+  if (/\b(what can you do|help|who are you)\b/.test(t)) {
+    await s.say('Text me like you’d text yourself: questions, plans, things to remember.');
+    await s.sleep(400);
+    await s.say('When something needs doing on your Mac (an email, an order, tidying files) I’ll do it in your own apps, and check with you before anything risky.');
+    return;
+  }
+  if (/\b(ok|okay|cool|nice|great|sounds good|got it|perfect)\b/.test(t) && t.length < 24) {
+    await s.say(oneOf(['👍', 'Nice.', 'Great.']));
+    return;
+  }
+  await s.say('I’m the mock Mac, so I only know a few tricks.');
+  await s.sleep(300);
+  await s.say('Try “email Sam that I’m running late”, “order The Overstory”, “clean up my Downloads”, “what’s the weather?” or “remember that Sam is vegetarian”.');
+}
+
+async function memoryScenario(s, text) {
+  await s.think(500);
+  const t = text.toLowerCase();
+  const person = /\bsam\b/.test(t) ? 'people/sam.md' : /\bmaya\b/.test(t) ? 'people/maya.md' : 'me.md';
+  await s.say(oneOf(['Got it. I’ll remember that.', 'Noted — I’ll keep that in mind.']));
+  await s.remember(person);
+}
+
+async function webScenario(s, text) {
+  await s.think(400);
+  const t = text.toLowerCase();
+  if (/\b(weather|forecast)\b/.test(t)) {
+    await s.say('Let me check.');
+    await s.sleep(300);
+    await s.web('web_search', 'Searching the web for “San Francisco weather today”');
+    await s.web('web_fetch', 'Reading forecast.weather.gov', 900);
+    await s.think(300);
+    await s.say('64° and foggy in San Francisco right now, clearing to 71° by mid-afternoon. No rain today.');
+    return;
+  }
+  const query = titleFor(text.replace(/^(look up|search( for)?|google)\s+/i, '')).replace(/\?$/, '');
+  await s.web('web_search', `Searching the web for “${query}”`);
+  await s.think(300);
+  await s.say(`I looked up “${query}”, but I’m the mock Mac, so I can only pretend. On your real Mac I’d tell you what I found.`);
+}
 
 async function mailScenario(s) {
-  await s.say('I’ll write to Sam in Mail and let him know you’re running about 15 minutes late.');
+  await s.think();
+  await s.say('On it — I’ll email Sam from Mail that you’re running about 15 minutes late.');
+  await s.sleep(500);
   await s.step('open_app', 'Opening Mail', 'Mail', { frame: 'mail-1-inbox', window: 'Inbox – iCloud', ms: 1100 });
   await s.step('observe', 'Looking at Mail', 'Mail', { ms: 800, window: 'Inbox – iCloud' });
   await s.step('press', 'Pressing ⌘N', 'Mail', { frame: 'mail-2-compose', window: 'New Message', ms: 900 });
@@ -603,12 +835,14 @@ async function mailScenario(s) {
   }
   s.frame('Mail', 'Inbox – iCloud', 'mail-7-sent');
   await s.step('observe', 'Looking at Mail', 'Mail', { ms: 700, window: 'Inbox – iCloud' });
-  await s.say('Sent. Sam will see that you’re about 15 minutes late and that they can order without you.');
+  await s.say('Sent. Sam knows you’re about 15 minutes late and can order without you.');
   return { status: 'done', summary: 'Emailed Sam Rivera' };
 }
 
 async function safariScenario(s) {
-  await s.say('I’ll find The Overstory at Harbor Books and order the paperback.');
+  await s.think();
+  await s.say('I’ll order the paperback of The Overstory from Harbor Books.');
+  await s.sleep(500);
   await s.step('open_app', 'Opening Safari', 'Safari', { frame: 'safari-1-product', window: 'The Overstory – Harbor Books', ms: 1200 });
   await s.step('observe', 'Reading Safari’s page', 'Safari', { ms: 1000, window: 'The Overstory – Harbor Books' });
   await s.step('click', 'Clicking “Add to Cart”', 'Safari', {
@@ -635,12 +869,14 @@ async function safariScenario(s) {
   }
   s.frame('Safari', 'Order confirmed – Harbor Books', 'safari-5-done');
   await s.step('observe', 'Reading Safari’s page', 'Safari', { ms: 800, window: 'Order confirmed – Harbor Books' });
-  await s.say('Ordered. The Overstory arrives Tuesday, and the total was $22.98.');
+  await s.say('Ordered. It arrives Tuesday; the total was $22.98.');
   return { status: 'done', summary: 'Ordered The Overstory' };
 }
 
 async function finderScenario(s) {
-  await s.say('I’ll move the old installers in your Downloads folder, and a stray screenshot, to the Trash.');
+  await s.think();
+  await s.say('I’ll move the old installers in Downloads, and a stray screenshot, to the Trash.');
+  await s.sleep(500);
   await s.step('open_app', 'Opening Finder', 'Finder', { frame: 'finder-1-list', window: 'Downloads', ms: 1000 });
   await s.step('observe', 'Looking at Finder', 'Finder', { ms: 900, window: 'Downloads' });
   await s.step('click', 'Selecting 3 items', 'Finder', { frame: 'finder-2-selected', window: 'Downloads', ms: 1200 });
@@ -657,8 +893,23 @@ async function finderScenario(s) {
     return { status: 'stopped', summary: 'Didn’t move anything' };
   }
   s.frame('Finder', 'Downloads', 'finder-3-done');
-  await s.say('Moved 3 items to the Trash: two installers and a screenshot. You can put them back from the Trash.');
+  await s.say('Done: two installers and a screenshot are in the Trash, if you want them back.');
   return { status: 'done', summary: 'Moved 3 items to the Trash' };
+}
+
+/** Aero texting first (the `say` command): a task in the main thread that is only words. */
+async function texting(words) {
+  if (running) return console.log('  Busy; try again when Aero is free.');
+  const thread = state.threads[MAIN];
+  const taskId = id('tk');
+  running = { taskId, thread, stopped: false, sleepers: new Set(), stop() {} };
+  setStatus({ busy: true, running_task: { task_id: taskId, thread_id: MAIN } });
+  const task = emit(thread, { id: id('ev'), kind: 'task', task_id: taskId, status: 'running', started_at: Date.now() });
+  emit(thread, { id: id('ev'), kind: 'assistant', task_id: taskId, text: words, streaming: false });
+  update(thread, task.id, { status: 'done', ended_at: Date.now() });
+  running = null;
+  setStatus({ busy: false });
+  startNext();
 }
 
 // MARK: Console
@@ -667,6 +918,7 @@ function help() {
   console.log(`
   Commands:
     code           make a new pairing code and print its link
+    say <words>    Aero texts first, in the main chat
     planner        make the planner unavailable / available
     perm <name>    toggle a permission: accessibility, screen_recording, input_monitoring
     kick           close every connection (the app should reconnect)
@@ -677,10 +929,14 @@ function help() {
 }
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
-  const [command, arg] = line.trim().split(/\s+/);
+  const [command, ...rest] = line.trim().split(/\s+/);
+  const arg = rest[0];
   switch (command) {
     case 'code':
       printPairing();
+      break;
+    case 'say':
+      if (rest.length) void texting(rest.join(' '));
       break;
     case 'planner': {
       const available = !status.planner.available;
@@ -727,6 +983,9 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       help();
   }
 });
+
+// Messages that were waiting when the mock last stopped are answered once it's up.
+setTimeout(startNext, 1500);
 
 // MARK: Listen
 
