@@ -572,6 +572,11 @@ describe('helpers', () => {
     expect(runningTaskId([task('T1', 'done')])).toBeUndefined();
   });
 
+  it('lets Stop reach a task waiting for the computer to be unlocked', () => {
+    expect(runningTaskId([task('T1', 'done'), task('T2', 'waiting')])).toBe('T2');
+    expect(outcomeTitle({ state: 'waiting', apps: ['Keynote'] })).toBe('Waiting for your computer to be unlocked');
+  });
+
   it('formats times naturally', () => {
     expect(formatDuration(41_000)).toBe('41s');
     expect(formatDuration(125_000)).toBe('2m 5s');

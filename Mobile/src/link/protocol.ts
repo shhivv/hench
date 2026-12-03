@@ -146,7 +146,8 @@ export type ApprovalEvent = EventBase & {
   image?: string;
 };
 
-export type TaskStatus = 'running' | 'done' | 'failed' | 'stopped';
+/** waiting: what's left needs the computer's screen, and it's locked; Aero picks it up once it's unlocked. */
+export type TaskStatus = 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
 export type TaskEvent = EventBase & {
   kind: 'task';
   status: TaskStatus;

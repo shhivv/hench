@@ -590,6 +590,8 @@ export function outcomeTitle(work: Pick<WorkItem, 'state' | 'apps'>): string {
       return `Couldn’t finish${where}`;
     case 'stopped':
       return 'Stopped';
+    case 'waiting':
+      return 'Waiting for your computer to be unlocked';
     default:
       return `Working${where}`;
   }
@@ -634,11 +636,11 @@ export function runningWork(items: readonly ChatItem[]): WorkItem | undefined {
   return undefined;
 }
 
-/** The task running in a thread (work or words), if any. */
+/** The task running in a thread (work or words), or waiting for the computer to be unlocked: what Stop stops. */
 export function runningTaskId(events: readonly Event[]): string | undefined {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
-    if (event.kind === 'task' && event.status === 'running') return event.task_id ?? event.id;
+    if (event.kind === 'task' && (event.status === 'running' || event.status === 'waiting')) return event.task_id ?? event.id;
   }
   return undefined;
 }

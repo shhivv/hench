@@ -212,6 +212,7 @@ const STATUS: Record<TaskSummary['status'], (task: TaskSummary) => string> = {
   done: (task) => `Done${inApps(task.apps)}`,
   failed: (task) => `Couldn’t finish${inApps(task.apps)}`,
   stopped: () => 'Stopped',
+  waiting: () => 'Waiting for your computer to be unlocked',
 };
 
 function TaskRow({
