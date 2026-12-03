@@ -96,7 +96,8 @@ The Mac writes an `Alert` for:
 Its `title` is "Aero" (or the approval's title) and its `body` the message, trimmed to 300 characters: for an
 approval its `detail`, for a failed task "Aero couldn't finish: " and the error. `thread` and `event` say where it
 leads: the message, the approval, or the failed task's `task` event. A message Aero sends on its own is an
-`assistant` event with no `task_id`.
+`assistant` event with no `task_id`. The turns in which Aero decides what to send on its own run in a hidden thread
+that is never mirrored (see aero-proactive.md), so they bring no `Thread`, `Event` or `Alert` records.
 
 The phone subscribes (`CKQuerySubscription` on `Alert`, fires on creation) with a notification that has no
 content of its own, only `title` "Aero", `alertBody` "New message", `shouldSendMutableContent` and the record id.
