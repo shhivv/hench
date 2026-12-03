@@ -23,8 +23,22 @@ public struct LinkNoticeAction: Codable, Hashable, Sendable {
     public var pane: String
 }
 
-/// One entry of a thread. Kinds: user, assistant, step, approval, task, notice; each uses its own fields. An event
-/// sent again with the same id replaces the earlier one.
+/// Where something came from: a thread, and an event in it.
+public struct LinkEventRef: Codable, Hashable, Sendable {
+    public var threadID: String
+    public var eventID: String
+
+    public init(threadID: String, eventID: String) {
+        self.threadID = threadID; self.eventID = eventID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id", eventID = "event_id"
+    }
+}
+
+/// One entry of a thread. Kinds: user, branch, assistant, step, approval, task, notice; each uses its own fields. An
+/// event sent again with the same id replaces the earlier one.
 public struct LinkEvent: Codable, Hashable, Sendable {
     public var id: String
     public var seq: Int = 0
@@ -32,9 +46,14 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     public var taskID: String?
     public var kind: String
 
-    // user, assistant, notice
+    // user, branch, assistant, notice
     public var text: String?
     public var streaming: Bool?
+    /// user: waiting for Aero to be free.
+    public var queued: Bool?
+    // branch: the message a side thread started from, and whose it was ("user" or "assistant").
+    public var from: LinkEventRef?
+    public var role: String?
     // step
     public var tool: String?
     public var title: String?
@@ -62,13 +81,14 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, at, kind, text, streaming, tool, title, detail, app, status, error, risks, image, summary, level, action
+        case id, seq, at, kind, text, streaming, queued, from, role, tool, title, detail, app, status, error, risks, image, summary,
+             level, action
         case taskID = "task_id", windowID = "window_id", elapsedMs = "elapsed_ms", approvalID = "approval_id",
              expiresAt = "expires_at", startedAt = "started_at", endedAt = "ended_at"
     }
 
-    static func user(_ text: String, taskID: String) -> LinkEvent {
-        var event = LinkEvent(id: "\(taskID)-request", kind: "user", taskID: taskID)
+    static func user(_ text: String, id: String = "msg-\(UUID().uuidString.lowercased())") -> LinkEvent {
+        var event = LinkEvent(id: id, kind: "user")
         event.text = text
         return event
     }
@@ -90,34 +110,67 @@ public struct LinkThreadSummary: Codable, Hashable, Sendable {
     /// "idle", "running" or "failed".
     public var status: String
     public var preview: String
+    /// "main" or "side".
+    public var kind: String
+    public var parent: LinkEventRef?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, status, preview
+        case id, title, status, preview, kind, parent
         case createdAt = "created_at", updatedAt = "updated_at"
     }
 }
 
-/// A conversation with the planner: its events, and the Claude session that follow-ups resume.
+/// A conversation with Aero: the main thread, or a side thread branched from one message. Its events, and the planner
+/// session that its next message resumes.
 public struct LinkThread: Codable, Hashable, Sendable {
+    public static let mainID = "main"
+
     public var id: String
     public var title: String
     public var createdAt: Int64
     public var updatedAt: Int64
     public var status: String
     public var preview: String
+    /// "main" or "side".
+    public var kind: String
+    public var parent: LinkEventRef?
     public var events: [LinkEvent]
-    /// The Claude Code session id, so a follow-up continues the same conversation. Never sent to phones.
+    /// The planner's session id, so the next message continues the same conversation. Never sent to phones.
     public var plannerSession: String?
     /// The next `seq` to give an event.
     public var nextSeq: Int
 
-    public init(id: String = UUID().uuidString, title: String, now: Int64 = LinkClock.nowMs()) {
-        self.id = id; self.title = title; createdAt = now; updatedAt = now; status = "idle"; preview = ""
-        events = []; plannerSession = nil; nextSeq = 1
+    public init(id: String = UUID().uuidString.lowercased(), title: String, kind: String = "side", parent: LinkEventRef? = nil,
+                now: Int64 = LinkClock.nowMs()) {
+        self.id = id; self.title = title; self.kind = kind; self.parent = parent; createdAt = now; updatedAt = now; status = "idle"
+        preview = ""; events = []; plannerSession = nil; nextSeq = 1
     }
 
+    public static func main(now: Int64 = LinkClock.nowMs()) -> LinkThread {
+        LinkThread(id: mainID, title: "Aero", kind: "main", now: now)
+    }
+
+    public var isMain: Bool { kind == "main" }
+
     public var summary: LinkThreadSummary {
-        LinkThreadSummary(id: id, title: title, createdAt: createdAt, updatedAt: updatedAt, status: status, preview: preview)
+        LinkThreadSummary(id: id, title: title, createdAt: createdAt, updatedAt: updatedAt, status: status, preview: preview, kind: kind,
+                          parent: parent)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        createdAt = try container.decode(Int64.self, forKey: .createdAt)
+        updatedAt = try container.decode(Int64.self, forKey: .updatedAt)
+        status = try container.decode(String.self, forKey: .status)
+        preview = try container.decode(String.self, forKey: .preview)
+        // Threads kept before the main thread existed were each a conversation of their own: side threads now.
+        kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "side"
+        parent = try container.decodeIfPresent(LinkEventRef.self, forKey: .parent)
+        events = try container.decode([LinkEvent].self, forKey: .events)
+        plannerSession = try container.decodeIfPresent(String.self, forKey: .plannerSession)
+        nextSeq = try container.decode(Int.self, forKey: .nextSeq)
     }
 
     /// Adds the event, or replaces the one with its id, and gives it the next seq. Returns it as stored.
@@ -133,7 +186,7 @@ public struct LinkThread: Codable, Hashable, Sendable {
         }
         updatedAt = max(updatedAt, event.at)
         if event.kind == "assistant", let text = event.text, !text.isEmpty { preview = String(text.prefix(140)) }
-        if event.kind == "user", let text = event.text, preview.isEmpty { preview = String(text.prefix(140)) }
+        if event.kind == "user" || event.kind == "branch", let text = event.text, preview.isEmpty { preview = String(text.prefix(140)) }
         return event
     }
 
@@ -141,15 +194,74 @@ public struct LinkThread: Codable, Hashable, Sendable {
 
     /// What phones get: everything but the planner's session id.
     var wire: [String: Any] {
-        [
+        var wire: [String: Any] = [
             "id": id, "title": title, "created_at": createdAt, "updated_at": updatedAt, "status": status, "preview": preview,
-            "events": events.map { LinkWire.object($0) },
+            "kind": kind, "events": events.map { LinkWire.object($0) },
         ]
+        if let parent { wire["parent"] = LinkWire.object(parent) }
+        return wire
+    }
+
+    /// Aero's work on the Mac in this thread: its tasks that took at least one step.
+    var tasks: [LinkTaskSummary] {
+        var order: [String] = []
+        var steps: [String: [LinkEvent]] = [:]
+        var titles: [String: String] = [:]
+        var taskEvents: [String: LinkEvent] = [:]
+        for event in events {
+            guard let taskID = event.taskID else { continue }
+            switch event.kind {
+            case "step":
+                if steps[taskID] == nil { order.append(taskID) }
+                steps[taskID, default: []].append(event)
+            case "user":
+                if titles[taskID] == nil, let text = event.text { titles[taskID] = text }
+            case "task":
+                taskEvents[taskID] = event
+            default:
+                break
+            }
+        }
+        return order.compactMap { taskID in
+            guard let taskSteps = steps[taskID], !taskSteps.isEmpty else { return nil }
+            let task = taskEvents[taskID]
+            var apps: [String] = []
+            for step in taskSteps {
+                if let name = step.app?.name, !apps.contains(name) { apps.append(name) }
+            }
+            let title = titles[taskID].map { LinkThread.trimmedTitle($0) } ?? self.title
+            return LinkTaskSummary(taskID: taskID, threadID: id, title: title, status: task?.status ?? "running",
+                                   startedAt: task?.startedAt ?? taskSteps[0].at, endedAt: task?.endedAt, stepCount: taskSteps.count, apps: apps)
+        }
+    }
+
+    static func trimmedTitle(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        return line.count > 80 ? String(line.prefix(79)) + "…" : line
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, status, preview, events
+        case id, title, status, preview, kind, parent, events
         case createdAt = "created_at", updatedAt = "updated_at", plannerSession = "planner_session", nextSeq = "next_seq"
+    }
+}
+
+/// Work Aero did on the Mac: a task with at least one step.
+public struct LinkTaskSummary: Codable, Hashable, Sendable {
+    public var taskID: String
+    public var threadID: String
+    /// The message it answered.
+    public var title: String
+    public var status: String
+    public var startedAt: Int64
+    public var endedAt: Int64?
+    public var stepCount: Int
+    /// Apps it worked in, in order.
+    public var apps: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case title, status, apps
+        case taskID = "task_id", threadID = "thread_id", startedAt = "started_at", endedAt = "ended_at", stepCount = "step_count"
     }
 }
 
@@ -198,9 +310,11 @@ public struct LinkStatus: Codable, Hashable, Sendable {
     public var planner: LinkPlannerStatus
     public var busy: Bool
     public var runningTask: RunningTask?
+    /// Messages waiting for their turn, across threads.
+    public var queued: Int
 
     enum CodingKeys: String, CodingKey {
-        case mac, version, permissions, planner, busy
+        case mac, version, permissions, planner, busy, queued
         case runningTask = "running_task"
     }
 }

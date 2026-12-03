@@ -4,24 +4,20 @@ import HostEngine
 import HostKit
 import MacSystem
 
-/// Aero Link's center: answers paired phones, runs their tasks with the planner (Claude Code driving Aero SDK),
-/// relays approvals both ways, and sends the live view of the window being worked in.
+/// Aero Link's center: answers paired phones, holds the conversation (the main thread and side threads), answers each
+/// message with a task of the planner's (Claude Code driving Aero SDK, for now), relays approvals both ways, and sends
+/// the live view of the window being worked in.
 public actor LinkCoordinator: LinkServerDelegate {
     public nonisolated let server: LinkServer
     public nonisolated let pairing: PairingStore
     private let host: ActionHost
     private let threadsDirectory: URL
-    private let plannerDirectory: URL
-    private let aeroExecutable: String
     private let version: String
-    private let model: String
-    private let apiKey: @Sendable () -> String?
-    /// A planner executable to use instead of finding Claude Code (tests).
-    private let plannerOverride: String?
+    private let harness: PlannerHarness
+    private let home: AeroHome
 
     private var threads: [String: LinkThread] = [:]
     private var running: RunningTask?
-    private var claudePath: String?
     private var planner: LinkPlannerStatus
     private var lastStatus: LinkStatus?
     /// Approvals shown on phones: where each one's event lives.
@@ -32,7 +28,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     struct RunningTask {
         let taskID: String
         let threadID: String
-        let process: PlannerProcess
+        let run: PlannerRun
         let startedAt: Int64
         var describer: StepDescriber
         var steps: [String: (eventID: String, tool: String, input: JSONValue, started: Date)] = [:]
@@ -42,32 +38,41 @@ public actor LinkCoordinator: LinkServerDelegate {
         var liveTarget: (pid: Int32?, windowID: UInt32?)?
         var lastFrame: Int?
         var frameSeq = 0
-        var finalResult: String?
-        var finalError: String?
         var toldScreenRecording = false
+        /// Whether the Mac's state (Accessibility, a locked screen) was checked for this task's work.
+        var checkedTheMac = false
         /// Keeps the Mac from idle sleep while the task runs.
         let activity: NSObjectProtocol
     }
 
-    /// `directory` keeps paired phones, threads and the planner's working folder.
+    /// `directory` keeps paired phones, threads and the planner's working folder; `home` is Aero's memory and files.
+    /// The planner is the person's Claude Code (`plannerOverride`: an executable to use instead, for tests).
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
-                model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil) {
+                model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
+                home: AeroHome = AeroHome()) {
+        let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
+                                        workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
+                                        apiKey: apiKey, override: plannerOverride)
+        self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home)
+    }
+
+    public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
+                model: String = "claude-opus-5-5", home: AeroHome = AeroHome()) {
         self.host = host
-        self.plannerOverride = plannerOverride
-        self.aeroExecutable = aeroExecutable
         self.version = version
-        self.model = model
-        self.apiKey = apiKey
+        self.harness = harness
+        self.home = home
         threadsDirectory = directory.appendingPathComponent("threads", isDirectory: true)
-        plannerDirectory = directory.appendingPathComponent("planner", isDirectory: true)
         pairing = PairingStore(directory: directory)
         server = LinkServer(identity: identity, pairing: pairing, macID: Self.macID(in: directory),
                             macName: Host.current().localizedName ?? "Mac")
         planner = LinkPlannerStatus(available: false, signedIn: false, model: model, detail: "Checking Claude Code on this Mac…")
         threads = Self.loadThreads(threadsDirectory)
+        if threads[LinkThread.mainID] == nil { threads[LinkThread.mainID] = .main() }
     }
 
     public func start() {
+        home.prepare()
         server.delegate = self
         server.start()
         loops = [
@@ -81,7 +86,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     public func stop() {
         loops.forEach { $0.cancel() }
         loops = []
-        running?.process.stop()
+        running?.run.stop()
         server.stop()
         for id in threads.keys { save(id) }
     }
@@ -150,25 +155,34 @@ public actor LinkCoordinator: LinkServerDelegate {
             return try JSONValue.encode(status())
         case "threads.list":
             let limit = max(1, min(body["limit"]?.intValue ?? 50, 200))
-            let summaries = threads.values.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit).map(\.summary)
-            return ["threads": try JSONValue.encode(Array(summaries))]
+            let sides = threads.values.filter { !$0.isMain }.sorted { $0.updatedAt > $1.updatedAt }
+            let ordered = (threads[LinkThread.mainID].map { [$0] } ?? []) + sides
+            return ["threads": try JSONValue.encode(Array(ordered.prefix(limit).map(\.summary)))]
         case "thread.get":
             let thread = try thread(body)
             return JSONValue(any: thread.wire)
+        case "thread.branch":
+            return try branch(body)
         case "thread.delete":
             let thread = try thread(body)
-            if running?.threadID == thread.id { running?.process.stop() }
+            guard !thread.isMain else { throw LinkError.invalid("The main conversation can't be deleted.") }
+            if running?.threadID == thread.id { running?.run.stop() }
             threads[thread.id] = nil
             try? FileManager.default.removeItem(at: threadURL(thread.id))
             return [:]
-        case "task.start":
+        case "message.send", "task.start":
+            // task.start: what phones before the conversation sent; it now means a message.
             let text = (body["text"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { throw LinkError.invalid("Say what you want done.") }
-            guard text.count <= 8000 else { throw LinkError.invalid("That request is too long.") }
-            return try await startTask(text, threadID: body["thread_id"]?.stringValue)
+            guard !text.isEmpty else { throw LinkError.invalid("The message is empty.") }
+            guard text.count <= 8000 else { throw LinkError.invalid("That message is too long.") }
+            return try await send(text, threadID: body["thread_id"]?.stringValue ?? LinkThread.mainID)
+        case "tasks.list":
+            let limit = max(1, min(body["limit"]?.intValue ?? 50, 200))
+            let tasks = threads.values.flatMap(\.tasks).sorted { $0.startedAt > $1.startedAt }.prefix(limit)
+            return ["tasks": try JSONValue.encode(Array(tasks))]
         case "task.stop":
             guard let run = running, run.taskID == body["task_id"]?.stringValue else { throw LinkError.notFound("That task is not running.") }
-            run.process.stop()
+            run.run.stop()
             return [:]
         case "approval.respond":
             guard let id = body["approval_id"]?.stringValue, let decision = body["decision"]?.stringValue,
@@ -213,7 +227,8 @@ public actor LinkCoordinator: LinkServerDelegate {
             permissions: .init(accessibility: permissions.accessibility, screenRecording: permissions.screenRecording,
                                inputMonitoring: permissions.inputMonitoring),
             planner: planner, busy: running != nil,
-            runningTask: running.map { .init(taskID: $0.taskID, threadID: $0.threadID) }
+            runningTask: running.map { .init(taskID: $0.taskID, threadID: $0.threadID) },
+            queued: threads.values.reduce(0) { $0 + $1.events.filter { $0.queued == true }.count }
         )
     }
 
@@ -224,77 +239,138 @@ public actor LinkCoordinator: LinkServerDelegate {
         server.broadcast(["type": "status", "status": LinkWire.object(current)])
     }
 
-    /// Finds Claude Code and checks its sign-in, off the actor (it runs a command).
+    /// Checks the planner (for Claude Code: installed and signed in).
     func refreshPlanner() async {
-        if let plannerOverride {
-            claudePath = plannerOverride
-            planner = LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
-            return
-        }
-        let key = apiKey()
-        let found = await Task.detached { () -> (String?, Bool, String?) in
-            guard let path = ClaudeCode.locate() else { return (nil, false, nil) }
-            let auth = ClaudeCode.signedIn(path)
-            return (path, auth.signedIn, auth.method)
-        }.value
-        claudePath = found.0
-        let usesKey = key?.isEmpty == false
-        if found.0 == nil {
-            planner = LinkPlannerStatus(available: false, signedIn: false, model: model,
-                                        detail: "Install Claude Code on your Mac so Aero can plan tasks (claude.com/claude-code).")
-        } else if !found.1 && !usesKey {
-            planner = LinkPlannerStatus(available: false, signedIn: false, model: model,
-                                        detail: "Sign in to Claude Code on your Mac: run claude in Terminal and type /login.")
-        } else {
-            planner = LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
-        }
+        planner = await harness.check()
+        // Messages that waited for the planner (or for Aero to start again) are answered now.
+        if planner.available { startNext() }
     }
 
     // MARK: Tasks
 
-    private func startTask(_ text: String, threadID: String?) async throws -> JSONValue {
-        guard running == nil else { throw LinkError("busy", "Aero is already working on something. Stop it or wait for it to finish.") }
+    /// Adds the user's message to the thread, and answers it now if Aero is free; otherwise it waits its turn.
+    private func send(_ text: String, threadID: String) async throws -> JSONValue {
+        guard threads[threadID] != nil else { throw LinkError.notFound("That conversation no longer exists.") }
         if !planner.available { await refreshPlanner() }
-        guard planner.available, let claude = claudePath else {
-            throw LinkError("planner_unavailable", planner.detail ?? "Claude Code is not ready on your Mac.")
+        guard planner.available else {
+            throw LinkError("planner_unavailable", planner.detail ?? "Aero can't think right now: its planner is not ready on your Mac.")
         }
-        guard running == nil else { throw LinkError("busy", "Aero is already working on something.") }
-        var thread: LinkThread
-        if let threadID {
-            guard let existing = threads[threadID] else { throw LinkError.notFound("That conversation no longer exists.") }
-            thread = existing
-        } else {
-            thread = LinkThread(title: Self.title(for: text))
+        var message = LinkEvent.user(text)
+        if running != nil {
+            message.queued = true
+            emit(message, in: threadID)
+            broadcastStatusIfChanged()
+            return ["thread_id": .string(threadID), "event_id": .string(message.id)]
         }
+        emit(message, in: threadID)
+        do {
+            let taskID = try startTask(in: threadID)
+            return ["thread_id": .string(threadID), "event_id": .string(message.id), "task_id": taskID.map(JSONValue.string) ?? .null]
+        } catch {
+            // It could not start: the message waits, and is answered once the planner can run.
+            message.queued = true
+            emit(message, in: threadID)
+            throw error
+        }
+    }
+
+    /// Starts the oldest waiting message's thread, if Aero is free.
+    private func startNext() {
+        guard running == nil else { return }
+        let waiting = threads.values.compactMap { thread in
+            thread.events.first { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }.map { (thread.id, $0.at) }
+        }
+        guard let next = waiting.min(by: { $0.1 < $1.1 }) else { return }
+        do {
+            _ = try startTask(in: next.0)
+        } catch {
+            // The planner can't run: the messages stay queued, and the phone sees why in the status.
+            planner = LinkPlannerStatus(available: false, signedIn: planner.signedIn, model: planner.model,
+                                        detail: (error as? LinkError)?.message ?? "\(error)")
+            broadcastStatusIfChanged()
+        }
+    }
+
+    /// Answers the thread's unanswered messages (the one just sent, or all those waiting) in one task. Returns its id.
+    private func startTask(in threadID: String) throws -> String? {
+        guard running == nil, var thread = threads[threadID] else { return nil }
+        let messages = thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
+        guard !messages.isEmpty else { return nil }
         let taskID = UUID().uuidString.lowercased()
+        var request = messages.compactMap(\.text).joined(separator: "\n\n")
+        if let context = branchContext(thread) { request = context + "\n\n" + request }
         let resume = thread.plannerSession != nil
         let session = thread.plannerSession ?? UUID().uuidString.lowercased()
-        let configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
-                                                 workingDirectory: plannerDirectory, apiKey: apiKey())
-        let process = try PlannerProcess(configuration: configuration, request: text, session: session, resume: resume)
+        let instructions = AeroInstructions.make(macName: server.macName, home: home)
+        let run = try harness.start(request, instructions: instructions, session: session, resume: resume)
         thread.plannerSession = session
         thread.status = "running"
         threads[thread.id] = thread
         let now = LinkClock.nowMs()
-        // The person is away from the Mac: it must not fall asleep halfway through their task.
+        // The person is away from the Mac: it must not fall asleep halfway through.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
-                                                             reason: "Running a task sent from Aero on iPhone")
-        running = RunningTask(taskID: taskID, threadID: thread.id, process: process, startedAt: now,
+                                                             reason: "Answering a message from Aero on iPhone")
+        running = RunningTask(taskID: taskID, threadID: thread.id, run: run, startedAt: now,
                               describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }),
                               activity: activity)
-        emit(.user(text, taskID: taskID), in: thread.id)
+        for var message in messages {
+            message.queued = nil
+            message.taskID = taskID
+            emit(message, in: thread.id)
+        }
         var task = LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.status = "running"
         task.startedAt = now
         emit(task, in: thread.id)
-        warnAboutTheMac(taskID: taskID, threadID: thread.id)
         save(thread.id)
         broadcastStatusIfChanged()
-        Task { await self.pump(process, taskID: taskID) }
-        return ["thread_id": .string(thread.id), "task_id": .string(taskID)]
+        Task { await self.pump(run, taskID: taskID) }
+        return taskID
     }
 
-    /// Tells the phone what will keep Aero from working, before it fails on it.
+    /// For a side thread's first message: what it branched from, and the conversation just before.
+    private func branchContext(_ thread: LinkThread) -> String? {
+        guard !thread.isMain, thread.plannerSession == nil, let branch = thread.events.first(where: { $0.kind == "branch" }) else { return nil }
+        var earlier: [String] = []
+        if let parent = thread.parent, let source = threads[parent.threadID],
+           let index = source.events.firstIndex(where: { $0.id == parent.eventID }) {
+            earlier = source.events[..<index].filter { ($0.kind == "user" || $0.kind == "assistant") && !($0.text ?? "").isEmpty }.suffix(8)
+                .map { "\($0.kind == "user" ? "Them" : "You"): \(StepDescriber.trim($0.text ?? "", 600))" }
+        }
+        return """
+        [This is a side thread. They started it from one message of your conversation, to follow that up on its own.\
+        \(earlier.isEmpty ? "" : "\nThe conversation just before it:\n" + earlier.joined(separator: "\n"))
+        The message they started it from (\(branch.role == "user" ? "theirs" : "yours")):
+        \(StepDescriber.trim(branch.text ?? "", 2000))
+        Their first message in the side thread follows.]
+        """
+    }
+
+    /// A new side thread, starting from one message of a thread.
+    private func branch(_ body: JSONValue) throws -> JSONValue {
+        let source = try thread(body)
+        guard let eventID = body["event_id"]?.stringValue, let event = source.event(eventID),
+              event.kind == "user" || event.kind == "assistant" || event.kind == "branch", let text = event.text, !text.isEmpty else {
+            throw LinkError.notFound("That message no longer exists.")
+        }
+        let origin = LinkEventRef(threadID: source.id, eventID: eventID)
+        var side = LinkThread(title: LinkThread.trimmedTitle(text), kind: "side", parent: origin)
+        threads[side.id] = side
+        var start = LinkEvent(id: "branch", kind: "branch")
+        start.from = origin
+        start.role = event.kind == "branch" ? event.role : event.kind
+        start.text = text
+        emit(start, in: side.id)
+        side = threads[side.id] ?? side
+        save(side.id)
+        return ["thread": try JSONValue.encode(side.summary)]
+    }
+
+    /// Tools whose work needs the Mac's windows: before the first of a task, check what would keep it from working.
+    static let windowTools: Set<String> = ["act", "click_at", "drag", "observe", "press", "read_text", "screenshot", "scroll_at", "type_text",
+                                           "windows", "wait", "settle", "release"]
+
+    /// Tells the phone what will keep Aero from working on the Mac, before it fails on it.
     private func warnAboutTheMac(taskID: String, threadID: String) {
         let permissions = PermissionsReport.current()
         if !permissions.accessibility {
@@ -308,15 +384,10 @@ public actor LinkCoordinator: LinkServerDelegate {
         }
     }
 
-    private func pump(_ process: PlannerProcess, taskID: String) async {
-        var parser = PlannerStreamParser()
-        do {
-            for try await line in process.lines {
-                for update in parser.consume(line) { await apply(update, taskID: taskID) }
-            }
-        } catch {}
-        let exit = await process.waitForExit()
-        finish(taskID, exit: exit)
+    private func pump(_ run: PlannerRun, taskID: String) async {
+        for await update in run.updates { await apply(update, taskID: taskID) }
+        let failure = await run.ended()
+        finish(taskID, failure: failure)
     }
 
     private func apply(_ update: PlannerUpdate, taskID: String) async {
@@ -337,6 +408,10 @@ public actor LinkCoordinator: LinkServerDelegate {
             run.texts[id] = text
             emitText(id, text, streaming: false, run: run)
         case .toolStarted(let id, let tool, let input):
+            if !run.checkedTheMac, Self.windowTools.contains(StepDescriber.bareName(tool)) {
+                run.checkedTheMac = true
+                warnAboutTheMac(taskID: taskID, threadID: run.threadID)
+            }
             let step = run.describer.describe(tool: tool, input: input)
             let eventID: String
             if let fold = step.foldKey, let last = run.lastStep, last.foldKey == fold {
@@ -373,9 +448,8 @@ public actor LinkCoordinator: LinkServerDelegate {
             event.elapsedMs = Int(Date().timeIntervalSince(call.started) * 1000)
             event.at = LinkClock.nowMs()
             emit(event, in: run.threadID)
-        case .finished(let result, let error):
-            run.finalResult = result
-            run.finalError = error
+        case .finished:
+            break
         }
     }
 
@@ -389,25 +463,23 @@ public actor LinkCoordinator: LinkServerDelegate {
         emit(event, in: run.threadID)
     }
 
-    private func finish(_ taskID: String, exit: Int32) {
+    private func finish(_ taskID: String, failure: String?) {
         guard let run = running, run.taskID == taskID else { return }
         running = nil
         ProcessInfo.processInfo.endActivity(run.activity)
         var task = threads[run.threadID]?.event("\(taskID)-task") ?? LinkEvent(id: "\(taskID)-task", kind: "task", taskID: taskID)
         task.endedAt = LinkClock.nowMs()
         task.at = task.endedAt ?? task.at
-        if run.process.wasStopped {
+        if run.run.wasStopped {
             task.status = "stopped"
             task.summary = "Stopped"
-        } else if let error = run.finalError {
+        } else if let failure {
             task.status = "failed"
-            task.error = error
-        } else if run.finalResult != nil || exit == 0 {
-            task.status = "done"
-            task.summary = run.finalResult.map { StepDescriber.trim($0, 300) }
+            task.error = failure
         } else {
-            task.status = "failed"
-            task.error = Self.plannerFailure(run.process.errorText, exit: exit)
+            task.status = "done"
+            let words = threads[run.threadID]?.events.last { $0.taskID == taskID && $0.kind == "assistant" }?.text
+            task.summary = words.map { StepDescriber.trim($0, 300) }
         }
         // Steps still running, and text still streaming, ended with the task.
         for event in threads[run.threadID]?.events ?? [] where event.taskID == taskID {
@@ -429,6 +501,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         threads[run.threadID]?.status = task.status == "failed" ? "failed" : "idle"
         save(run.threadID)
         broadcastStatusIfChanged()
+        startNext()
     }
 
     // MARK: Approvals
@@ -561,16 +634,11 @@ public actor LinkCoordinator: LinkServerDelegate {
         loaded.sort { $0.updatedAt > $1.updatedAt }
         var threads: [String: LinkThread] = [:]
         for var thread in loaded.prefix(200) {
-            // Aero quit while it ran.
+            // Aero quit while it ran. Messages still waiting are answered once Aero is free again.
             if thread.status == "running" { thread.status = "failed" }
             threads[thread.id] = thread
         }
         return threads
-    }
-
-    static func title(for text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
-        return line.count > 60 ? String(line.prefix(59)) + "…" : line
     }
 
     static func errorText(_ output: String, _ parsed: JSONValue?) -> String {
@@ -578,18 +646,6 @@ public actor LinkCoordinator: LinkServerDelegate {
         var text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         for prefix in ["Error: ", "MCP error -32000: ", "MCP error -32603: "] where text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
         return StepDescriber.trim(text, 200)
-    }
-
-    static func plannerFailure(_ stderr: String, exit: Int32) -> String {
-        let lowered = stderr.lowercased()
-        if lowered.contains("/login") || lowered.contains("not logged in") || lowered.contains("invalid api key") || lowered.contains("oauth") {
-            return "Claude Code on your Mac isn't signed in. Run claude in Terminal on the Mac and type /login."
-        }
-        if lowered.contains("rate limit") || lowered.contains("usage limit") {
-            return "Your Claude plan's usage limit was reached. Try again later."
-        }
-        if let line = stderr.split(whereSeparator: \.isNewline).last.map(String.init), !line.isEmpty { return StepDescriber.trim(line, 200) }
-        return "Claude Code stopped unexpectedly (exit \(exit))."
     }
 
     static func macID(in directory: URL) -> String {

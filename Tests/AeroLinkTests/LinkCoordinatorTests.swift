@@ -4,7 +4,7 @@ import HostKit
 import XCTest
 @testable import AeroLink
 
-/// The Mac's side of a phone's task, end to end: pairing, task.start, the planner's stream (a script standing in for
+/// The Mac's side of a phone's conversation, end to end: pairing, messages, the planner's stream (a script standing in for
 /// Claude Code), the events the phone receives, follow-ups that resume the session, and approvals answered on the phone.
 final class LinkCoordinatorTests: XCTestCase {
     private var root: URL!
@@ -12,16 +12,25 @@ final class LinkCoordinatorTests: XCTestCase {
     private var link: LinkCoordinator!
     private var client: PinnedClient!
 
-    /// Replays a planner run: reads the request, prints Claude Code's stream-json, records its arguments. While a
-    /// file named `slow` exists beside it, it waits before finishing.
+    /// Replays a planner run: reads the request, prints Claude Code's stream-json, records its arguments and request.
+    /// A request that says hello is answered in words only; any other checks the Mac's apps (one step). While a file
+    /// named `slow` exists beside it, it waits before finishing.
     private static let fakeClaude = #"""
     #!/bin/bash
     here="$(cd "$(dirname "$0")" && pwd)"
     printf '%s\n' "$@" >> "$here/args.txt"
-    cat > "$here/request.txt"
+    request="$(cat)"
+    printf '%s' "$request" > "$here/request.txt"
+    printf '%s\n---\n' "$request" >> "$here/requests.txt"
     echo '{"type":"system","subtype":"init","mcp_servers":[{"name":"aero","status":"connected"}]}'
     echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text"}}}'
+    if printf '%s' "$request" | grep -qi hello; then
+      echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hey!"}}}'
+      echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"Hey!"}'
+      exit 0
+    fi
     echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Checking "}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"the Mac."}}}'
     echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
@@ -41,7 +50,8 @@ final class LinkCoordinatorTests: XCTestCase {
         host = ActionHost(options: .init(supportDirectory: root.appendingPathComponent("support"), loadSettings: false, startKillSwitch: false,
                                          persistTasks: false))
         link = LinkCoordinator(host: host, identity: try LinkTestSupport.ephemeralIdentity(), directory: root.appendingPathComponent("link"),
-                               aeroExecutable: "/usr/bin/true", version: "test", plannerOverride: claude.path)
+                               aeroExecutable: "/usr/bin/true", version: "test", plannerOverride: claude.path,
+                               home: AeroHome(root: root.appendingPathComponent("home")))
         await link.start()
         for _ in 0..<200 where link.server.port == nil { try await Task.sleep(nanoseconds: 10_000_000) }
         let port = try XCTUnwrap(link.server.port, "the link could not listen")
@@ -106,50 +116,139 @@ final class LinkCoordinatorTests: XCTestCase {
         }
     }
 
-    func testATaskStreamsItsStepsAndAnswerToThePhoneAndAFollowUpResumes() async throws {
-        let started = try await request(["type": "task.start", "text": "What's open on my Mac?"])
-        let data = try XCTUnwrap(started["data"] as? [String: Any], "\(started)")
-        let threadID = try XCTUnwrap(data["thread_id"] as? String)
-        XCTAssertNotNil(data["task_id"] as? String)
+    func testAMessageInTheMainThreadIsAnsweredWithStepsAndAFollowUpResumes() async throws {
+        let sent = try await request(["type": "message.send", "text": "What's open on my Mac?"])
+        let data = try XCTUnwrap(sent["data"] as? [String: Any], "\(sent)")
+        XCTAssertEqual(data["thread_id"] as? String, "main", "no thread_id means the main thread")
+        let taskID = try XCTUnwrap(data["task_id"] as? String)
+        XCTAssertNotNil(data["event_id"] as? String)
 
         let done = try await push(where: taskEvent("done"))
-        XCTAssertEqual(event(done)["summary"] as? String, "Nothing is open.")
-        XCTAssertEqual(done["thread_id"] as? String, threadID)
+        XCTAssertEqual(event(done)["summary"] as? String, "Checking the Mac.", "the summary is Aero's own words")
+        XCTAssertEqual(done["thread_id"] as? String, "main")
         let events = pushes.filter { $0["type"] as? String == "event" }.map(event)
-        XCTAssertTrue(events.contains { $0["kind"] as? String == "user" && $0["text"] as? String == "What's open on my Mac?" })
+        let user = events.last { $0["kind"] as? String == "user" }
+        XCTAssertEqual(user?["text"] as? String, "What's open on my Mac?")
+        XCTAssertEqual(user?["task_id"] as? String, taskID)
         let answer = events.last { $0["kind"] as? String == "assistant" }
         XCTAssertEqual(answer?["text"] as? String, "Checking the Mac.")
         XCTAssertEqual(answer?["streaming"] as? Bool, false)
         let step = events.last { $0["kind"] as? String == "step" }
         XCTAssertEqual(step?["title"] as? String, "Checking what's open on the Mac")
         XCTAssertEqual(step?["status"] as? String, "done")
+        XCTAssertFalse(events.contains { $0["kind"] as? String == "notice" }, "no notices for work that needs no windows")
         let seqs = events.compactMap { $0["seq"] as? Int }
         XCTAssertEqual(seqs, seqs.sorted(), "seq rises with every send")
 
-        let thread = try await request(["type": "thread.get", "thread_id": threadID])
+        let thread = try await request(["type": "thread.get", "thread_id": "main"])
         let threadData = try XCTUnwrap(thread["data"] as? [String: Any])
-        XCTAssertNil(threadData["planner_session"], "the Claude session stays on the Mac")
+        XCTAssertNil(threadData["planner_session"], "the planner's session stays on the Mac")
+        XCTAssertEqual(threadData["kind"] as? String, "main")
         XCTAssertEqual(threadData["status"] as? String, "idle")
         let list = try await request(["type": "threads.list"])
-        XCTAssertEqual(((list["data"] as? [String: Any])?["threads"] as? [[String: Any]])?.count, 1)
+        let threads = try XCTUnwrap((list["data"] as? [String: Any])?["threads"] as? [[String: Any]])
+        XCTAssertEqual(threads.first?["id"] as? String, "main")
 
         let arguments = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
         let session = try XCTUnwrap(arguments.firstIndex(of: "--session-id").map { arguments[$0 + 1] })
         XCTAssertEqual(try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8), "What's open on my Mac?")
+        // The arguments were written one per line, so the many-line instructions are read from the whole record.
+        let recorded = arguments.joined(separator: "\n")
+        XCTAssertTrue(arguments.contains("--system-prompt"))
+        XCTAssertTrue(recorded.contains("clone"), "Aero's instructions go in the system prompt")
+        XCTAssertTrue(recorded.contains("/home/memory/me.md:"), "with its memory")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("home/memory/MEMORY.md").path), "the memory folder is made")
 
         pushes.removeAll()
-        _ = try await request(["type": "task.start", "text": "And now?", "thread_id": threadID])
+        _ = try await request(["type": "message.send", "text": "And now?"])
         _ = try await push(where: taskEvent("done"))
         let again = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
-        XCTAssertEqual(again.lastIndex(of: "--resume").map { again[$0 + 1] }, session, "a follow-up continues the same Claude session")
+        XCTAssertEqual(again.lastIndex(of: "--resume").map { again[$0 + 1] }, session, "the next message continues the same session")
     }
 
-    func testOneTaskAtATimeAndAnApprovalIsAnsweredFromThePhone() async throws {
+    func testWordsOnlyAreNotWorkOnTheMacAndTasksListShowsOnlyWork() async throws {
+        _ = try await request(["type": "message.send", "text": "hello there"])
+        let done = try await push(where: taskEvent("done"))
+        XCTAssertEqual(event(done)["summary"] as? String, "Hey!")
+        XCTAssertFalse(pushes.contains { event($0)["kind"] as? String == "step" }, "a reply in words takes no steps")
+        _ = try await request(["type": "message.send", "text": "What's open?"])
+        _ = try await push(where: taskEvent("done"))
+        let listed = try await request(["type": "tasks.list"])
+        let tasks = try XCTUnwrap((listed["data"] as? [String: Any])?["tasks"] as? [[String: Any]])
+        XCTAssertEqual(tasks.count, 1, "only the task that worked on the Mac")
+        XCTAssertEqual(tasks.first?["title"] as? String, "What's open?")
+        XCTAssertEqual(tasks.first?["step_count"] as? Int, 1)
+        XCTAssertEqual(tasks.first?["status"] as? String, "done")
+        XCTAssertEqual(tasks.first?["thread_id"] as? String, "main")
+    }
+
+    func testMessagesSentWhileBusyWaitAndAreAnsweredTogether() async throws {
         FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
-        _ = try await request(["type": "task.start", "text": "Send the draft to Sam"])
+        _ = try await request(["type": "message.send", "text": "Check my apps"])
         _ = try await push(where: taskEvent("running"))
-        let busy = try await request(["type": "task.start", "text": "Something else"])
-        XCTAssertEqual((busy["error"] as? [String: Any])?["code"] as? String, "busy")
+        let second = try await request(["type": "message.send", "text": "also my calendar"])
+        let secondData = try XCTUnwrap(second["data"] as? [String: Any])
+        XCTAssertNil(secondData["task_id"] as? String, "it waits: no task yet")
+        let third = try await request(["type": "message.send", "text": "and reminders"])
+        let waiting = try await push { message in
+            let event = message["event"] as? [String: Any] ?? [:]
+            return event["kind"] as? String == "user" && event["text"] as? String == "and reminders" && event["queued"] as? Bool == true
+        }
+        XCTAssertEqual(event(waiting)["id"] as? String, (third["data"] as? [String: Any])?["event_id"] as? String)
+        let status = try await request(["type": "status"])
+        XCTAssertEqual((status["data"] as? [String: Any])?["queued"] as? Int, 2)
+
+        pushes.removeAll()
+        try FileManager.default.removeItem(at: bin.appendingPathComponent("slow"))
+        _ = try await push(where: taskEvent("done"))
+        let started = try await push { message in
+            let event = message["event"] as? [String: Any] ?? [:]
+            return event["kind"] as? String == "user" && event["text"] as? String == "and reminders" && event["queued"] == nil
+                && event["task_id"] != nil
+        }
+        _ = try await push { message in
+            let event = message["event"] as? [String: Any] ?? [:]
+            return event["kind"] as? String == "task" && event["status"] as? String == "done" && event["task_id"] as? String == self.event(started)["task_id"] as? String
+        }
+        let requests = try String(contentsOf: bin.appendingPathComponent("requests.txt"), encoding: .utf8).components(separatedBy: "\n---\n")
+        XCTAssertEqual(requests.filter { !$0.isEmpty }, ["Check my apps", "also my calendar\n\nand reminders"], "waiting messages go together")
+    }
+
+    func testASideThreadStartsFromAMessageAndCarriesItsContext() async throws {
+        _ = try await request(["type": "message.send", "text": "hello, plan my trip to Lisbon"])
+        _ = try await push(where: taskEvent("done"))
+        let main = try await request(["type": "thread.get", "thread_id": "main"])
+        let answer = try XCTUnwrap(((main["data"] as? [String: Any])?["events"] as? [[String: Any]])?.last { $0["kind"] as? String == "assistant" })
+        let answerID = try XCTUnwrap(answer["id"] as? String)
+
+        let branched = try await request(["type": "thread.branch", "thread_id": "main", "event_id": answerID])
+        let side = try XCTUnwrap((branched["data"] as? [String: Any])?["thread"] as? [String: Any], "\(branched)")
+        let sideID = try XCTUnwrap(side["id"] as? String)
+        XCTAssertEqual(side["kind"] as? String, "side")
+        XCTAssertEqual((side["parent"] as? [String: Any])?["event_id"] as? String, answerID)
+        let start = try await push { message in
+            (message["thread_id"] as? String) == sideID && (message["event"] as? [String: Any])?["kind"] as? String == "branch"
+        }
+        XCTAssertEqual(event(start)["role"] as? String, "assistant")
+        XCTAssertEqual(event(start)["text"] as? String, "Hey!")
+
+        _ = try await request(["type": "message.send", "text": "hello, which hotels?", "thread_id": sideID])
+        _ = try await push { message in (message["thread_id"] as? String) == sideID && self.taskEvent("done")(message) }
+        let request = try String(contentsOf: bin.appendingPathComponent("request.txt"), encoding: .utf8)
+        XCTAssertTrue(request.contains("side thread"), request)
+        XCTAssertTrue(request.contains("Them: hello, plan my trip to Lisbon"), "the conversation before it")
+        XCTAssertTrue(request.hasSuffix("hello, which hotels?"))
+        let arguments = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertEqual(arguments.filter { $0 == "--session-id" }.count, 2, "a side thread is a conversation of its own")
+
+        let deleteMain = try await self.request(["type": "thread.delete", "thread_id": "main"])
+        XCTAssertEqual((deleteMain["error"] as? [String: Any])?["code"] as? String, "invalid_request")
+    }
+
+    func testAnApprovalIsAnsweredFromThePhone() async throws {
+        FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
+        _ = try await request(["type": "message.send", "text": "Send the draft to Sam"])
+        _ = try await push(where: taskEvent("running"))
 
         let approval = await host.approvals.request(taskID: nil, actionHash: "hash-1", summary: "Actions that send need approval: act in Mail",
                                                     op: "act", target: "com.apple.mail", risks: [.send],
@@ -187,7 +286,7 @@ final class LinkCoordinatorTests: XCTestCase {
 
     func testStoppingATaskEndsItAsStopped() async throws {
         FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
-        let started = try await request(["type": "task.start", "text": "Take your time"])
+        let started = try await request(["type": "message.send", "text": "Take your time"])
         let taskID = try XCTUnwrap((started["data"] as? [String: Any])?["task_id"] as? String)
         _ = try await push(where: taskEvent("running"))
         let stopped = try await request(["type": "task.stop", "task_id": taskID])

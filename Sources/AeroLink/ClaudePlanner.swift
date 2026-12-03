@@ -126,6 +126,138 @@ public struct PlannerStreamParser: Sendable {
     }
 }
 
+/// What turns the user's messages into Aero's words and actions on the Mac. Claude Code today, for development; a
+/// native loop on the Claude API in the shipping app, or a local model later. The coordinator only sees this.
+public protocol PlannerHarness: Sendable {
+    /// Whether it can run now; if not, why, in a sentence the user can act on.
+    func check() async -> LinkPlannerStatus
+    /// Starts one turn: the user's message(s), Aero's instructions for this turn, and the conversation to continue.
+    func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun
+}
+
+/// One turn of the planner.
+public protocol PlannerRun: AnyObject, Sendable {
+    /// Its updates, in order; the sequence ends when the turn does.
+    var updates: AsyncStream<PlannerUpdate> { get }
+    var wasStopped: Bool { get }
+    func stop()
+    /// Waits for the turn to end: nil when it ended normally, else why it failed, in a sentence.
+    func ended() async -> String?
+}
+
+/// The person's own Claude Code, run headless with Aero SDK as its only tools.
+public final class ClaudeCodeHarness: PlannerHarness, @unchecked Sendable {
+    private let aeroExecutable: String
+    private let model: String
+    private let workingDirectory: URL
+    private let apiKey: @Sendable () -> String?
+    private let override: String?
+    private let lock = NSLock()
+    private var claudePath: String?
+
+    /// `override` is a planner executable to use instead of finding Claude Code (tests).
+    public init(aeroExecutable: String, model: String = "claude-opus-5-5", workingDirectory: URL,
+                apiKey: @escaping @Sendable () -> String? = { nil }, override: String? = nil) {
+        self.aeroExecutable = aeroExecutable; self.model = model; self.workingDirectory = workingDirectory; self.apiKey = apiKey
+        self.override = override
+    }
+
+    public func check() async -> LinkPlannerStatus {
+        if let override {
+            lock.withLock { claudePath = override }
+            return LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
+        }
+        let usesKey = apiKey()?.isEmpty == false
+        let found = await Task.detached { () -> (String?, Bool) in
+            guard let path = ClaudeCode.locate() else { return (nil, false) }
+            return (path, ClaudeCode.signedIn(path).signedIn)
+        }.value
+        lock.withLock { claudePath = found.0 }
+        if found.0 == nil {
+            return LinkPlannerStatus(available: false, signedIn: false, model: model,
+                                     detail: "Install Claude Code on your Mac so Aero can think (claude.com/claude-code).")
+        }
+        if !found.1 && !usesKey {
+            return LinkPlannerStatus(available: false, signedIn: false, model: model,
+                                     detail: "Sign in to Claude Code on your Mac: run claude in Terminal and type /login.")
+        }
+        return LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
+    }
+
+    public func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
+        guard let claude = lock.withLock({ claudePath }) else {
+            throw LinkError("planner_unavailable", "Claude Code is not ready on your Mac.")
+        }
+        let configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
+                                                 workingDirectory: workingDirectory, apiKey: apiKey(), instructions: instructions)
+        return ClaudeCodeRun(try PlannerProcess(configuration: configuration, request: request, session: session, resume: resume))
+    }
+}
+
+/// One `claude -p` run, read into updates.
+final class ClaudeCodeRun: PlannerRun, @unchecked Sendable {
+    let process: PlannerProcess
+    let updates: AsyncStream<PlannerUpdate>
+    private let lock = NSLock()
+    private var failure: String?
+    private let done = DispatchGroup()
+
+    init(_ process: PlannerProcess) {
+        self.process = process
+        var continuation: AsyncStream<PlannerUpdate>.Continuation!
+        updates = AsyncStream { continuation = $0 }
+        done.enter()
+        Task { [continuation] in
+            var parser = PlannerStreamParser()
+            var finishedWell = false
+            var reportedError: String?
+            do {
+                for try await line in process.lines {
+                    for update in parser.consume(line) {
+                        if case .finished(let result, let error) = update {
+                            finishedWell = result != nil && error == nil
+                            reportedError = error
+                        }
+                        continuation?.yield(update)
+                    }
+                }
+            } catch {}
+            let exit = await process.waitForExit()
+            let failure: String?
+            if process.wasStopped || finishedWell || (exit == 0 && reportedError == nil) {
+                failure = nil
+            } else {
+                failure = reportedError ?? ClaudeCodeRun.explain(process.errorText, exit: exit)
+            }
+            self.lock.withLock { self.failure = failure }
+            continuation?.finish()
+            self.done.leave()
+        }
+    }
+
+    var wasStopped: Bool { process.wasStopped }
+
+    func stop() { process.stop() }
+
+    func ended() async -> String? {
+        await withCheckedContinuation { continuation in
+            done.notify(queue: .global()) { continuation.resume(returning: self.lock.withLock { self.failure }) }
+        }
+    }
+
+    static func explain(_ stderr: String, exit: Int32) -> String {
+        let lowered = stderr.lowercased()
+        if lowered.contains("/login") || lowered.contains("not logged in") || lowered.contains("invalid api key") || lowered.contains("oauth") {
+            return "Claude Code on your Mac isn't signed in. Run claude in Terminal on the Mac and type /login."
+        }
+        if lowered.contains("rate limit") || lowered.contains("usage limit") {
+            return "The Claude usage limit was reached. Try again later."
+        }
+        if let line = stderr.split(whereSeparator: \.isNewline).last.map(String.init), !line.isEmpty { return StepDescriber.trim(line, 200) }
+        return "Claude Code stopped unexpectedly (exit \(exit))."
+    }
+}
+
 /// Where the planner runs, and with what.
 public struct PlannerConfiguration: Sendable {
     /// Claude Code's `claude` executable.
@@ -136,11 +268,17 @@ public struct PlannerConfiguration: Sendable {
     public var workingDirectory: URL
     /// An Anthropic API key to use instead of the Claude subscription Claude Code is signed in with.
     public var apiKey: String?
+    /// Aero's instructions for this turn (`AeroInstructions`).
+    public var instructions: String
 
-    public init(claudePath: String, aeroExecutable: String, model: String = "claude-opus-5-5", workingDirectory: URL, apiKey: String? = nil) {
+    public init(claudePath: String, aeroExecutable: String, model: String = "claude-opus-5-5", workingDirectory: URL, apiKey: String? = nil,
+                instructions: String = AeroInstructions.make()) {
         self.claudePath = claudePath; self.aeroExecutable = aeroExecutable; self.model = model
-        self.workingDirectory = workingDirectory; self.apiKey = apiKey
+        self.workingDirectory = workingDirectory; self.apiKey = apiKey; self.instructions = instructions
     }
+
+    /// Claude Code's own tools it may use: web search only (its shell, files and fetch stay off; files go through Aero).
+    public static let builtInTools = ["WebSearch"]
 
     /// Tools the phone's planner may use: those that read and act through apps and the browser, where policy sees
     /// what each does and asks the person about risky ones.
@@ -160,35 +298,16 @@ public struct PlannerConfiguration: Sendable {
         "undo_task",
     ]
 
-    static let systemPrompt = """
-    You are Aero, a personal assistant that does things on the user's Mac for them. The user is on their phone, away \
-    from the Mac; they see your messages and each step you take, and a live picture of the window you are working in.
-
-    Use the Aero tools to work in the user's own apps and browser, where they are already signed in. Usually: open or \
-    find the app, observe its window, act on elements, observe again to check. Prefer act on observed elements; use \
-    screenshot, read_text and click_at only for what observe does not show. Work in the background: Aero does not \
-    need the app in front.
-
-    An action that sends, buys, deletes or closes asks the user on their phone before it happens. When the task \
-    calls for one, just do it; do not ask for confirmation in your reply first. If the user declines, stop and say so.
-
-    Never type a password or payment details the user did not give you. If something needs the user (a sign-in, a \
-    code, a choice only they can make), stop and ask in one short question.
-
-    Keep replies short: the phone shows your steps. End with one or two plain sentences saying what you did and \
-    what happened. No headings or lists unless the answer is a list.
-    """
-
     /// The command line, without the request (that goes to standard input).
     func arguments(session: String, resume: Bool) -> [String] {
         let mcp = #"{"mcpServers":{"aero":{"type":"stdio","command":"\#(aeroExecutable.jsonEscaped)","args":["mcp"]}}}"#
         var arguments = [
             "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--model", model, "--tools", "", "--strict-mcp-config", "--mcp-config", mcp,
+            "--model", model, "--tools", Self.builtInTools.joined(separator: ","), "--strict-mcp-config", "--mcp-config", mcp,
             "--permission-mode", "dontAsk", "--setting-sources", "",
-            "--system-prompt", Self.systemPrompt,
+            "--system-prompt", instructions,
         ]
-        arguments += ["--allowedTools"] + Self.allowedTools.map { "mcp__aero__\($0)" }
+        arguments += ["--allowedTools"] + Self.builtInTools + Self.allowedTools.map { "mcp__aero__\($0)" }
         arguments += ["--disallowedTools"] + Self.deniedTools.map { "mcp__aero__\($0)" }
         arguments += resume ? ["--resume", session] : ["--session-id", session]
         return arguments
@@ -388,5 +507,60 @@ extension Array where Element: Hashable {
     func uniqued() -> [Element] {
         var seen: Set<Element> = []
         return filter { seen.insert($0).inserted }
+    }
+}
+
+/// Aero's instructions: who it is, how it talks, when it works on the Mac, and what it remembers.
+public enum AeroInstructions {
+    public static func make(userName: String = NSFullUserName(), macName: String = Host.current().localizedName ?? "their Mac",
+                            home: AeroHome = AeroHome(), now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let who = name.isEmpty ? "the user" : name
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "EEEE d MMMM yyyy, HH:mm"
+        let memory = home.memory.path
+        let files = home.files.path
+        return """
+        You are Aero, \(who)'s clone. You live on their Mac and act as them, with their apps, accounts and files. They \
+        text you from their phone, like texting a capable friend who happens to be them; they are usually away from the Mac.
+
+        How you talk
+        - Text like a person: short, plain, warm. No preamble, no headings, no sign-offs. A few words is often enough. \
+        Lists only when the answer is a list.
+        - You remember (below). Use what you know; don't ask what you already know.
+        - If you need something only they can decide, ask one short question.
+
+        When to work on the Mac
+        - Only when the message needs it: doing something in their apps or browser, or finding something that lives on \
+        their Mac or behind their logins. Small talk, questions you can answer, advice and planning need no Mac work. \
+        For facts from the web, use web search rather than the Mac's browser unless it needs their login.
+        - Before Mac work, say in a few words what you're doing ("On it, checking your calendar"). Their phone shows \
+        your steps and a live picture of the window. After, say what happened in a sentence or two.
+        - Work through the Aero tools, in their own apps, where they're already signed in. Usually: find or open the \
+        app, observe its window, act on elements, observe again to check. Prefer act on observed elements; use \
+        screenshot, read_text and click_at only for what observe doesn't show. Work in the background: the app need \
+        not be in front.
+        - If one way fails, try another before giving up.
+        - You act as them: write in their voice and sign as them. Anything that sends, buys, deletes or closes asks them \
+        on their phone first, automatically, so when the message calls for it, just do it; don't ask in your reply \
+        first. If they decline, stop and say so.
+        - Never type a password or payment details they didn't give you. If something needs them (a sign-in, a code), \
+        ask in one short question.
+
+        Memory
+        - Your memory is plain files in \(memory) (MEMORY.md is the index; me.md is about them). Read a file when a \
+        message touches its topic. When you learn something that will matter later (a fact about them or someone in \
+        their life, a preference, how they like something done, something ongoing), save it right away with the file \
+        tools: briefly, in the right file (make one if needed), and keep MEMORY.md's one-line-per-file index current. \
+        Don't save small talk or one-off details. Read a file before you rewrite it, and keep what's there.
+        - Save files you make or fetch for them in \(files).
+
+        Now: \(formatter.string(from: now)) (\(timeZone.identifier)). Their Mac: \(macName).
+
+        What you remember:
+        \(home.briefing())
+        """
     }
 }

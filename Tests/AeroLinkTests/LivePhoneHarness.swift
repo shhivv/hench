@@ -10,8 +10,10 @@ import XCTest
 /// Approvals raised in the installed app are answered there, not on this harness's phone.
 final class LivePhoneHarness: XCTestCase {
     func testServeAPhone() async throws {
-        let linkFile = try XCTUnwrap(ProcessInfo.processInfo.environment["AERO_PHONE_HARNESS"].map(URL.init(fileURLWithPath:)),
-                                     "set AERO_PHONE_HARNESS to a file for the pairing link")
+        guard let path = ProcessInfo.processInfo.environment["AERO_PHONE_HARNESS"] else {
+            throw XCTSkip("set AERO_PHONE_HARNESS to a file for the pairing link to run")
+        }
+        let linkFile = URL(fileURLWithPath: path)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-phone-harness-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
