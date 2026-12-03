@@ -47,6 +47,8 @@ public actor CloudSync: PhoneActionMailbox {
     public static let allowsPhonesKey = "AllowsiCloudPhones"
     static let replyLifetime: TimeInterval = 60 * 60
     static let alertLifetime: TimeInterval = 24 * 60 * 60
+    /// A `sign_in.respond` command older than this is refused (and deleted, as every one is, as soon as it is read).
+    static let signInLifetime: TimeInterval = 2 * 60
     /// How long a handled command's name is kept, so a copy fetched again is never handled twice.
     static let handledLifetime: TimeInterval = 7 * 24 * 60 * 60
     /// The most JSON one record carries: a record holds at most 1 MB.
@@ -253,6 +255,10 @@ public actor CloudSync: PhoneActionMailbox {
         case ("approval", "pending"?):
             title = event.title ?? title
             body = event.detail ?? event.title
+        case ("sign_in", "pending"?):
+            // "Sign in to github.com", and why: never a value.
+            title = event.title ?? title
+            body = event.detail ?? "Aero needs you to sign in."
         case ("task", "done"?):
             if let last = event.taskID.flatMap({ lastMessage[$0] }) {
                 body = last.text
@@ -296,6 +302,7 @@ public actor CloudSync: PhoneActionMailbox {
             enqueue(eventRecord(event, threadID: threadID))
             enqueue(threadRecord(thread))
             var now = (event.kind == "assistant" && event.streaming != true) || (event.kind == "approval" && event.status == "pending")
+                || event.kind == "sign_in"
             if let alert = alert(for: event, in: threadID) {
                 enqueue(alert)
                 now = true
@@ -562,19 +569,28 @@ public actor CloudSync: PhoneActionMailbox {
             return
         }
         state.handled[name] = Self.ms(Date())
+        let request = (try? JSONValue.parse(command.encrypted["json"] ?? "")) ?? .null
+        let signingIn = request["type"]?.stringValue == "sign_in.respond"
+        if signingIn {
+            // What they sent to sign in leaves iCloud now, before it is used (or not), and is never kept here.
+            enqueueDelete(name)
+            await flush()
+        }
         guard allows else {
-            state.ignored.append(name)
+            if !signingIn { state.ignored.append(name) }
             saveState()
             return
         }
         saveState()
         let phone = command.plain["device"]?.string ?? ""
-        let request = (try? JSONValue.parse(command.encrypted["json"] ?? "")) ?? .null
         var result: [String: JSONValue] = ["type": "result"]
         if let id = request["id"], !id.isNull { result["id"] = id }
         do {
             guard let type = request["type"]?.stringValue, !phone.isEmpty else {
                 throw LinkError.invalid("The request is not a JSON object with a type")
+            }
+            if signingIn, Date().timeIntervalSince(command.plain["at"]?.date ?? .distantPast) > Self.signInLifetime {
+                throw LinkError.notFound("That sign-in came too late.")
             }
             result["data"] = try await coordinator.handleCloud(type, request, device: cloudDevice(phone))
             result["ok"] = true
