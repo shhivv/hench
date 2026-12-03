@@ -42,7 +42,9 @@ let package = Package(
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
-        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "HostEngine", "MCP"], path: "Sources/AeroLink"),
+        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "HostEngine", "MCP"], path: "Sources/AeroLink",
+                // Aero Cloud's CloudKit schema, imported with cktool, not built.
+                exclude: ["Cloud/schema.ckdb"]),
         .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
         .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "HostEngine", "MacScripting", "MCP"], path: "Sources/Aero"),
 

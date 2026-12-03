@@ -1,0 +1,88 @@
+// Aero Cloud's schema (docs/aero-cloud.md), for container iCloud.com.aero.app, zone Aero of the private database.
+// Plain fields carry routing and ordering only; every content field is ENCRYPTED (no index can be kept on those).
+// Import to Development with `xcrun cktool import-schema`, then deploy to Production in the CloudKit Console:
+// Production never creates record types on first save. See "Setting up" in docs/aero-cloud.md.
+
+DEFINE SCHEMA
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );
+
+    // mac.<mac>: the Mac, written by the Mac.
+    RECORD TYPE Mac (
+        "___recordID"   REFERENCE QUERYABLE,
+        seenAt          TIMESTAMP,
+        info            ENCRYPTED STRING
+    );
+
+    // thread.<mac>.<thread id>: a thread's summary, written by the Mac.
+    RECORD TYPE Thread (
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        updatedAt       TIMESTAMP,
+        json            ENCRYPTED STRING
+    );
+
+    // event.<mac>.<thread id>.<event id>: one event, written by the Mac.
+    RECORD TYPE Event (
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        thread          STRING QUERYABLE,
+        seq             INT64,
+        json            ENCRYPTED STRING
+    );
+
+    // command.<mac>.<uuid>: one request, written by the iPhone; queryable by mac, for any query and the Console.
+    RECORD TYPE Command (
+        "___createTime" TIMESTAMP QUERYABLE SORTABLE,
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        device          STRING QUERYABLE,
+        at              TIMESTAMP QUERYABLE SORTABLE,
+        json            ENCRYPTED STRING
+    );
+
+    // reply.<mac>.<uuid>: a command's result, written by the Mac.
+    RECORD TYPE Reply (
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        device          STRING QUERYABLE,
+        json            ENCRYPTED STRING
+    );
+
+    // frame.<mac>.<task id>: the live picture while a phone watches through iCloud, written by the Mac.
+    RECORD TYPE Frame (
+        "___recordID"   REFERENCE QUERYABLE,
+        seq             INT64,
+        at              TIMESTAMP,
+        meta            ENCRYPTED STRING,
+        image           ASSET
+    );
+
+    // alert.<mac>.<uuid>: something to tell the person now, written by the Mac. The iPhone's CKQuerySubscription on
+    // creation (TRUEPREDICATE) needs the record name queryable; creation time is indexed for the same reason.
+    RECORD TYPE Alert (
+        "___createTime" TIMESTAMP QUERYABLE SORTABLE,
+        "___recordID"   REFERENCE QUERYABLE,
+        mac             STRING QUERYABLE,
+        thread          STRING,
+        event           STRING,
+        title           ENCRYPTED STRING,
+        body            ENCRYPTED STRING
+    );
+
+    // device.<device id>: an iPhone, written by the iPhone.
+    RECORD TYPE Device (
+        "___recordID"   REFERENCE QUERYABLE,
+        seenAt          TIMESTAMP,
+        info            ENCRYPTED STRING
+    );
