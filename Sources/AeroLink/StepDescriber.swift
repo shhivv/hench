@@ -148,6 +148,9 @@ public struct StepDescriber: Sendable {
             let query = input["name"]?.stringValue ?? input["email"]?.stringValue ?? input["phone"]?.stringValue ?? ""
             return step("Looking up \(query.isEmpty ? "a contact" : "“\(Self.trim(query, 40))”") in Contacts")
         case "shortcuts_list": return step("Checking your shortcuts")
+        case FollowUpOperation.name:
+            let title = Self.followUpTitle(input, now: Date())
+            return Step(title: title, detail: input["about"]?.stringValue.map { Self.trim($0, 80) }, app: nil, windowID: nil, foldKey: nil)
         default:
             return step(name.replacingOccurrences(of: "_", with: " ").capitalizedFirst)
         }
@@ -175,6 +178,18 @@ public struct StepDescriber: Sendable {
         case "DRAG_TO", "DRAG_BY": return step("Dragging \(target)", nil, nil)
         case let action:
             return step("\(action.lowercased().replacingOccurrences(of: "_", with: " ").capitalizedFirst) \(target)", nil, nil)
+        }
+    }
+
+    /// "Reminder set for Friday 9:00", "Follow-up set for tomorrow 9:00", "Checking follow-ups", "Reminder cancelled".
+    static func followUpTitle(_ input: JSONValue, now: Date, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        switch input["action"]?.stringValue {
+        case "list": return "Checking follow-ups"
+        case "cancel": return "Reminder cancelled"
+        default:
+            let what = input["kind"]?.stringValue == "check" ? "Follow-up" : "Reminder"
+            guard let at = input["at"]?.stringValue.flatMap({ FollowUpTime.parse($0, now: now, timeZone: timeZone) }) else { return "\(what) set" }
+            return "\(what) set for \(FollowUpTime.phrase(at, now: now, timeZone: timeZone))"
         }
     }
 
