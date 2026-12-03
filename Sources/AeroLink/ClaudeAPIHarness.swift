@@ -24,7 +24,7 @@ public struct ClaudeAPIEndpoint: Sendable {
     /// The Claude API itself, with an Anthropic API key.
     public static func anthropic(apiKey: @escaping @Sendable () -> String?) -> ClaudeAPIEndpoint {
         ClaudeAPIEndpoint(url: URL(string: "https://api.anthropic.com/v1/messages")!,
-                          missingCredentials: "Add a Claude API key in Aero on your Mac so it can think.") {
+                          missingCredentials: "Add a Claude API key in Aero on your computer so it can think.") {
             guard let key = apiKey(), !key.isEmpty else { return nil }
             return ["x-api-key": key]
         }
@@ -257,7 +257,7 @@ public final class ClaudeAPIHarness: PlannerHarness, @unchecked Sendable {
         /// For the person, in a sentence.
         var explanation: String {
             switch (status, type) {
-            case (401, _), (_, "authentication_error"): return "Claude didn't accept Aero's key. Check it in Aero on your Mac."
+            case (401, _), (_, "authentication_error"): return "Claude didn't accept Aero's key. Check it in Aero on your computer."
             case (403, _), (_, "permission_error"): return "Aero's Claude account isn't allowed to do that."
             case (429, _), (_, "rate_limit_error"): return "Claude is getting too many requests from Aero right now. Try again in a minute."
             case (529, _), (_, "overloaded_error"): return "Claude is overloaded right now. Try again shortly."

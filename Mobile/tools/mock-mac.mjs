@@ -266,7 +266,7 @@ function authenticate(conn, message) {
       return refuse('unauthorized', 'That pairing code isn’t right.');
     }
     if (pairing.used || Date.now() > pairing.expires) {
-      return refuse('pairing_expired', 'This pairing code has expired. Show a new one on the Mac.');
+      return refuse('pairing_expired', 'This pairing code has expired. Show a new one in Aero on the computer.');
     }
     const device = message.device ?? {};
     if (!device.id) return refuse('invalid_request', 'The pair request has no device.');
@@ -636,7 +636,7 @@ async function run(thread, taskId, texts) {
         text: 'Aero needs Accessibility on this Mac to work in your apps.',
         action: { kind: 'open_settings_on_mac', pane: 'accessibility' },
       });
-      throw new Failure('Aero needs Accessibility on your Mac to do that.');
+      throw new Failure('Aero needs Accessibility on your computer to do that.');
     }
     if (!status.permissions.screen_recording) {
       emit(thread, {
@@ -644,7 +644,7 @@ async function run(thread, taskId, texts) {
         kind: 'notice',
         task_id: taskId,
         level: 'warning',
-        text: 'Aero can’t show you the window it’s working in until Screen Recording is allowed on the Mac.',
+        text: 'Aero can’t show you the window it’s working in until Screen Recording is allowed on the computer.',
         action: { kind: 'open_settings_on_mac', pane: 'screen_recording' },
       });
     }
@@ -768,7 +768,7 @@ async function run(thread, taskId, texts) {
       outcome = { status: 'failed', error: error.message };
     } else {
       console.error(error);
-      outcome = { status: 'failed', error: 'Something went wrong on the Mac.' };
+      outcome = { status: 'failed', error: 'Something went wrong on the computer.' };
     }
     for (const event of thread.events) {
       if (event.task_id === taskId && event.kind === 'assistant' && event.streaming) update(thread, event.id, { streaming: false });

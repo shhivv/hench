@@ -68,7 +68,7 @@ public final class PairingStore: @unchecked Sendable {
             try checkNotBlocked(address)
             guard let open = code, open.expires > now() else {
                 recordFailure(address)
-                throw LinkError("pairing_expired", "This pairing code has expired. Show a new one in Aero on the Mac.")
+                throw LinkError("pairing_expired", "This pairing code has expired. Show a new one in Aero on the computer.")
             }
             guard constantTimeEqual(open.value, presented) else {
                 recordFailure(address)

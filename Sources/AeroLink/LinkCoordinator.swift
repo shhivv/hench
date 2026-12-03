@@ -96,7 +96,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         pairing = PairingStore(directory: directory)
         server = LinkServer(identity: identity, pairing: pairing, macID: Self.macID(in: directory),
                             macName: Host.current().localizedName ?? "Mac")
-        planner = LinkPlannerStatus(available: false, signedIn: false, model: model, detail: "Checking Claude Code on this Mac…")
+        planner = LinkPlannerStatus(available: false, signedIn: false, model: model, detail: "Checking Claude Code on this computer…")
         threads = Self.loadThreads(threadsDirectory)
         if threads[LinkThread.mainID] == nil { threads[LinkThread.mainID] = .main() }
     }
@@ -421,7 +421,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             // scanning a code, and connects straight to the Mac when they share a network.
             guard connection == nil, let phoneID = Self.cloudPhoneID(device.id) else { throw LinkError.invalid("Unknown request \(type)") }
             guard let port = server.port else {
-                throw LinkError("internal", "Aero isn't listening on this Mac's network yet. Try again in a moment.")
+                throw LinkError("internal", "Aero isn't listening on this computer's network yet. Try again in a moment.")
             }
             let given = body["device"]?.objectValue ?? [:]
             let info: [String: Any] = [
@@ -481,7 +481,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         guard let thread = threads[threadID], !thread.isHidden else { throw LinkError.notFound("That conversation no longer exists.") }
         if !planner.available { await refreshPlanner() }
         guard planner.available else {
-            throw LinkError("planner_unavailable", planner.detail ?? "Aero can't think right now: its planner is not ready on your Mac.")
+            throw LinkError("planner_unavailable", planner.detail ?? "Aero can't think right now: Claude isn't ready on your computer.")
         }
         var message = LinkEvent.user(text)
         if let run = running, runningHidden {
@@ -621,11 +621,11 @@ public actor LinkCoordinator: LinkServerDelegate {
         let permissions = PermissionsReport.current()
         if !permissions.accessibility {
             emit(.notice("\(taskID)-accessibility", "warning",
-                         "Aero can't use apps on your Mac until it has Accessibility permission. On the Mac: System Settings › Privacy & Security › Accessibility › Aero.",
+                         "Aero can't use apps on your computer until it has Accessibility permission. On the computer: System Settings › Privacy & Security › Accessibility › Aero.",
                          taskID: taskID, settingsPane: "accessibility"), in: threadID)
         }
         if Self.screenLocked() {
-            emit(.notice("\(taskID)-locked", "warning", "Your Mac's screen is locked, so Aero can't see its windows until it's unlocked.",
+            emit(.notice("\(taskID)-locked", "warning", "Your computer's screen is locked, so Aero can't see its windows until it's unlocked.",
                          taskID: taskID), in: threadID)
         }
     }
@@ -642,7 +642,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         switch update {
         case .started(let aeroConnected):
             if !aeroConnected {
-                emit(.notice("\(taskID)-sdk", "error", "Aero SDK did not start for the planner, so it can't act on the Mac. Open Aero on the Mac and try again.",
+                emit(.notice("\(taskID)-sdk", "error", "Aero couldn't reach its tools on your computer, so it can't use it this time. Quit Aero there, open it again, and try again.",
                              taskID: taskID), in: run.threadID)
             }
         case .textStarted:
@@ -881,7 +881,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             if !PermissionsReport.current().screenRecording, running?.toldScreenRecording == false {
                 running?.toldScreenRecording = true
                 emit(.notice("\(run.taskID)-screen", "info",
-                             "To show the Mac's window live, give Aero Screen Recording permission on the Mac: System Settings › Privacy & Security › Screen & System Audio Recording.",
+                             "To show the window live, give Aero Screen Recording permission on the computer: System Settings › Privacy & Security › Screen & System Audio Recording.",
                              taskID: run.taskID, settingsPane: "screen_recording"), in: run.threadID)
             }
             return

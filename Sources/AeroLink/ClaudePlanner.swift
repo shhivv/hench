@@ -182,18 +182,18 @@ public final class ClaudeCodeHarness: PlannerHarness, @unchecked Sendable {
         lock.withLock { claudePath = found.0 }
         if found.0 == nil {
             return LinkPlannerStatus(available: false, signedIn: false, model: model,
-                                     detail: "Install Claude Code on your Mac so Aero can think (claude.com/claude-code).")
+                                     detail: "Install Claude Code on your computer so Aero can think (claude.com/claude-code).")
         }
         if !found.1 && !usesKey {
             return LinkPlannerStatus(available: false, signedIn: false, model: model,
-                                     detail: "Sign in to Claude Code on your Mac: run claude in Terminal and type /login.")
+                                     detail: "Sign in to Claude Code on your computer: run claude in Terminal and type /login.")
         }
         return LinkPlannerStatus(available: true, signedIn: true, model: model, detail: nil)
     }
 
     public func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         guard let claude = lock.withLock({ claudePath }) else {
-            throw LinkError("planner_unavailable", "Claude Code is not ready on your Mac.")
+            throw LinkError("planner_unavailable", "Claude Code isn't ready on your computer.")
         }
         var configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
                                                  workingDirectory: workingDirectory, apiKey: apiKey(), instructions: instructions)
@@ -256,7 +256,7 @@ final class ClaudeCodeRun: PlannerRun, @unchecked Sendable {
     static func explain(_ stderr: String, exit: Int32) -> String {
         let lowered = stderr.lowercased()
         if lowered.contains("/login") || lowered.contains("not logged in") || lowered.contains("invalid api key") || lowered.contains("oauth") {
-            return "Claude Code on your Mac isn't signed in. Run claude in Terminal on the Mac and type /login."
+            return "Claude Code on your computer isn't signed in. Run claude in Terminal there and type /login."
         }
         if lowered.contains("rate limit") || lowered.contains("usage limit") {
             return "The Claude usage limit was reached. Try again later."

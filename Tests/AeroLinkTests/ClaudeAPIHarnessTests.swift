@@ -119,7 +119,7 @@ final class ClaudeAPIHarnessTests: XCTestCase {
         StubAPI.reset()
         StubAPI.queue(.status(401, #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#))
         let refused = try await turn(harness(), "hello", session: "s2")
-        XCTAssertEqual(refused.failure, "Claude didn't accept Aero's key. Check it in Aero on your Mac.")
+        XCTAssertEqual(refused.failure, "Claude didn't accept Aero's key. Check it in Aero on your computer.")
         XCTAssertEqual(StubAPI.requests.count, 1, "a refused key isn't retried")
 
         let none = harness(key: nil)

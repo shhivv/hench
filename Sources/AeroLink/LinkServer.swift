@@ -212,7 +212,7 @@ public final class LinkServer: @unchecked Sendable {
             guard type == "pair" || type == "hello" else { throw LinkError.unauthorized }
             let version = (message["protocol"] as? NSNumber)?.intValue ?? Self.protocolVersion
             guard version == Self.protocolVersion else {
-                throw LinkError.invalid("This version of the Aero app speaks protocol \(version); the Mac speaks \(Self.protocolVersion). Update both.")
+                throw LinkError.invalid("This version of the Aero app speaks protocol \(version); Aero on this computer speaks \(Self.protocolVersion). Update both.")
             }
             var data: [String: Any] = ["mac": ["id": macID, "name": macName], "protocol": Self.protocolVersion]
             let device: PairedDevice

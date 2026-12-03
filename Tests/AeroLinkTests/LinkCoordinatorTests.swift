@@ -143,7 +143,7 @@ final class LinkCoordinatorTests: XCTestCase {
         XCTAssertEqual(answer?["text"] as? String, "Checking the Mac.")
         XCTAssertEqual(answer?["streaming"] as? Bool, false)
         let step = events.last { $0["kind"] as? String == "step" }
-        XCTAssertEqual(step?["title"] as? String, "Checking what's open on the Mac")
+        XCTAssertEqual(step?["title"] as? String, "Checking what's open on the computer")
         XCTAssertEqual(step?["status"] as? String, "done")
         XCTAssertFalse(events.contains { $0["kind"] as? String == "notice" }, "no notices for work that needs no windows")
         let seqs = events.compactMap { $0["seq"] as? Int }

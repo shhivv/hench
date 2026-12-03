@@ -97,7 +97,7 @@ public struct StepDescriber: Sendable {
         case "observe", "commands", "screenshot", "read_text", "settle", "wait":
             return step("Looking at \(appName)", fold: look)
         case "windows", "apps", "status", "host_status", "system_state":
-            return step("Checking what's open on the Mac", fold: "check")
+            return step("Checking what's open on the computer", fold: "check")
         case "app_profile", "script_commands":
             return step("Learning how \(input["app"]?.stringValue ?? appName) works", fold: look)
         case "app_open":
