@@ -3,8 +3,20 @@ import { Image } from 'expo-image';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { LinkError } from '@/link/client';
 import { link } from '@/link/controller';
@@ -15,11 +27,18 @@ import { useLink, type PendingApproval } from '@/state/store';
 
 import { AppTile } from './apps';
 import { Icon } from './Icon';
+import { entrance } from './motion';
+import { PressableScale } from './Moving';
 import { type, usePalette } from './theme';
 
 const NEEDS_AUTHENTICATION: Risk[] = ['purchase', 'delete'];
 
 type Phase = 'hidden' | 'shown' | 'leaving';
+
+/** The sheet rising: quick, and settling without a bounce. */
+const RISE = { mass: 1, stiffness: 300, damping: 32 } as const;
+/** How long an answer given here shows on its button before the sheet goes. */
+const ANSWER_SHOWS_MS = 380;
 
 /** The places approvals can show, bottom to top: the app, then each screen presented over it while it's up. */
 const useHosts = create<{ stack: number[] }>(() => ({ stack: [] }));
@@ -50,7 +69,10 @@ export function ApprovalSheet() {
   const [shown, setShown] = useState<PendingApproval | null>(null);
   const [phase, setPhase] = useState<Phase>('hidden');
   const [modalVisible, setModalVisible] = useState(false);
-  const [progress] = useState(() => new Animated.Value(0));
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(0);
+  // The approval just answered on this phone: its answer shows for a moment before the sheet goes.
+  const [answeredHere, setAnsweredHere] = useState<string | null>(null);
 
   // Which approval is on screen follows the queue: show the next one when idle, keep the shown one current, and leave
   // once it's no longer first (answered, expired, or gone).
@@ -68,23 +90,26 @@ export function ApprovalSheet() {
     }
   }
 
+  const leavingId = phase === 'leaving' ? shown?.event.approval_id : undefined;
+  const lingers = !!leavingId && leavingId === answeredHere;
   useEffect(() => {
     if (phase === 'shown') {
-      progress.setValue(0);
-      Animated.spring(progress, { toValue: 1, damping: 22, stiffness: 220, mass: 1, useNativeDriver: true }).start();
+      progress.value = 0;
+      progress.value = reduced ? withTiming(1, { duration: 220 }) : withSpring(1, RISE);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     } else if (phase === 'leaving') {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
+      const gone = () => {
         setShown(null);
         setPhase('hidden');
-      });
+      };
+      progress.value = withDelay(
+        lingers ? ANSWER_SHOWS_MS : 0,
+        withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) }, (finished) => {
+          if (finished) scheduleOnRN(gone);
+        }),
+      );
     }
-  }, [phase, progress]);
+  }, [phase, progress, reduced, lingers]);
 
   return (
     <Modal visible={modalVisible} transparent animationType="none" statusBarTranslucent onRequestClose={() => {}}>
@@ -94,6 +119,7 @@ export function ApprovalSheet() {
           approval={shown.event}
           progress={progress}
           position={pending.length > 1 ? `1 of ${pending.length}` : null}
+          onAnswering={setAnsweredHere}
         />
       ) : null}
     </Modal>
@@ -104,12 +130,16 @@ function SheetContent({
   approval,
   progress,
   position,
+  onAnswering,
 }: {
   approval: ApprovalEvent;
-  progress: Animated.Value;
+  progress: SharedValue<number>;
   position: string | null;
+  /** Called as this phone answers it. */
+  onAnswering: (approvalId: string) => void;
 }) {
   const colors = usePalette();
+  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const clockOffset = useLink((state) => state.clockOffset);
@@ -148,10 +178,12 @@ function SheetContent({
       }
     }
     setBusy(decision);
+    onAnswering(approval.approval_id);
     try {
       await link.respond(approval.approval_id, decision);
-      if (decision === 'approve') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.notificationAsync(
+        decision === 'approve' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning,
+      );
     } catch (failure) {
       setBusy(null);
       if (failure instanceof LinkError && failure.code === 'not_found') return;
@@ -159,17 +191,27 @@ function SheetContent({
     }
   };
 
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [screenHeight * 0.7, 0] });
+  // It rises from the bottom over a dimmed screen; with Reduce Motion it fades in where it sits.
+  const offscreen = screenHeight * 0.7;
+  const scrim = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const sheet = useAnimatedStyle(() =>
+    reduced
+      ? { opacity: progress.value }
+      : { transform: [{ translateY: interpolate(progress.value, [0, 1], [offscreen, 0]) }] },
+  );
   const imageMaxHeight = Math.min(260, screenHeight * 0.3);
+  // The answer, on its button, once given: a checkmark for Allow, a cross for Don't Allow.
+  const answered = (glyph: 'checkmark' | 'xmark', color: string) => (
+    <Animated.View entering={entrance('pop', reduced)}>
+      <Icon name={glyph} size={20} weight="bold" color={color} />
+    </Animated.View>
+  );
 
   return (
     <View style={styles.root} accessibilityViewIsModal>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: progress }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrim]} />
       <Animated.View
-        style={[
-          styles.sheet,
-          { backgroundColor: colors.sheetBackground, paddingBottom: insets.bottom + 12, transform: [{ translateY }] },
-        ]}
+        style={[styles.sheet, { backgroundColor: colors.sheetBackground, paddingBottom: insets.bottom + 12 }, sheet]}
       >
         <View style={styles.header}>
           <View style={styles.app}>
@@ -224,42 +266,36 @@ function SheetContent({
         ) : null}
 
         <View style={styles.buttons}>
-          <Pressable
+          <PressableScale
             onPress={() => answer('deny')}
             disabled={!!busy || expired}
             accessibilityRole="button"
             accessibilityLabel={`Don’t Allow: ${action}`}
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: colors.fill, opacity: expired ? 0.4 : pressed ? 0.7 : 1 },
-            ]}
+            style={[styles.button, { backgroundColor: colors.fill, opacity: expired || busy === 'approve' ? 0.4 : 1 }]}
           >
             {busy === 'deny' ? (
-              <ActivityIndicator color={colors.label} />
+              answered('xmark', colors.label)
             ) : (
               <Text style={[type.headline, { color: colors.label }]}>Don’t Allow</Text>
             )}
-          </Pressable>
-          <Pressable
+          </PressableScale>
+          <PressableScale
             onPress={() => answer('approve')}
             disabled={!!busy || expired}
             accessibilityRole="button"
             accessibilityLabel={`Allow: ${action}`}
             accessibilityHint={needsAuthentication ? 'Asks for Face ID or your passcode first' : undefined}
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: colors.accent, opacity: expired ? 0.4 : pressed ? 0.8 : 1 },
-            ]}
+            style={[styles.button, { backgroundColor: colors.accent, opacity: expired || busy === 'deny' ? 0.4 : 1 }]}
           >
             {busy === 'approve' ? (
-              <ActivityIndicator color={colors.onAccent} />
+              answered('checkmark', colors.onAccent)
             ) : (
               <View style={styles.allow}>
                 {needsAuthentication ? <Icon name="faceid" size={18} weight="semibold" color={colors.onAccent} /> : null}
                 <Text style={[type.headline, { color: colors.onAccent }]}>Allow</Text>
               </View>
             )}
-          </Pressable>
+          </PressableScale>
         </View>
       </Animated.View>
     </View>
