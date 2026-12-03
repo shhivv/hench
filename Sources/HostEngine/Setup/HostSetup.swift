@@ -13,7 +13,7 @@ public enum HostSetup {
         DriverOperations.register(on: host)
         DataOperations.register(on: host)
         ScriptingOperations.register(on: host)
-        EmailOperations.register(host.operations) { ComposioKeychain.load().map { ComposioClient(account: $0) } }
+        EmailOperations.register(host.operations, mail: MailApp())
         UndoSetup.register(on: host)
         MacChecks.register(on: host)
         // What cleanup puts back: the app and window the user had in front. The clipboard is not read here (macOS

@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self.apiKey = KeychainHelper.getAPIKey()
             self.keyReady = self.apiKey != nil
             if let tokens = KeychainHelper.getCodexTokens() { self.useCodex(tokens) }
+            KeychainHelper.removeComposioKey()
             if !self.isReady, !HostLaunch.headless { self.showSetup() }
         }
 

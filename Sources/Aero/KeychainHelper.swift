@@ -103,4 +103,12 @@ enum KeychainHelper {
     static func deleteCodexTokens() {
         SecItemDelete(codexItem as CFDictionary)
     }
+
+    /// Email used to go through Composio, with its key kept here; it goes through Mail now. Deletes the old key once.
+    static func removeComposioKey() {
+        let done = "ComposioKeyRemoved"
+        guard !UserDefaults.standard.bool(forKey: done) else { return }
+        let status = SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.aero.composio"] as CFDictionary)
+        if status == errSecSuccess || status == errSecItemNotFound { UserDefaults.standard.set(true, forKey: done) }
+    }
 }
