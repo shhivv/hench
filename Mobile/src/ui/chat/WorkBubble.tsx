@@ -73,7 +73,7 @@ function Running({
   const elapsed = work.startedAt ? formatClock(now - work.startedAt) : '';
   const waiting = work.pending;
   const current = work.current;
-  const line = waiting ? `Waiting for you: ${waiting.title}` : current?.title ?? 'Getting started';
+  const line = waiting ? `Waiting for you: ${waiting.title}` : work.note ?? current?.title ?? 'Getting started';
   return (
     <View>
       <Pressable

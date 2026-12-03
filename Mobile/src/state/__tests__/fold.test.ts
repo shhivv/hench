@@ -190,6 +190,43 @@ describe('work on the Mac', () => {
     expect(runningWork(items)?.taskId).toBe('T2');
   });
 
+  it('keeps words between steps out of the chat: the opening line and the reply are the only messages', () => {
+    const narrated = (status: TaskEvent['status']): Event[] => [
+      user('u1', 'Make a tiny cube in Blender', { task_id: 'T4' }),
+      task('T4', status),
+      said('a1', 'T4', 'On it, making a tiny cube in Blender.'),
+      step('s1', 'T4', 'done', 'Blender', 'Pressing Esc'),
+      said('a2', 'T4', 'Popup gone. Clearing the splash now.'),
+      step('s2', 'T4', 'done', 'Blender', 'Clicking Add'),
+      said('a3', 'T4', 'I added a tiny cube.'),
+    ];
+    const running = foldThread(narrated('running'));
+    expect(shape(running)).toEqual(['mine', 'aero', 'work']);
+    expect(find(running, 'work').note).toBe('I added a tiny cube.');
+
+    const done = foldThread(narrated('done'));
+    expect(shape(done)).toEqual(['mine', 'aero', 'work', 'aero']);
+    expect(done.flatMap((item) => (item.type === 'aero' ? [item.event.text] : []))).toEqual([
+      'On it, making a tiny cube in Blender.',
+      'I added a tiny cube.',
+    ]);
+    expect(find(done, 'work').note).toBeUndefined();
+  });
+
+  it('shows a step, not old words, once the next step starts', () => {
+    const work = find(
+      foldThread([
+        task('T5', 'running'),
+        step('s1', 'T5', 'done', 'Blender', 'Pressing Esc'),
+        said('a1', 'T5', 'Splash cleared.'),
+        step('s2', 'T5', 'running', 'Blender', 'Clicking Add'),
+      ]),
+      'work',
+    );
+    expect(work.note).toBeUndefined();
+    expect(work.current?.title).toBe('Clicking Add');
+  });
+
   it('treats work with a running step and no task event yet as running', () => {
     const work = find(foldThread([step('s', 'T3', 'running')]), 'work');
     expect(work.state).toBe('running');
@@ -280,6 +317,24 @@ describe('memory and the web', () => {
     expect(find(done, 'web').running).toBe(false);
   });
 
+  it('keeps words between searches out of the chat, and types while the answer is written', () => {
+    const steps: Event[] = [
+      user('u1', 'Weather in SF?', { task_id: 'T1' }),
+      said('a1', 'T1', 'Let me check.'),
+      search('w1', 'T1', 'done'),
+      said('a2', 'T1', 'That source is stale, trying another.'),
+      search('w2', 'T1', 'done'),
+      said('a3', 'T1', '64° and foggy.', true),
+    ];
+    expect(shape(foldThread([task('T1', 'running'), ...steps]))).toEqual(['mine', 'aero', 'web', 'typing']);
+    expect(shape(foldThread([task('T1', 'done', { ended_at: T0 + 3000 }), ...steps]))).toEqual([
+      'mine',
+      'aero',
+      'web',
+      'aero',
+    ]);
+  });
+
   it('shows the dots again after a search finishes, until Aero answers', () => {
     const items = foldThread([
       user('u1', 'Weather in SF?', { task_id: 'T1' }),
@@ -307,12 +362,12 @@ describe('queued messages', () => {
     const items = foldThread([
       user('u1', 'Email Sam', { task_id: 'T1' }),
       task('T1', 'running'),
+      said('a1', 'T1', 'On it.'),
       step('s1', 'T1', 'running'),
       user('u2', 'and cc Maya', { queued: true }),
       user('u3', 'thanks!', { queued: true }),
-      said('a1', 'T1', 'Sent.'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'work', 'aero', 'mine', 'mine']);
+    expect(shape(items)).toEqual(['mine', 'aero', 'work', 'mine', 'mine']);
     const [, , , second, third] = items.filter((item) => item.type !== 'time') as MineItem[];
     expect(second).toMatchObject({ state: 'queued', showStatus: false, position: 'first' });
     expect(third).toMatchObject({ state: 'queued', showStatus: true, position: 'last' });

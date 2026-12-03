@@ -68,6 +68,8 @@ export type WorkItem = {
   current?: StepEvent;
   /** An approval waiting for the user. */
   pending?: ApprovalEvent;
+  /** While it runs: what Aero said since its latest step, if anything (it reads better than the step). */
+  note?: string;
   /** Known once the task ended. */
   durationMs?: number;
   startedAt?: number;
@@ -145,7 +147,31 @@ type TaskInfo = {
   memories: MemoryEvent[];
   /** Index in `items` just after this task's last words or work (or where its task event appeared). */
   endIndex?: number;
+  /** What Aero said after its latest step, while the task runs: shown on the work, not as a message. */
+  note?: string;
 };
+
+/**
+ * For each task with steps or approvals: where its first and last are in `ordered`, and whether it still runs. Words
+ * after the first and before the last narrate the work; so do words after the last while the task runs.
+ */
+function workSpans(ordered: readonly Event[]): Map<string, { first: number; last: number; running: boolean }> {
+  const spans = new Map<string, { first: number; last: number; running: boolean }>();
+  ordered.forEach((event, index) => {
+    if (!event.task_id) return;
+    if (event.kind === 'step' || event.kind === 'approval') {
+      const span = spans.get(event.task_id);
+      if (span) span.last = index;
+      else spans.set(event.task_id, { first: index, last: index, running: false });
+    }
+  });
+  for (const event of ordered) {
+    if (event.kind !== 'task') continue;
+    const span = spans.get(event.task_id ?? event.id);
+    if (span) span.running = event.status === 'running';
+  }
+  return spans;
+}
 
 /**
  * Turns a thread's events, and the messages still on their way from this phone, into what the chat shows, in order.
@@ -176,7 +202,8 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
 
   const { ordered, waiting } = inTurn(events);
   for (const event of events) seen.add(event.id);
-  for (const event of ordered) {
+  const spans = workSpans(ordered);
+  for (const [index, event] of ordered.entries()) {
     switch (event.kind) {
       case 'user':
         items.push(mineItem(event));
@@ -185,6 +212,13 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
         items.push({ type: 'branch', key: event.id, event });
         break;
       case 'assistant': {
+        const span = event.task_id ? spans.get(event.task_id) : undefined;
+        if (span && index > span.first && (index < span.last || span.running)) {
+          // Words between steps narrate the work: they belong to it, not the chat. The newest, after the latest
+          // step, is the work's line while it runs; once it ends, words after the last step are the reply.
+          if (index > span.last) info(event.task_id!).note = event.text.trim() || undefined;
+          break;
+        }
         if (event.task_id) {
           const task = info(event.task_id);
           task.streaming = task.streaming || event.streaming;
@@ -239,6 +273,10 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
     if (task.work && task.workIndex !== undefined) {
       if (task.onMac) {
         finishWork(task.work, task.task);
+        if (task.work.state === 'running' && task.note) {
+          task.work.note = task.note;
+          task.work.version += `:${task.note.length}`;
+        }
       } else {
         const web = webItem(task.work, task.task);
         items[task.workIndex] = web;
