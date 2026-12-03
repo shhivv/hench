@@ -1,3 +1,4 @@
+import AeroBrowser
 import AeroLink
 import Foundation
 import HostEngine
@@ -52,6 +53,8 @@ final class HostRuntime {
         FollowUpOperation.register(host.operations, store: followUps)
         PhoneOperations.register(host.operations, actions: phone)
         UnlockOperation.register(host.operations, screen: host.screen)
+        // Aero's own browser, made on first use: the web with no screen and nobody looking.
+        BrowserOperations.register(host.operations)
         self.host = host
         Task {
             await host.start()
@@ -84,11 +87,11 @@ final class HostRuntime {
                 let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
-                                       phone: phone, stayAwake: stayAwake)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture)
                 Log.info("Aero Link thinks with the Claude API")
             } else {
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
-                                       phone: phone, stayAwake: stayAwake)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture)
             }
             await link.start()
             stayAwake.start()
@@ -105,6 +108,11 @@ final class HostRuntime {
             linkFailure = "\(error)"
             Log.info("Aero Link could not start: \(error)")
         }
+    }
+
+    /// The live view's picture of Aero's browser, while the work is there.
+    nonisolated static let browserPicture: BrowserPicture = { maxSide, quality in
+        await AeroBrowser.shared.picture(maxSide: maxSide, quality: quality)
     }
 
     /// Aero Cloud runs only in this, the app's own process, and only when the app is signed with the iCloud

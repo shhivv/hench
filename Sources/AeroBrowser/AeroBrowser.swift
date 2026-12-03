@@ -232,6 +232,15 @@ public final class AeroBrowser: NSObject {
         return try await webView.takeSnapshot(configuration: configuration)
     }
 
+    /// The page as a JPEG for the live view, at most `maxSide` pixels on its long side.
+    public func picture(maxSide: Int, quality: Double) async -> (jpeg: Data, width: Int, height: Int, title: String)? {
+        guard let image = try? await snapshot(maxSide: CGFloat(maxSide)),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let bitmap = NSBitmapImageRep(cgImage: cgImage)
+        guard let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality]) else { return nil }
+        return (jpeg, cgImage.width, cgImage.height, title)
+    }
+
     /// What the page asked in alerts and confirms since the last call, answered already.
     public func takeDialogs() -> [String] {
         defer { dialogs = [] }

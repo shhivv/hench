@@ -1,3 +1,4 @@
+import AeroBrowser
 import SwiftUI
 
 /// Started from main.swift, which first handles the bridge and headless modes.
@@ -20,6 +21,8 @@ struct AeroApp: App {
             CommandGroup(after: .windowList) {
                 Button("Aero") { appDelegate.showMain() }
                     .keyboardShortcut("0")
+                // Where the person signs in to sites for Aero.
+                Button("Aero’s Browser") { AeroBrowser.shared.show() }
             }
         }
     }

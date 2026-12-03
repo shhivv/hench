@@ -1,3 +1,4 @@
+import AeroBrowser
 import Foundation
 import HostKit
 
@@ -28,6 +29,9 @@ public struct StepDescriber: Sendable {
     private var emails: [String: (from: String, subject: String)] = [:]
     private var emailOrder: [String] = []
     private var people: [String: String] = [:]
+    /// The names of the controls on the page in Aero's browser, by ref, and the page's site, from what it last read.
+    private var webLabels: [String: String] = [:]
+    private var webSite: String?
     private let lookUpApp: @Sendable (Int32) -> (name: String, bundleID: String?)?
 
     public init(lookUpApp: @escaping @Sendable (Int32) -> (name: String, bundleID: String?)? = { _ in nil }) {
@@ -119,6 +123,7 @@ public struct StepDescriber: Sendable {
             let url = input["url"]?.stringValue ?? ""
             return step("Reading \(Self.host(of: url) ?? "a page")", Self.trim(url, 80), fold: "web")
         case "act": return describeAct(input, step: step)
+        case _ where BrowserOperations.names.contains(name): return describeBrowser(name, input)
         case "run_command":
             let path: [String] = input["path"]?.arrayValue?.compactMap(\.stringValue)
                 ?? input["path"]?.stringValue.map { $0.components(separatedBy: ">").map { $0.trimmingCharacters(in: .whitespaces) } } ?? []
@@ -183,6 +188,33 @@ public struct StepDescriber: Sendable {
             return step("\(action.lowercased().replacingOccurrences(of: "_", with: " ").capitalizedFirst) \(target)", nil, nil)
         }
     }
+
+    /// Steps in Aero's own browser: "Opening united.com", "Clicking “Book now”", "Typing in “Email”".
+    func describeBrowser(_ name: String, _ input: JSONValue) -> Step {
+        func step(_ title: String, _ detail: String? = nil, fold: String? = nil) -> Step {
+            Step(title: title, detail: detail, app: Self.browserApp, windowID: nil, foldKey: fold)
+        }
+        let label = input["ref"]?.stringValue.flatMap { webLabels[$0] }.map { "“\(Self.trim($0, 40))”" }
+        let page = webSite ?? "the page"
+        switch name {
+        case BrowserOperations.open:
+            let url = input["url"]?.stringValue ?? ""
+            return step("Opening \(Self.host(of: url.contains("://") ? url : "https://" + url) ?? "a page")", Self.trim(url, 80))
+        case BrowserOperations.read, BrowserOperations.snapshot: return step("Looking at \(page)", fold: "browser")
+        case BrowserOperations.click: return step("Clicking \(label ?? "on \(page)")")
+        case BrowserOperations.type:
+            let text = input["text"]?.stringValue.map { Self.trim($0, 60) }
+            return step(label.map { "Typing in \($0)" } ?? "Typing on \(page)", text)
+        case BrowserOperations.select:
+            let option = input["option"]?.stringValue ?? input["options"]?.arrayValue?.first?.stringValue
+            return step(option.map { "Choosing “\(Self.trim($0, 40))”" + (label.map { " in \($0)" } ?? "") } ?? "Choosing \(label ?? "an option")")
+        case BrowserOperations.scroll: return step("Scrolling \(page)", fold: "browser")
+        case BrowserOperations.back: return step("Going back")
+        default: return step("Going forward")
+        }
+    }
+
+    static let browserApp = LinkApp(name: BrowserOperations.appName)
 
     /// Steps on their iPhone, and places and the weather: no app on the Mac. "Timer set for 10 minutes", "Alarm set for
     /// 7:00 on weekdays", "Checking the weather in Chennai", "Finding coffee near you", "Directions to the airport".
@@ -290,6 +322,7 @@ public struct StepDescriber: Sendable {
     public mutating func learn(tool: String, input: JSONValue, output: JSONValue?) {
         guard let output else { return }
         if Self.bareName(tool).hasPrefix("email_") { learnEmails(output) }
+        if BrowserOperations.names.contains(Self.bareName(tool)) { learnPage(output) }
         var results = [output]
         if let fresh = output["snapshot_result"] ?? output["fresh"] { results.append(fresh) }
         for result in results {
@@ -309,6 +342,18 @@ public struct StepDescriber: Sendable {
             snapshots[id] = SnapshotInfo(pid: result["pid"]?.intValue.map(Int32.init), windowID: result["window_id"]?.intValue.map(UInt32.init),
                                          application: result["application"]?.stringValue, labels: labels)
             if snapshotOrder.count > 12 { snapshots[snapshotOrder.removeFirst()] = nil }
+        }
+    }
+
+    /// The page's site, and its controls' names from the lines Aero's browser read (`[e12] button "Book now"`).
+    private mutating func learnPage(_ output: JSONValue) {
+        if let url = output["url"]?.stringValue { webSite = Self.host(of: url) }
+        guard let page = output["page"]?.stringValue else { return }
+        if webLabels.count > 600 { webLabels = [:] }
+        for line in page.split(separator: "\n") where line.hasPrefix("[") {
+            guard let close = line.firstIndex(of: "]"), let open = line.firstIndex(of: "\""),
+                  let end = line[line.index(after: open)...].firstIndex(of: "\"") else { continue }
+            webLabels[String(line[line.index(after: line.startIndex)..<close])] = String(line[line.index(after: open)..<end])
         }
     }
 

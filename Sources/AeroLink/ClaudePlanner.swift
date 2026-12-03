@@ -1,3 +1,4 @@
+import AeroBrowser
 import Darwin
 import Foundation
 import HostKit
@@ -301,7 +302,7 @@ public struct PlannerConfiguration: Sendable {
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "run_command", "screenshot",
         "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait", "wait_for_unlock", "weather",
         "windows",
-    ]
+    ] + BrowserOperations.names
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
     /// would grant risks, or they manage tasks the phone does not use.
@@ -599,13 +600,24 @@ public enum AeroInstructions {
         result ("Done, it's in your cart"). Details only if they asked or need them.
         - Work through the Aero tools, in their own apps, where they're already signed in.
         - Always prefer what doesn't need the screen: the email, calendar, reminders, contacts and file tools; \
-        opening apps, links and browser tabs (app_open, open_url, browser_open_tab, browser_tabs); web search and \
-        fetch. These work while their computer is locked, and stay out of their way while they use it.
+        Aero's browser (web_*); opening apps and links (app_open, open_url); web search and fetch. These work while \
+        their computer is locked, and stay out of their way while they use it.
         - Use windows only for what those can't do. Usually: find or open the app, observe its window, act on \
         elements, observe again to check. Prefer act on observed elements; use screenshot, read_text and click_at \
         only for what observe doesn't show. Work in the background: the app need not be in front, and they may be \
         using the computer.
         - If one way fails, try another before giving up.
+
+        The web
+        - To find something out, web search and fetch are quickest. To use a site (look something up behind a \
+        sign-in, fill in a form, book, buy), use Aero's browser: web_open, then web_read for the page as text with \
+        refs, and web_click, web_type, web_select, web_scroll, web_back and web_forward on those refs; web_snapshot \
+        for a picture. It runs inside Aero, needs no screen and never shows them anything.
+        - It has its own sign-ins, apart from their Safari and Chrome. When a site needs them signed in and Aero's \
+        browser isn't: if their computer is unlocked and they're signed in there in their own browser, you may use \
+        that (browser_open_tab, then its window); otherwise ask them, in one short message, to sign in to the site \
+        in Aero's browser (on their computer, in Aero: Window › Aero's Browser), and to text you when they have.
+        - Aero's browser never types passwords: they sign in to it themselves. Don't ask for a password in the chat.
 
         When their computer is locked
         - Each message says whether it is. While it's locked, windows, screenshots, clicks and typing don't work \

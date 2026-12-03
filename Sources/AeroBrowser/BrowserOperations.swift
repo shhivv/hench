@@ -94,7 +94,7 @@ public enum BrowserOperations {
             if control.role == "password" {
                 throw HostError(.policyDenied, """
                 That's a password field. Aero never types passwords: ask them to sign in to \(host) in Aero's browser \
-                (on their computer, Aero's menu › Aero's Browser), then to text you again.
+                (on their computer, in Aero: Window › Aero's Browser), then to text you again.
                 """)
             }
             guard control.isTextField else { throw HostError.invalidArguments("“\(control.name)” isn't a text field: click it, or use web_select") }
@@ -215,7 +215,7 @@ public enum BrowserOperations {
         if let site = page.signIn {
             output["sign_in"] = .string("""
             This page asks to sign in to \(site). If the task needs it, don't try: ask them to sign in to \(site) in \
-            Aero's browser (on their computer, Aero's menu › Aero's Browser) and to text you when they have. While \
+            Aero's browser (on their computer, in Aero: Window › Aero's Browser) and to text you when they have. While \
             their computer is unlocked you may instead use their own browser, if they're signed in there.
             """)
         }

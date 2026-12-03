@@ -1,3 +1,4 @@
+import AeroBrowser
 import CoreGraphics
 import CryptoKit
 import Foundation
@@ -48,6 +49,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     static let longestUnlockWait: TimeInterval = 24 * 60 * 60
     /// Keeps the computer awake: plugged in, always (unless turned off); on battery, while a task runs.
     private let stayAwake: StayAwake?
+    /// A picture of the page in Aero's browser, for the live view while the work is there.
+    private let browserPicture: BrowserPicture?
     /// What Aero texts, once, when work has to wait for their computer to be unlocked.
     static let waitingText = "Your computer's locked, so I'll do this as soon as it's unlocked."
 
@@ -71,6 +74,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         /// Tool calls on Aero's own memory and files: kept out of the steps. The value says whether it writes.
         var memoryCalls: [String: Bool] = [:]
         var liveTarget: (pid: Int32?, windowID: UInt32?)?
+        /// The work is in Aero's own browser: the live view shows its page.
+        var liveBrowser = false
         var lastFrame: Int?
         var frameSeq = 0
         /// The last picture given to phones watching through iCloud, and when.
@@ -96,24 +101,26 @@ public actor LinkCoordinator: LinkServerDelegate {
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, aeroExecutable: String, version: String,
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
                 home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(), screen: ScreenLockSource? = nil,
-                unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil) {
+                unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil, browserPicture: BrowserPicture? = nil) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
         self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
-                  phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake)
+                  phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake, browserPicture: browserPicture)
     }
 
     /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts. `screen` is the
     /// host's unless given (tests); `unlockSettle` is how long after an unlock waiting work starts.
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
                 model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(),
-                screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil) {
+                screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil,
+                browserPicture: BrowserPicture? = nil) {
         self.host = host
         self.phone = phone
         self.screen = screen ?? host.screen
         self.unlockSettle = unlockSettle
         self.stayAwake = stayAwake
+        self.browserPicture = browserPicture
         self.version = version
         self.harness = harness
         self.home = home
@@ -268,7 +275,13 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// A picture of the window the person's running task works in, taken now; nil when nothing runs, it hasn't worked
     /// in a window yet, or the window can't be captured (no Screen Recording permission, closed).
     public func livePicture(maxSide: Int = 1200) async -> LinkFrame? {
-        guard let run = running, !runningHidden, let target = run.liveTarget,
+        guard let run = running, !runningHidden else { return nil }
+        if run.liveBrowser {
+            guard let frame = await browserFrame(maxSide: maxSide, quality: 0.7) else { return nil }
+            return LinkFrame(taskID: run.taskID, app: BrowserOperations.appName, window: frame.title, width: frame.width, height: frame.height,
+                             seq: 0, at: LinkClock.nowMs(), jpeg: frame.jpeg)
+        }
+        guard let target = run.liveTarget,
               let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID),
               let frame = await WindowFrames.capture(windowID: windowID, maxSide: maxSide, quality: 0.7) else { return nil }
         let app = target.pid.flatMap { RunningApps.info($0)?.name } ?? ""
@@ -795,7 +808,12 @@ public actor LinkCoordinator: LinkServerDelegate {
             event.windowID = step.windowID
             event.status = "running"
             emit(event, in: run.threadID)
-            if let window = run.describer.window(of: input, output: nil) { run.liveTarget = window }
+            if BrowserOperations.names.contains(name) {
+                run.liveBrowser = true
+            } else if let window = run.describer.window(of: input, output: nil) {
+                run.liveTarget = window
+                run.liveBrowser = false
+            }
         case .toolFinished(let id, let output, let isError):
             if let task = run.unlockCalls.removeValue(forKey: id) {
                 // Asked twice in a turn for different things: both wait.
@@ -1000,25 +1018,36 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// The live picture of the window the task works in: to phones on the local network that watch, up to 3 a second;
     /// and to the observer (for phones watching through iCloud), at most one every `cloudFrameInterval`.
     private func sendLiveFrame() async {
-        guard let run = running, !runningHidden, let target = run.liveTarget else { return }
+        guard let run = running, !runningHidden, run.liveBrowser || run.liveTarget != nil else { return }
         let now = Date()
         cloudWatchers = cloudWatchers.filter { $0.value > now }
         let toPhones = server.hasWatchers
         let toCloud = observer != nil && !cloudWatchers.isEmpty
             && now.timeIntervalSince(run.lastCloudFrameAt ?? .distantPast) >= Self.cloudFrameInterval
-        guard toPhones || toCloud, let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID) else { return }
-        guard let frame = await WindowFrames.capture(windowID: windowID, maxSide: 900, quality: 0.6) else {
-            if !PermissionsReport.current().screenRecording, running?.toldScreenRecording == false {
-                running?.toldScreenRecording = true
-                emit(.notice("\(run.taskID)-screen", "info",
-                             "To show the window live, give Aero Screen Recording permission on the computer: System Settings › Privacy & Security › Screen & System Audio Recording.",
-                             taskID: run.taskID, settingsPane: "screen_recording"), in: run.threadID)
+        guard toPhones || toCloud else { return }
+        let frame: WindowFrames.Frame
+        let app: String
+        if run.liveBrowser {
+            // Aero's own browser: its page, which needs no Screen Recording and no screen.
+            guard let picture = await browserFrame(maxSide: 900, quality: 0.6) else { return }
+            frame = picture
+            app = BrowserOperations.appName
+        } else {
+            guard let target = run.liveTarget, let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID) else { return }
+            guard let captured = await WindowFrames.capture(windowID: windowID, maxSide: 900, quality: 0.6) else {
+                if !PermissionsReport.current().screenRecording, running?.toldScreenRecording == false {
+                    running?.toldScreenRecording = true
+                    emit(.notice("\(run.taskID)-screen", "info",
+                                 "To show the window live, give Aero Screen Recording permission on the computer: System Settings › Privacy & Security › Screen & System Audio Recording.",
+                                 taskID: run.taskID, settingsPane: "screen_recording"), in: run.threadID)
+                }
+                return
             }
-            return
+            frame = captured
+            app = target.pid.flatMap { RunningApps.info($0)?.name } ?? ""
         }
         let fingerprint = frame.jpeg.hashValue
         guard running?.taskID == run.taskID else { return }
-        let app = target.pid.flatMap { RunningApps.info($0)?.name } ?? ""
         if toPhones, running?.lastFrame != fingerprint {
             running?.lastFrame = fingerprint
             running?.frameSeq += 1
@@ -1036,6 +1065,12 @@ public actor LinkCoordinator: LinkServerDelegate {
             observer?(.frame(LinkFrame(taskID: run.taskID, app: app, window: frame.title, width: frame.width, height: frame.height,
                                        seq: running?.frameSeq ?? 0, at: LinkClock.nowMs(), jpeg: frame.jpeg)))
         }
+    }
+
+    /// The page in Aero's browser, as a live frame.
+    private func browserFrame(maxSide: Int, quality: Double) async -> WindowFrames.Frame? {
+        guard let browserPicture, let picture = await browserPicture(maxSide, quality) else { return nil }
+        return WindowFrames.Frame(jpeg: picture.jpeg, width: picture.width, height: picture.height, title: picture.title)
     }
 
     // MARK: Threads

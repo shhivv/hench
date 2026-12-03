@@ -1,3 +1,4 @@
+import AeroBrowser
 import AeroLink
 import AppKit
 import SwiftUI
@@ -181,6 +182,13 @@ private struct SettingsView: View {
                     row(setup.textsFirst, "Text me first", setup.textsFirstLine) {
                         Toggle("", isOn: Binding(get: { setup.textsFirst }, set: { setup.setTextsFirst($0) }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
+                }
+
+                section("Aero’s Browser") {
+                    row(true, "Sites Aero uses for you", "Sign in here once, and Aero can use the site even while you’re away") {
+                        Button("Open…") { AeroBrowser.shared.show() }
+                            .buttonStyle(PillButtonStyle())
                     }
                 }
 

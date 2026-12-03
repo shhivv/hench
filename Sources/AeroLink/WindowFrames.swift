@@ -7,6 +7,10 @@ import MacDisplay
 import MacSystem
 import UniformTypeIdentifiers
 
+/// A picture of the page in Aero's browser, for the live view: a JPEG at most `maxSide` on its long side, its size,
+/// and the page's title.
+public typealias BrowserPicture = @Sendable (_ maxSide: Int, _ quality: Double) async -> (jpeg: Data, width: Int, height: Int, title: String)?
+
 /// Pictures of a Mac window for the phone: the live view and approvals.
 enum WindowFrames {
     struct Frame {
