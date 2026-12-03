@@ -17,13 +17,14 @@ public enum AeroErase {
     /// Erases (`local`) when asked to by the last run, and then forgets the request. Returns whether it erased.
     @discardableResult
     public static func finishIfRequested(support: URL, home: URL, plannerDirectories: [URL], defaultsDomains: [String],
+                                         keepingDefaults kept: Set<String> = [],
                                          claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser
                                              .appendingPathComponent(".claude", isDirectory: true),
                                          fileManager: FileManager = .default) -> Bool {
         let marker = marker(support: support)
         guard fileManager.fileExists(atPath: marker.path) else { return false }
         local(support: support, home: home, plannerDirectories: plannerDirectories, defaultsDomains: defaultsDomains,
-              claudeHome: claudeHome, fileManager: fileManager)
+              keepingDefaults: kept, claudeHome: claudeHome, fileManager: fileManager)
         try? fileManager.removeItem(at: marker)
         return true
     }
@@ -41,9 +42,11 @@ public enum AeroErase {
     /// Deletes Aero's state (`support`: the conversation, paired phones, sessions, history), its home (`home`: what it
     /// remembers about the person and the files it saved), the transcripts Claude Code kept of the planner's sessions
     /// run in `plannerDirectories`, and Aero's settings in `defaultsDomains` (the current bundle ID's and the earlier
-    /// ones', which would otherwise be copied back on the next launch). Returns the paths it could not delete.
+    /// ones', which would otherwise be copied back on the next launch), but for the keys in `kept`: what Aero noted
+    /// about macOS, which erasing doesn't change. Returns the paths it could not delete.
     @discardableResult
     public static func local(support: URL, home: URL, plannerDirectories: [URL], defaultsDomains: [String],
+                             keepingDefaults kept: Set<String> = [],
                              claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser
                                  .appendingPathComponent(".claude", isDirectory: true),
                              fileManager: FileManager = .default) -> [String] {
@@ -54,7 +57,7 @@ public enum AeroErase {
         }
         for domain in defaultsDomains {
             let user = kCFPreferencesCurrentUser, host = kCFPreferencesAnyHost
-            let keys = CFPreferencesCopyKeyList(domain as CFString, user, host) as? [String] ?? []
+            let keys = (CFPreferencesCopyKeyList(domain as CFString, user, host) as? [String] ?? []).filter { !kept.contains($0) }
             guard !keys.isEmpty else { continue }
             CFPreferencesSetMultiple(nil, keys as CFArray, domain as CFString, user, host)
             CFPreferencesSynchronize(domain as CFString, user, host)

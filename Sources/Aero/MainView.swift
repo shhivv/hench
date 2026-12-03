@@ -116,14 +116,16 @@ private struct SettingsView: View {
                 }
 
                 section("Permissions") {
-                    row(setup.accessibilityReady, "Accessibility", setup.accessibilityReady ? "Enabled" : "Needed to use the apps on this computer") {
-                        Button(setup.accessibilityReady ? "Open Settings" : "Enable") {
+                    row(setup.accessibilityReady, "Accessibility",
+                        permissionLine(setup.accessibilityReady, .accessibility, needed: "Needed to use the apps on this computer")) {
+                        Button(setup.accessibilityReady || setup.askedMacOS(for: .accessibility) ? "Open Settings" : "Enable") {
                             if setup.accessibilityReady { setup.openPrivacySettings("Privacy_Accessibility") } else { setup.promptAccessibility() }
                         }.buttonStyle(PillButtonStyle(prominent: !setup.accessibilityReady))
                     }
                     divider
-                    row(setup.screenReady, "Screen Recording", setup.screenReady ? "Enabled" : "Lets Aero see the windows it works in") {
-                        Button(setup.screenReady ? "Open Settings" : "Enable") {
+                    row(setup.screenReady, "Screen Recording",
+                        permissionLine(setup.screenReady, .screenRecording, needed: "Lets Aero see the windows it works in")) {
+                        Button(setup.screenReady || setup.askedMacOS(for: .screenRecording) ? "Open Settings" : "Enable") {
                             if setup.screenReady { setup.openPrivacySettings("Privacy_ScreenCapture") } else { setup.promptScreenRecording() }
                         }.buttonStyle(PillButtonStyle(prominent: !setup.screenReady))
                     }
@@ -210,6 +212,15 @@ private struct SettingsView: View {
             return planner.kind == "claude_api" ? "Ready, with your Claude API key" : "Ready, with Claude Code on your Claude plan"
         }
         return planner.detail ?? "Not ready yet"
+    }
+
+    /// How a permission stands: once macOS has asked, where to turn it on, since a System Settings window that was
+    /// already open may not list Aero yet.
+    private func permissionLine(_ ready: Bool, _ permission: PermissionAsking.Permission, needed: String) -> String {
+        if ready { return "Enabled" }
+        return setup.askedMacOS(for: permission)
+            ? "Turn on Aero in System Settings. Not in the list? Quit System Settings and try again."
+            : needed
     }
 
     private var pairedPhones: Int { HostRuntime.shared.link?.pairing.devices.count ?? 0 }

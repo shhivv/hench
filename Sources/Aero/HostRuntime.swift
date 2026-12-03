@@ -138,7 +138,8 @@ final class HostRuntime {
         let linkDirectory = HostPaths.supportDirectory.appendingPathComponent("Link", isDirectory: true)
         return AeroErase.finishIfRequested(support: HostPaths.supportDirectory, home: AeroHome().root,
                                            plannerDirectories: [linkDirectory.appendingPathComponent("planner", isDirectory: true)],
-                                           defaultsDomains: [HostConfig.domain] + HostConfig.legacyDomains)
+                                           defaultsDomains: [HostConfig.domain] + HostConfig.legacyDomains,
+                                           keepingDefaults: Set(PermissionAsking.keys))
     }
 
     func stop() async {

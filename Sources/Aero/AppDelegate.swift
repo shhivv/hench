@@ -245,15 +245,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     // MARK: - Onboarding
 
-    func promptAccessibility() {
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if !AXIsProcessTrustedWithOptions(opts) { openPrivacySettings("Privacy_Accessibility") }
-        refreshPermissions()
+    private let permissionAsking = PermissionAsking()
+
+    /// Whether macOS has already shown its prompt for `permission`, so asking again opens System Settings instead.
+    func askedMacOS(for permission: PermissionAsking.Permission) -> Bool {
+        permissionAsking.next(permission) == .openSettings
     }
 
+    /// The first time, macOS's own prompt (it has its own "Open System Settings" button); after that, System Settings.
+    func promptAccessibility() {
+        defer { refreshPermissions() }
+        guard !AXIsProcessTrusted() else { return }
+        switch permissionAsking.next(.accessibility) {
+        case .macOSPrompts:
+            permissionAsking.asked(.accessibility)
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(options)
+        case .openSettings:
+            openPrivacySettings("Privacy_Accessibility")
+        }
+    }
+
+    /// The first time, macOS's own prompt (it has its own "Open System Settings" button); after that, System Settings.
     func promptScreenRecording() {
-        if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-        if !CGPreflightScreenCaptureAccess() { openPrivacySettings("Privacy_ScreenCapture") }
-        refreshPermissions()
+        defer { refreshPermissions() }
+        guard !CGPreflightScreenCaptureAccess() else { return }
+        switch permissionAsking.next(.screenRecording) {
+        case .macOSPrompts:
+            permissionAsking.asked(.screenRecording)
+            _ = CGRequestScreenCaptureAccess()
+        case .openSettings:
+            openPrivacySettings("Privacy_ScreenCapture")
+        }
     }
 }

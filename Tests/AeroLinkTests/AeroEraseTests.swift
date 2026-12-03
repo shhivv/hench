@@ -78,6 +78,21 @@ final class AeroEraseTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: support.path))
     }
 
+    func testKeptDefaultsSurvive() {
+        let user = kCFPreferencesCurrentUser, host = kCFPreferencesAnyHost
+        CFPreferencesSetValue("TextsFirst" as CFString, false as CFBoolean, domain as CFString, user, host)
+        CFPreferencesSetValue("AskedMacOSForScreenRecording" as CFString, "signature" as CFString, domain as CFString, user, host)
+        CFPreferencesSynchronize(domain as CFString, user, host)
+        let missing = root.appendingPathComponent("missing", isDirectory: true)
+
+        AeroErase.local(support: missing, home: missing, plannerDirectories: [], defaultsDomains: [domain],
+                        keepingDefaults: ["AskedMacOSForScreenRecording"], claudeHome: missing)
+
+        XCTAssertNil(CFPreferencesCopyValue("TextsFirst" as CFString, domain as CFString, user, host))
+        XCTAssertEqual(CFPreferencesCopyValue("AskedMacOSForScreenRecording" as CFString, domain as CFString, user, host) as? String,
+                       "signature", "what Aero noted about macOS stays, as macOS's own records do")
+    }
+
     func testErasingTwiceIsFine() {
         let missing = root.appendingPathComponent("missing", isDirectory: true)
         XCTAssertEqual(AeroErase.local(support: missing, home: missing, plannerDirectories: [missing], defaultsDomains: [domain],
