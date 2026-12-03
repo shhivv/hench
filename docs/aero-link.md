@@ -240,9 +240,10 @@ in a row are folded into one "Looking at Mail" step.
 
 ## Signing in from the iPhone
 
-When a page in the browser Aero works in needs the person to sign in, the planner calls `request_sign_in` with a
-reason ("To check your GitHub notifications"). Aero reads the sign-in form on the page (its host, and whether it has a
-username, a password or a one-time code field) and asks in the conversation with a `sign_in` event: "Sign in to
+When a page in Aero's browser (aero-sdk.md) needs the person to sign in, `web_read` says so (`sign_in`) and the
+planner calls `request_sign_in` with a reason ("To check your GitHub notifications"). Aero reads the sign-in form on
+the page (its host, and whether it has a username, a password or a one-time code field, through `BrowserSignIn`, the
+`SignInFilling` over `AeroBrowser`) and asks in the conversation with a `sign_in` event: "Sign in to
 github.com", the reason, and the fields. The planner's call waits for the answer, as an approval does, costing no
 planner turns. It ends after **5 minutes** (`expired`), when the person cancels, or when the task is stopped or ends
 (`cancelled`).
@@ -260,7 +261,9 @@ The phone shows a card with native fields that iOS AutoFill fills from Apple Pas
 The planner never sees what the person enters, only how it ended (`{signed_in, site, message}`). A site that offers
 only a passkey has no form to fill: the call says so, and Aero tells them it can't be done from the phone. Signing in
 is offered only while a task of the person's runs (the card needs a conversation), and only when this Mac has a
-browser to sign in to: without one the tool isn't offered.
+browser to sign in to: without one the tool isn't offered. Aero's browser needs no screen, so it works while the
+computer is locked. Signing in on the computer itself (Window › Aero's Browser) is the fallback, only when no phone
+can answer or the site needs a passkey.
 
 What the person enters is never kept. It travels only in `sign_in.respond`: on the local network inside the TLS
 socket, and through iCloud only in an encrypted field of a `Command` that the Mac deletes as soon as it reads it

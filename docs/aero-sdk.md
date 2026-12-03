@@ -91,8 +91,8 @@ presses Return), `web_select` (a list's option by label or value), `web_scroll` 
 `web_back`, `web_forward` and `web_snapshot` (a PNG). Actions return the page as it is afterwards unless `read` is
 false. Refs last while the page does; a ref from a page that has gone fails `stale_state`. Password fields, fields
 marked `one-time-code` or `cc-number`/`cc-csc`/`cc-exp`, and fields a sign-in filled only ever read as `(filled)` or
-`(empty)`, and `web_type` refuses a password field (`policy_denied`): the person signs in to sites in the browser's
-window (Window › Aero's Browser, or Settings). Reading is `observe`; acting is `act` aimed at "Aero's browser", so the
+`(empty)`, and `web_type` refuses a password field (`policy_denied`): the person signs in from their iPhone
+(`request_sign_in`, aero-link.md), or else in the browser's window (Window › Aero's Browser, or Settings). Reading is `observe`; acting is `act` aimed at "Aero's browser", so the
 usual policy and approvals apply: a click or Return that submits a form is judged by the control's label, the form's
 name and where it goes (`/checkout`, `/send`, `delete-account`), and the submit button's label, with "book", "book
 now", "reserve" and "confirm booking" counted as `purchase`; any other click by its label alone. Pages keep running
