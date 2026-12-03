@@ -4,7 +4,7 @@ import CoreImage.CIFilterBuiltins
 import ServiceManagement
 import SwiftUI
 
-/// What the Pair iPhone window shows: the pairing code, the phones paired, and whether the planner is ready.
+/// What the Pair iPhone window shows: the pairing code, the phones paired, and whether Claude is ready to think.
 @MainActor
 final class PairPhoneModel: ObservableObject {
     @Published var link: String?
@@ -20,6 +20,10 @@ final class PairPhoneModel: ObservableObject {
 
     var coordinator: LinkCoordinator? { HostRuntime.shared.link }
     var failure: String? { HostRuntime.shared.linkFailure }
+    /// iPhones on the person's Apple ID find Aero through iCloud, without the code.
+    var throughICloud: Bool {
+        HostRuntime.shared.cloud != nil && UserDefaults.standard.object(forKey: CloudSync.allowsPhonesKey) as? Bool ?? true
+    }
 
     func start() {
         newCode()
@@ -53,7 +57,7 @@ final class PairPhoneModel: ObservableObject {
         Task { planner = await coordinator.plannerStatus }
     }
 
-    /// Your phone can only reach the Mac while Aero runs, so it should start with the Mac.
+    /// Aero answers texts only while it runs on this computer, so it can open when the person logs in.
     func setOpensAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -77,7 +81,7 @@ struct PairPhoneView: View {
         VStack(spacing: 18) {
             VStack(spacing: 6) {
                 Text("Pair your iPhone").font(.title2.weight(.semibold))
-                Text("Open Aero on your iPhone and scan this code. Your phone can then run tasks on this Mac, watch them, and approve anything risky.")
+                Text(intro)
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             code
@@ -88,7 +92,7 @@ struct PairPhoneView: View {
             Toggle(isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Open Aero when you log in").font(.callout)
-                    Text(model.loginItemError ?? "Your iPhone can reach this Mac only while Aero is open.")
+                    Text(model.loginItemError ?? "Aero answers your texts only while it’s open on this computer.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -119,11 +123,16 @@ struct PairPhoneView: View {
         } else {
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(model.failure.map { "Aero Link isn't running: \($0)" } ?? "Starting Aero Link…")
+                Text(model.failure.map { "Aero can’t hear from your iPhone right now: \($0)" } ?? "Getting ready…")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(height: 244)
         }
+    }
+
+    private var intro: String {
+        let code = "Open Aero on your iPhone and scan this code. Then you text Aero from your iPhone, and Aero can use this computer for you."
+        return model.throughICloud ? code + " An iPhone on your Apple ID needs no code: it finds Aero through iCloud." : code
     }
 
     private var expiry: String {
@@ -167,13 +176,19 @@ struct PairPhoneView: View {
             Image(systemName: model.planner?.available == true ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(model.planner?.available == true ? .green : .orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.planner?.available == true ? "Plans with Claude Code, on your Claude plan" : "The planner isn't ready")
+                Text(thinking)
                     .font(.callout)
                 Text(model.planner?.detail ?? model.planner?.model ?? "Checking…").font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
         }
+    }
+
+    private var thinking: String {
+        guard let planner = model.planner else { return "Claude" }
+        guard planner.available else { return "Claude isn’t ready" }
+        return planner.kind == "claude_api" ? "Thinks with Claude, with your Claude API key" : "Thinks with Claude Code, on your Claude plan"
     }
 }
 
