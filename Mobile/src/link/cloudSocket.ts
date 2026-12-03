@@ -7,7 +7,7 @@ import { CLIENT_ERRORS, Connection, LinkError } from './client';
 import { CLOUD_HOST, cloud, parseJSON, type CloudChange, type CloudRecord } from './cloud';
 import {
   isEvent,
-  isWebStep,
+  isWorkStep,
   PROTOCOL_VERSION,
   type Event,
   type FramePush,
@@ -365,7 +365,7 @@ export function tasksOf(events: readonly CloudRecord[]): TaskSummary[] {
     byTask.set(event.task_id, entry);
     if (event.kind === 'task') entry.task = event;
     else if (event.kind === 'user' && entry.asked === undefined) entry.asked = event.text;
-    else if (event.kind === 'step' && !isWebStep(event)) entry.steps.push(event);
+    else if (event.kind === 'step' && isWorkStep(event)) entry.steps.push(event);
   }
   const tasks: TaskSummary[] = [];
   for (const [taskId, entry] of byTask) {

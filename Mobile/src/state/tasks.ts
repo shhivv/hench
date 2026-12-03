@@ -1,4 +1,4 @@
-import { isWebStep, type Event, type StepEvent, type TaskSummary } from '@/link/protocol';
+import { isWorkStep, type Event, type StepEvent, type TaskSummary } from '@/link/protocol';
 
 import { appsOf } from './fold';
 
@@ -25,7 +25,7 @@ export function applyToTasks(
   const { threadId, event, isNew, threadEvents } = change;
   const taskId = event.task_id;
   if (!taskId || (event.kind !== 'step' && event.kind !== 'task')) return tasks;
-  if (event.kind === 'step' && isWebStep(event)) return tasks;
+  if (event.kind === 'step' && !isWorkStep(event)) return tasks;
   const index = tasks.findIndex((task) => task.task_id === taskId);
 
   if (event.kind === 'task') {
@@ -59,7 +59,7 @@ export function applyToTasks(
   }
 
   const steps = threadEvents.filter(
-    (other): other is StepEvent => other.kind === 'step' && other.task_id === taskId && !isWebStep(other),
+    (other): other is StepEvent => other.kind === 'step' && other.task_id === taskId && isWorkStep(other),
   );
   const taskEvent = threadEvents.find((other) => other.kind === 'task' && other.task_id === taskId);
   const asked = threadEvents.find((other) => other.kind === 'user' && other.task_id === taskId);

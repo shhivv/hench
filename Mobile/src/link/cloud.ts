@@ -153,6 +153,12 @@ class CloudCopy {
     return AeroCloud ? AeroCloud.deleteReply(name) : Promise.resolve();
   }
 
+  /** A record this phone is done with that someone else deletes (an `Action`): gone from the copy, kept in iCloud. */
+  forget(name: string): Promise<void> {
+    this.records.delete(name);
+    return AeroCloud ? AeroCloud.forget(name) : Promise.resolve();
+  }
+
   saveDevice(id: string, info: object): Promise<void> {
     return AeroCloud ? AeroCloud.saveDevice(id, JSON.stringify(info)) : Promise.resolve();
   }

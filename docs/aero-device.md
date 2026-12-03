@@ -32,6 +32,22 @@ What the Mac sends the phone, exactly:
   `workflow:`) may do anything, so the Mac asks the person first, as an approval ("Run a shortcut on your iPhone?",
   "Runs the shortcut “Morning” on your iPhone"), and sends it only once approved.
 
+What the phone answers (`data`; absent fields are left out):
+
+- `iphone_timer` set: `{id, label?, seconds, ends_at, state}`; list: `{timers: [those]}`; cancel: `{cancelled: id}`.
+- `iphone_alarm` set: `{id, label?, time ("HH:mm"), repeats?, fires_at, state}`; list: `{alarms: [those]}`;
+  cancel: `{cancelled: id}`. `state` is `scheduled`, `countdown` (a timer, or a snoozed alarm), `paused` or
+  `alerting`. A cancel or a list never asks for permission (nothing to list then); an unknown id is `invalid`.
+- `iphone_location`: `{latitude, longitude, accuracy_m, at, place?}`. A fix is waited for 10 seconds at most (then
+  `timeout`); the place is looked up for 4 seconds at most, and left out if not found by then.
+- `iphone_open`: `{opened: url}`, answered before the link opens (the app leaves the front then). `http(s):`,
+  `maps:`, `shortcuts:` and `workflow:` links are checked first: `failed` when nothing on the phone opens one.
+
+On the phone, a timer counts down on the Lock Screen and in the Dynamic Island (AlarmKit's Live Activity, from the
+app's widget extension) and rings with Stop and Repeat; an alarm rings with Stop and Snooze (9 minutes).
+`iphone_location` and `iphone_open` need the app in front (location is "while using the app"): otherwise they fail
+with `unavailable`. An action id is done once, whichever way it came.
+
 ## The Mac asking the iPhone
 
 The planner's iPhone tools are Aero SDK operations on the Mac that ask a phone to do the work and wait for its
@@ -50,8 +66,11 @@ id (answered already, or timed out) or the id was asked of another phone.
 
 **Through iCloud** (docs/aero-cloud.md), the Mac saves an `Action` record (`action.<mac>.<uuid>`; plain `mac`,
 `device` (the phone's own id), `at`; encrypted `json` = the push above) and the phone answers with an
-`action.result` `Command`. The Mac deletes the Action when answered or after 2 minutes; one that timed out stays
-until then, so a phone that finds it late should skip an Action whose `at` is more than 20 seconds old.
+`action.result` `Command` (`command.<mac>.<action uuid>`, its `json` the `action.result`). The Mac deletes the
+Action when answered or after 2 minutes; one that timed out stays until then, so a phone that finds it late skips an
+Action whose `at` is more than 20 seconds old. The phone takes Actions whenever it runs, connected or not (iCloud
+wakes it for them), only drops one from its own synced copy (never deletes it in iCloud), and renews its `Device`
+record's `seenAt` every minute while connected through iCloud.
 
 **Which phone:** the one the person texted from most recently that is reachable now (connected on the local
 network, or seen through iCloud in the last 2 minutes: a command from it, or its `Device` record's `seenAt`). A phone

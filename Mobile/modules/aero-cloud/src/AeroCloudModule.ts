@@ -23,6 +23,8 @@ declare class AeroCloudModule extends NativeModule<AeroCloudModuleEvents> {
   /** Takes back a command the Mac hasn't handled: dropped when unsent, deleted otherwise. */
   cancelCommand(name: string): Promise<void>;
   deleteReply(name: string): Promise<void>;
+  /** Drops a record from the copy only (an `Action` this phone has taken; the Mac deletes it in iCloud). */
+  forget(name: string): Promise<void>;
   /** Saves `device.<id>` with `info` (encrypted JSON) and `seenAt` now. */
   saveDevice(id: string, info: string): Promise<void>;
   notificationStatus(): Promise<NotificationStatus>;

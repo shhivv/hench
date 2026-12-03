@@ -345,6 +345,28 @@ describe('memory and the web', () => {
     expect(shape(items)).toEqual(['mine', 'aero']);
   });
 
+  it.each([
+    'iphone_timer',
+    'iphone_alarm',
+    'iphone_location',
+    'iphone_open',
+    'reminders_create',
+    'maps_search',
+    'maps_directions',
+    'weather',
+  ])(
+    'shows no work for %s, only what Aero says about it',
+    (tool) => {
+      const items = foldThread([
+        user('u1', 'Set a timer for 10 minutes', { task_id: 'T1' }),
+        task('T1', 'done', { ended_at: T0 + 2000 }),
+        { ...step('q1', 'T1', 'done', 'Aero', 'Doing it'), tool },
+        said('a1', 'T1', 'Timer set, 10 minutes.'),
+      ]);
+      expect(shape(items)).toEqual(['mine', 'aero']);
+    },
+  );
+
   it('shows the dots again after a search finishes, until Aero answers', () => {
     const items = foldThread([
       user('u1', 'Weather in SF?', { task_id: 'T1' }),

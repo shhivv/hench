@@ -1,6 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import { refreshAccess } from '@/device/access';
+import { answerAction } from '@/device/actions';
+import { startCloudActions } from '@/device/cloudActions';
 import { applyEvent, mergeSnapshot, sortThreads, summarize } from '@/state/events';
 import { initialData, macNow, useLink, type OutboxMessage } from '@/state/store';
 import { applyToTasks, sortTasks } from '@/state/tasks';
@@ -12,7 +15,7 @@ import { askForNotifications, keepNotificationsCurrent } from './notifications';
 import type { PairingOffer } from './pairing';
 import {
   DEFAULT_PORT,
-  isWebStep,
+  isWorkStep,
   MAIN_THREAD_ID,
   type Event,
   type EventPush,
@@ -42,6 +45,11 @@ const MAX_BACKOFF_MS = 30_000;
 const PROBE_MS = 30_000;
 /** Through iCloud a watch lasts 45 seconds; it is renewed this often while the picture is on screen. */
 const WATCH_RENEW_MS = 30_000;
+/**
+ * Through iCloud, the `Device` record is renewed this often while the app is in front: the Mac asks a phone seen in the
+ * last 2 minutes to do things (docs/aero-device.md).
+ */
+const DEVICE_RENEW_MS = 60_000;
 
 const set = useLink.setState;
 const get = useLink.getState;
@@ -73,7 +81,7 @@ class LinkController {
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private stopFollowingMac: (() => void) | null = null;
   private linking = false;
-  private deviceSaved = false;
+  private deviceTimer: ReturnType<typeof setInterval> | null = null;
   /** A message from this iPhone went through since launch: Aero's answer is the moment to offer notifications. */
   private sentThisSession = false;
 
@@ -87,6 +95,7 @@ class LinkController {
     if (this.booted) return;
     this.booted = true;
     AppState.addEventListener('change', (state) => this.onAppState(state));
+    void refreshAccess();
     await deviceId();
     void keepNotificationsCurrent();
     const saved = await loadPairing();
@@ -96,6 +105,7 @@ class LinkController {
     }
     this.token = saved.token;
     set({ mac: saved.mac, phase: 'connecting' });
+    void startCloudActions();
     void this.connect();
   }
 
@@ -133,6 +143,7 @@ class LinkController {
       this.attempts = 0;
       this.adopt(connection);
       void this.refreshAll();
+      void startCloudActions();
       return mac;
     } catch (error) {
       connection.close('pairing failed');
@@ -182,6 +193,7 @@ class LinkController {
     this.attempts = 0;
     this.adopt(connection);
     void this.refreshAll();
+    void startCloudActions();
     return mac;
   }
 
@@ -440,7 +452,7 @@ class LinkController {
     // After the switch, so its closing isn't taken for a drop.
     previous?.close('replaced');
     connection.attach({
-      onPush: (push) => this.onPush(push),
+      onPush: (push) => this.onPush(push, connection),
       onClose: () => this.onClose(connection),
     });
     this.startHeartbeat();
@@ -499,7 +511,10 @@ class LinkController {
     } else if (state === 'active') {
       const wasInBackground = this.inBackground;
       this.inBackground = false;
+      // Allowed or turned off in Settings meanwhile, perhaps.
+      void refreshAccess();
       if (!get().mac || get().phase === 'revoked') return;
+      void startCloudActions();
       if (this.connection?.isOpen) {
         void this.beat();
       } else if (wasInBackground || get().phase === 'offline') {
@@ -595,6 +610,7 @@ class LinkController {
     const mac = get().mac;
     if (!mac) return;
     void this.saveDevice();
+    this.deviceTimer = setInterval(() => void this.saveDevice(), DEVICE_RENEW_MS);
     if (!this.token) void this.linkLocalNetwork();
     this.probeTimer = setInterval(() => void this.probe(connection), PROBE_MS);
     const follow = () => set({ seenAt: cloud.mac(mac.id)?.seenAt ?? null });
@@ -609,6 +625,8 @@ class LinkController {
     this.probeTimer = null;
     if (this.watchTimer) clearInterval(this.watchTimer);
     this.watchTimer = null;
+    if (this.deviceTimer) clearInterval(this.deviceTimer);
+    this.deviceTimer = null;
     this.stopFollowingMac?.();
     this.stopFollowingMac = null;
     if (get().seenAt !== null) set({ seenAt: null });
@@ -688,16 +706,15 @@ class LinkController {
     }
   }
 
-  /** Lets the Mac list the iPhones that reach it through iCloud (once a launch). */
+  /**
+   * Lets the Mac list the iPhones that reach it through iCloud, and see this one is there now (its `seenAt`): saved when
+   * a connection through iCloud opens, and every minute while it's open.
+   */
   private async saveDevice() {
-    if (this.deviceSaved) return;
-    this.deviceSaved = true;
     const info = await deviceInfo();
     await cloud
       .saveDevice(info.id, { id: info.id, name: info.name, model: info.model, os: info.os, app: info.app_version })
-      .catch(() => {
-        this.deviceSaved = false;
-      });
+      .catch(() => undefined);
   }
 
   /** Through iCloud, the watch is renewed while the picture is on screen (it lapses on its own otherwise). */
@@ -714,7 +731,7 @@ class LinkController {
 
   // MARK: Pushes
 
-  private onPush(push: Push) {
+  private onPush(push: Push, connection: Connection) {
     switch (push.type) {
       case 'event':
         this.onEvent(push);
@@ -724,6 +741,10 @@ class LinkController {
         break;
       case 'status':
         set({ status: push.status });
+        break;
+      case 'action':
+        // Something to do on this iPhone, answered on the same connection.
+        void answerAction(push, connection);
         break;
     }
   }
@@ -781,7 +802,7 @@ function withoutFrame(frames: Record<string, FramePush>, event: Event) {
  */
 function celebrate(previous: Event | undefined, event: Event, thread: readonly Event[]) {
   if (event.kind !== 'task' || previous?.kind !== 'task' || previous.status !== 'running') return;
-  if (!thread.some((other) => other.kind === 'step' && other.task_id === event.task_id && !isWebStep(other))) return;
+  if (!thread.some((other) => other.kind === 'step' && other.task_id === event.task_id && isWorkStep(other))) return;
   if (event.status === 'done') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   else if (event.status === 'failed') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
 }

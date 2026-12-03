@@ -90,8 +90,22 @@ export type StepEvent = EventBase & {
 /** Steps that search or read the web: shown, but not work on the Mac. */
 export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
 
-/** Tools whose steps the chat doesn't show: setting a reminder is said in Aero's reply, not shown as work. */
-export const QUIET_TOOLS: readonly string[] = ['follow_up'];
+/**
+ * Tools whose steps the chat doesn't show (docs/aero-device.md): setting a reminder, a timer or an alarm, opening
+ * something on the iPhone, and finding the location, places, travel times or the weather are said in Aero's reply, not
+ * shown as work.
+ */
+export const QUIET_TOOLS: readonly string[] = [
+  'follow_up',
+  'reminders_create',
+  'iphone_timer',
+  'iphone_alarm',
+  'iphone_location',
+  'iphone_open',
+  'maps_search',
+  'maps_directions',
+  'weather',
+];
 
 export function isQuietStep(step: Pick<StepEvent, 'tool'>): boolean {
   return QUIET_TOOLS.includes(step.tool);
@@ -99,6 +113,11 @@ export function isQuietStep(step: Pick<StepEvent, 'tool'>): boolean {
 
 export function isWebStep(step: Pick<StepEvent, 'tool'>): boolean {
   return WEB_TOOLS.includes(step.tool);
+}
+
+/** A step that is work on the computer: not on the web, and not one the chat keeps quiet. */
+export function isWorkStep(step: Pick<StepEvent, 'tool'>): boolean {
+  return !isWebStep(step) && !isQuietStep(step);
 }
 
 /** Aero saved something to its memory (plain files in ~/Aero on the Mac): a quiet line, not work on the Mac. */
@@ -253,7 +272,20 @@ export type FramePush = {
   at: number;
 };
 export type StatusPush = { type: 'status'; status: Status };
-export type Push = EventPush | FramePush | StatusPush;
+
+/**
+ * The Mac asks this iPhone to do something (docs/aero-device.md): `iphone_timer`, `iphone_alarm`, `iphone_location`
+ * or `iphone_open`. The phone answers with `action.result`, carrying the same `id`.
+ */
+export type ActionPush = { type: 'action'; id: string; name: string; args: Record<string, unknown> };
+export type Push = EventPush | FramePush | StatusPush | ActionPush;
+
+export type ActionErrorCode = 'permission_denied' | 'unsupported' | 'unavailable' | 'invalid' | 'timeout' | 'failed';
+
+/** The answer to an `action`: a request on the local network, a `Command` through iCloud. */
+export type ActionResult =
+  | { type: 'action.result'; id: string; ok: true; data: Record<string, unknown> }
+  | { type: 'action.result'; id: string; ok: false; error: { code: ActionErrorCode; message: string } };
 
 export type IncomingMessage = ResultMessage | Push;
 
@@ -280,9 +312,19 @@ export function parseIncoming(text: string): IncomingMessage | null {
         : null;
     case 'status':
       return (value as StatusPush).status ? (value as StatusPush) : null;
+    case 'action':
+      return parseAction(value);
     default:
       return null;
   }
+}
+
+/** An `action` from the Mac, the local network's push or an `Action` record's `json`; null when it isn't one. */
+export function parseAction(value: unknown): ActionPush | null {
+  if (!value || typeof value !== 'object') return null;
+  const { type, id, name, args } = value as Partial<ActionPush>;
+  if (type !== 'action' || typeof id !== 'string' || !id || typeof name !== 'string') return null;
+  return { type, id, name, args: args && typeof args === 'object' && !Array.isArray(args) ? args : {} };
 }
 
 export function isEvent(value: unknown): value is Event {

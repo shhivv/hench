@@ -1,8 +1,9 @@
 import * as Device from 'expo-device';
 import { router, Stack } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { accessRows, openSettings, refreshAccess, requestAccess, useAccess, type AccessRow, type Capability } from '@/device/access';
 import { link } from '@/link/controller';
 import type { ThreadSummary } from '@/link/protocol';
 import { appVersion } from '@/link/vault';
@@ -32,6 +33,13 @@ export default function AeroDetails() {
   const away = useMacAway();
   const now = useNow(60_000);
   const side = useMemo(() => threads.filter((thread) => !isMainThread(thread)), [threads]);
+  const alarms = useAccess((state) => state.alarms);
+  const location = useAccess((state) => state.location);
+  const onPhone = useMemo(() => accessRows({ alarms, location }), [alarms, location]);
+
+  useEffect(() => {
+    void refreshAccess();
+  }, []);
 
   const computer =
     phase === 'online'
@@ -116,7 +124,7 @@ export default function AeroDetails() {
 
       <Section
         title="Access"
-        footer="Aero uses your computer when something needs doing, in your own apps where you’re signed in, and checks with you before it sends, buys or deletes anything."
+        footer="Aero uses your computer when something needs doing, in your own apps where you’re signed in, and checks with you before it sends, buys or deletes anything. On this iPhone, it sets timers and alarms and checks where you are when you ask."
         colors={colors}
       >
         <NavRow
@@ -127,8 +135,10 @@ export default function AeroDetails() {
           colors={colors}
           onPress={() => router.push('/aero/computer')}
           hint="Shows what Aero has done on it, and its permissions"
-          last
         />
+        {onPhone.map((row, index) => (
+          <PhoneRow key={row.capability} row={row} colors={colors} last={index === onPhone.length - 1} />
+        ))}
       </Section>
 
       {side.length > 0 ? (
@@ -296,6 +306,51 @@ function NavRow({
   );
 }
 
+const PHONE_SYMBOLS: Record<Capability, SymbolName> = { alarms: 'alarm.fill', location: 'location.fill' };
+
+/** Something Aero can use on this iPhone, how it is, and a button to allow it (Apple's prompt) or open Settings. */
+function PhoneRow({ row, colors, last }: { row: AccessRow; colors: Palette; last?: boolean }) {
+  const dot = row.tone === 'ok' ? colors.green : row.tone === 'off' ? colors.orange : colors.tertiaryLabel;
+  const act = () => {
+    if (row.action?.kind === 'settings') void openSettings();
+    else if (row.action?.kind === 'allow') void requestAccess(row.capability);
+  };
+  return (
+    <View style={styles.navRow}>
+      <View style={[styles.tile, { backgroundColor: colors.accent }]}>
+        <Icon name={PHONE_SYMBOLS[row.capability]} size={17} color={colors.onAccent} />
+      </View>
+      <View
+        style={[
+          styles.navInner,
+          !last && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
+        ]}
+      >
+        <View style={styles.navText} accessible accessibilityLabel={`${row.label}, ${row.detail}`}>
+          <Text style={[type.body, { color: colors.label }]} numberOfLines={1}>
+            {row.label}
+          </Text>
+          <View style={styles.detail}>
+            <View style={[styles.dot, { backgroundColor: dot }]} />
+            <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{row.detail}</Text>
+          </View>
+        </View>
+        {row.action ? (
+          <Pressable
+            onPress={act}
+            accessibilityRole="button"
+            accessibilityLabel={row.action.kind === 'allow' ? `Allow ${row.label}` : `Open Settings for ${row.label}`}
+            hitSlop={8}
+            style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? colors.fill : colors.secondaryFill }]}
+          >
+            <Text style={[type.subheadline, styles.pillText, { color: colors.accentText }]}>{row.action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 function ThreadRow({
   thread,
   now,
@@ -369,6 +424,8 @@ const styles = StyleSheet.create({
   navText: { flex: 1, gap: 2 },
   detail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 3.5 },
+  pill: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 5 },
+  pillText: { fontWeight: '600' },
   threadRow: { paddingLeft: 16 },
   threadInner: { paddingVertical: 11, paddingRight: 14, gap: 2 },
   threadTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

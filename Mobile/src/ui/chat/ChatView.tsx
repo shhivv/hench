@@ -14,6 +14,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 
+import { allowAll, dismissWanted, useAllowOffer } from '@/device/access';
 import { link } from '@/link/controller';
 import { showingThread } from '@/link/notifications';
 import { MAIN_THREAD_ID, type AssistantEvent } from '@/link/protocol';
@@ -72,6 +73,7 @@ export function ChatView({
   const runningThread = useLink((state) => state.status?.running_task?.thread_id);
   const focus = useLink((state) => state.focus);
   const attention = useAttention();
+  const offer = useAllowOffer();
   const keyboardOpen = useKeyboardOpen();
   const isFocused = useIsFocused();
   const now = useNow(60_000);
@@ -416,11 +418,30 @@ export function ChatView({
         ? { label: 'Pair again', onPress: () => void link.forget() }
         : undefined;
 
-  const banner = attention ? (
-    <View style={styles.banner}>
-      <Banner attention={attention} action={bannerAction} />
-    </View>
-  ) : null;
+  // What Aero needed on this iPhone while the app was closed: asked here, in the conversation.
+  const allow =
+    offer && threadId === MAIN_THREAD_ID ? (
+      <View style={styles.banner}>
+        <Banner
+          attention={{ kind: 'allow', message: offer.message }}
+          title={offer.title}
+          action={{ label: 'Allow', onPress: () => void allowAll(offer.capabilities) }}
+          secondary={{ label: 'Not Now', onPress: dismissWanted }}
+        />
+      </View>
+    ) : null;
+
+  const banner =
+    attention || allow ? (
+      <>
+        {attention ? (
+          <View style={styles.banner}>
+            <Banner attention={attention} action={bannerAction} />
+          </View>
+        ) : null}
+        {allow}
+      </>
+    ) : null;
   // With a bar over it, the chat scrolls under the bar.
   const under = header ? overlay : 0;
 

@@ -5,43 +5,62 @@ import type { Attention } from '@/state/hooks';
 import { Icon, type SymbolName } from './Icon';
 import { type, usePalette } from './theme';
 
-const LOOK: Record<Attention['kind'], { symbol: SymbolName; title: string; tone: 'red' | 'orange' }> = {
+/** `allow`: Aero needed something on this iPhone while it couldn't ask (docs/aero-device.md). */
+type BannerKind = Attention['kind'] | 'allow';
+
+const LOOK: Record<BannerKind, { symbol: SymbolName; title: string; tone: 'red' | 'orange' | 'accent' }> = {
   offline: { symbol: 'moon.zzz.fill', title: 'Aero is offline', tone: 'orange' },
   revoked: { symbol: 'xmark.shield.fill', title: 'This iPhone was removed', tone: 'red' },
   planner: { symbol: 'sparkles', title: 'Aero can’t answer right now', tone: 'orange' },
+  allow: { symbol: 'hand.raised.fill', title: 'Allow on this iPhone?', tone: 'accent' },
 };
+
+type BannerAction = { label: string; onPress: () => void };
 
 /** Shown only when something needs the user. */
 export function Banner({
   attention,
+  title,
   action,
+  secondary,
 }: {
-  attention: Attention;
-  action?: { label: string; onPress: () => void };
+  attention: { kind: BannerKind; message: string };
+  /** In place of the kind's own title. */
+  title?: string;
+  action?: BannerAction;
+  /** A second, quieter button after `action` ("Not Now"). */
+  secondary?: BannerAction;
 }) {
   const colors = usePalette();
   const look = LOOK[attention.kind];
-  const tint = look.tone === 'red' ? colors.red : colors.orange;
+  const tint = look.tone === 'red' ? colors.red : look.tone === 'accent' ? colors.accent : colors.orange;
+  const soft = look.tone === 'red' ? colors.redSoft : look.tone === 'accent' ? colors.accentSoft : colors.orangeSoft;
   return (
-    <View
-      style={[styles.banner, { backgroundColor: look.tone === 'red' ? colors.redSoft : colors.orangeSoft }]}
-      accessibilityRole="alert"
-    >
+    <View style={[styles.banner, { backgroundColor: soft }]} accessibilityRole="alert">
       <Icon name={look.symbol} size={20} color={tint} weight="semibold" style={styles.icon} />
       <View style={styles.text}>
-        <Text style={[type.subheadline, styles.title, { color: colors.label }]}>{look.title}</Text>
+        <Text style={[type.subheadline, styles.title, { color: colors.label }]}>{title ?? look.title}</Text>
         <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>{attention.message}</Text>
         {action ? (
-          <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="button" style={styles.action}>
-            {({ pressed }) => (
-              <Text style={[type.subheadline, styles.actionText, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
-                {action.label}
-              </Text>
-            )}
-          </Pressable>
+          <View style={styles.actions}>
+            <ActionButton action={action} color={colors.accentText} strong />
+            {secondary ? <ActionButton action={secondary} color={colors.secondaryLabel} /> : null}
+          </View>
         ) : null}
       </View>
     </View>
+  );
+}
+
+function ActionButton({ action, color, strong }: { action: BannerAction; color: string; strong?: boolean }) {
+  return (
+    <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="button">
+      {({ pressed }) => (
+        <Text style={[type.subheadline, strong && styles.actionText, { color, opacity: pressed ? 0.5 : 1 }]}>
+          {action.label}
+        </Text>
+      )}
+    </Pressable>
   );
 }
 
@@ -50,6 +69,6 @@ const styles = StyleSheet.create({
   icon: { marginTop: 1 },
   text: { flex: 1, gap: 2 },
   title: { fontWeight: '600' },
-  action: { alignSelf: 'flex-start', marginTop: 6 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 6 },
   actionText: { fontWeight: '600' },
 });
