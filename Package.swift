@@ -17,6 +17,7 @@ import PackageDescription
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
 //   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use
+//   AeroBrowser   Aero's own browser: a WebKit page in the app, with its own sign-ins, that Claude uses with no screen
 //   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view,
 //                 texting first (new mail, follow-ups)
 //   Aero          the Aero app: the personal assistant, and the signed process that hosts Aero SDK
@@ -43,11 +44,13 @@ let package = Package(
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
-        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "MacScripting", "MacData", "HostEngine", "MCP"], path: "Sources/AeroLink",
+        .target(name: "AeroBrowser", dependencies: ["HostKit", "HostEngine"], path: "Sources/AeroBrowser"),
+        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "MacScripting", "MacData", "HostEngine", "MCP", "AeroBrowser"],
+                path: "Sources/AeroLink",
                 // Aero Cloud's CloudKit schema, imported with cktool, not built.
                 exclude: ["Cloud/schema.ckdb"]),
         .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
-        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "HostEngine", "MacScripting", "MCP"], path: "Sources/Aero"),
+        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "AeroBrowser", "HostEngine", "MacScripting", "MCP"], path: "Sources/Aero"),
 
         .testTarget(name: "AeroTests", dependencies: ["Aero"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
@@ -60,6 +63,7 @@ let package = Package(
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
         .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK", "HostEngine", "HostKit", "MCP"]),
+        .testTarget(name: "AeroBrowserTests", dependencies: ["AeroBrowser", "HostEngine", "HostKit"]),
         .testTarget(name: "AeroLinkTests", dependencies: ["AeroLink", "AeroSDK", "HostEngine", "HostKit", "MacScripting"]),
     ]
 )
