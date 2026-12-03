@@ -41,11 +41,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BUILD/Aero" "$APP/Contents/MacOS/Aero"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# arc-cua drives apps in the background; ship its runtime so users don't need Python or uv.
-ARC_RUNTIME="$(bash Scripts/bundle-arc-cua.sh "$IDENTITY")"
+# Aero drives apps with its own Swift code (Aero SDK). The Python arc-cua runtime earlier builds shipped is no longer
+# used; take it out of a bundle left from one, so it isn't signed into this build.
 rm -rf "$APP/Contents/Resources/arc-cua"
-ditto "$ARC_RUNTIME" "$APP/Contents/Resources/arc-cua"
-rm -f "$APP/Contents/Resources/arc-cua/.complete"
 
 # Aero Cloud (docs/aero-cloud.md) needs iCloud and push entitlements, which macOS grants only with a provisioning
 # profile. When the untracked file .aero-provisioning-profile names a Developer ID profile for this app (its path, on
