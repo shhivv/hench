@@ -79,18 +79,30 @@ public final class PairingStore: @unchecked Sendable {
             }
             guard let id = device["id"] as? String, !id.isEmpty, id.count <= 100 else { throw LinkError.invalid("The device has no id") }
             code = nil
-            let token = Base64URL.random(bytes: 32)
-            let stamp = Int64(now().timeIntervalSince1970 * 1000)
-            let paired = PairedDevice(
-                id: id, name: Self.field(device["name"], "iPhone"), model: Self.field(device["model"], ""), os: Self.field(device["os"], ""),
-                appVersion: Self.field(device["app_version"], ""), tokenHash: sha256Hex(token), pairedAt: stamp, lastSeenAt: stamp
-            )
-            devicesByID[id] = paired
-            save()
-            return (paired, token)
+            return issue(id: id, device: device)
         }
         tell(.codeUsed)
         return paired
+    }
+
+    /// A token for a phone that is already trusted another way, with no pairing code: an iPhone on the person's own
+    /// Apple ID, asking through iCloud (`device.link`). Like pairing again, it replaces the phone's earlier token.
+    public func link(deviceID id: String, device: [String: Any]) throws -> (PairedDevice, token: String) {
+        guard !id.isEmpty, id.count <= 100 else { throw LinkError.invalid("The device has no id") }
+        return lock.withLock { issue(id: id, device: device) }
+    }
+
+    /// Records the phone with a new token and returns both. Called with the lock held.
+    private func issue(id: String, device: [String: Any]) -> (PairedDevice, token: String) {
+        let token = Base64URL.random(bytes: 32)
+        let stamp = Int64(now().timeIntervalSince1970 * 1000)
+        let paired = PairedDevice(
+            id: id, name: Self.field(device["name"], "iPhone"), model: Self.field(device["model"], ""), os: Self.field(device["os"], ""),
+            appVersion: Self.field(device["app_version"], ""), tokenHash: sha256Hex(token), pairedAt: stamp, lastSeenAt: stamp
+        )
+        devicesByID[id] = paired
+        save()
+        return (paired, token)
     }
 
     /// The paired device this token belongs to, or nil (counted as a failure for the address).

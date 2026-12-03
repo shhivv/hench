@@ -13,7 +13,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     public nonisolated let pairing: PairingStore
     private let host: ActionHost
     private let threadsDirectory: URL
-    private let version: String
+    /// Aero's version, as `status` gives it.
+    let version: String
     private let harness: PlannerHarness
     private let home: AeroHome
 
@@ -25,6 +26,17 @@ public actor LinkCoordinator: LinkServerDelegate {
     private var shownApprovals: [String: (threadID: String, eventID: String)] = [:]
     private var pendingSaves: Set<String> = []
     private var loops: [Task<Void, Never>] = []
+    /// Told of every change phones should see, in order: Aero Cloud mirrors them into iCloud.
+    private var observer: (@Sendable (LinkChange) -> Void)?
+    /// Phones watching the live view through iCloud (`icloud:<device id>`), each until its watch expires.
+    private var cloudWatchers: [String: Date] = [:]
+
+    /// How long a `live.watch` through iCloud lasts; the phone renews it while the picture is on screen.
+    static let cloudWatchLifetime: TimeInterval = 45
+    /// The least time between two pictures written to iCloud.
+    static let cloudFrameInterval: TimeInterval = 3
+    /// What a phone's device id is prefixed with when its requests come through iCloud.
+    public static let cloudDevicePrefix = "icloud:"
 
     struct RunningTask {
         let taskID: String
@@ -41,6 +53,9 @@ public actor LinkCoordinator: LinkServerDelegate {
         var liveTarget: (pid: Int32?, windowID: UInt32?)?
         var lastFrame: Int?
         var frameSeq = 0
+        /// The last picture given to phones watching through iCloud, and when.
+        var lastCloudFrame: Int?
+        var lastCloudFrameAt: Date?
         var toldScreenRecording = false
         /// Whether the Mac's state (Accessibility, a locked screen) was checked for this task's work.
         var checkedTheMac = false
@@ -140,6 +155,52 @@ public actor LinkCoordinator: LinkServerDelegate {
         try await handle(type, JSONValue(any: body), device: device, connection: connection).any
     }
 
+    // MARK: Through iCloud
+
+    /// Starts telling `handler` of every change phones should see (events, thread summaries, status, pictures for
+    /// phones watching through iCloud), in order, on this actor. There is one observer: Aero Cloud.
+    public func observe(_ handler: @escaping @Sendable (LinkChange) -> Void) {
+        observer = handler
+    }
+
+    /// A request from a phone through iCloud (a `Command` record), answered as one from a paired phone on the local
+    /// network. `device` is the phone, with the id `icloud:<device id>`. Returns the result's `data`, or throws.
+    public func handleCloud(_ type: String, _ body: JSONValue, device: PairedDevice) async throws -> JSONValue {
+        guard type != "pair", type != "hello" else { throw LinkError.invalid("\(type) is only for the local network") }
+        return try await handle(type, body, device: device, connection: nil)
+    }
+
+    /// Whether a phone watches the live view through iCloud at `now`.
+    func cloudWatching(at now: Date = Date()) -> Bool {
+        cloudWatchers.values.contains { $0 > now }
+    }
+
+    /// The phone's own device id, for a device that asks through iCloud; nil for one on the local network.
+    static func cloudPhoneID(_ deviceID: String) -> String? {
+        deviceID.hasPrefix(cloudDevicePrefix) ? String(deviceID.dropFirst(cloudDevicePrefix.count)) : nil
+    }
+
+    /// Every thread as it is now, for mirroring into iCloud.
+    func allThreads() -> [LinkThread] {
+        Array(threads.values)
+    }
+
+    /// Aero says something on its own, not in answer to a message (a reminder, something it noticed): an `assistant`
+    /// event with no task, in the main thread unless another is given. Phones get it like any event, and through
+    /// iCloud it also comes as a notification. The planner does not see it by itself: whoever posts it passes it into
+    /// the conversation's next turn if Aero should remember saying it.
+    @discardableResult
+    public func post(_ text: String, in threadID: String = LinkThread.mainID) throws -> LinkEvent {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw LinkError.invalid("The message is empty.") }
+        guard threads[threadID] != nil else { throw LinkError.notFound("That conversation no longer exists.") }
+        var event = LinkEvent(id: "aero-\(UUID().uuidString.lowercased())", kind: "assistant")
+        event.text = trimmed
+        event.streaming = false
+        emit(event, in: threadID)
+        return threads[threadID]?.event(event.id) ?? event
+    }
+
     public nonisolated func linkServer(_ server: LinkServer, connected device: PairedDevice, connection: UUID) {
         Task { await self.greet(connection) }
     }
@@ -150,7 +211,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         server.send(["type": "status", "status": LinkWire.object(status())], toConnection: connection)
     }
 
-    private func handle(_ type: String, _ body: JSONValue, device: PairedDevice, connection: UUID) async throws -> JSONValue {
+    /// One request from a phone. `connection` is its connection to the link server; nil when it came through iCloud.
+    private func handle(_ type: String, _ body: JSONValue, device: PairedDevice, connection: UUID?) async throws -> JSONValue {
         switch type {
         case "ping":
             return ["at": .number(Double(LinkClock.nowMs()))]
@@ -172,6 +234,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             if running?.threadID == thread.id { running?.run.stop() }
             threads[thread.id] = nil
             try? FileManager.default.removeItem(at: threadURL(thread.id))
+            observer?(.threadDeleted(thread.id))
             return [:]
         case "message.send", "task.start":
             // task.start: what phones before the conversation sent; it now means a message.
@@ -195,22 +258,47 @@ public actor LinkCoordinator: LinkServerDelegate {
             try await respond(id, approve: decision == "approve", device: device)
             return [:]
         case "live.watch":
-            server.setWatching(connection, true)
-            running?.lastFrame = nil
+            if let connection {
+                server.setWatching(connection, true)
+                running?.lastFrame = nil
+            } else {
+                // Through iCloud a watch lasts a while, and the phone renews it; the first picture goes at once.
+                cloudWatchers[device.id] = Date().addingTimeInterval(Self.cloudWatchLifetime)
+                running?.lastCloudFrame = nil
+                running?.lastCloudFrameAt = nil
+            }
             return [:]
         case "live.unwatch":
-            server.setWatching(connection, false)
+            if let connection { server.setWatching(connection, false) } else { cloudWatchers[device.id] = nil }
             return [:]
         case "device.unpair":
             // The phone is forgetting this Mac: forget it here too, so it leaves the Mac's list of paired iPhones and
-            // its token stops working. The connection closes once this answer has had time to reach it.
-            pairing.revoke(device.id)
+            // its token stops working. The connection closes once this answer has had time to reach it. Through
+            // iCloud, it is the local-network credential `device.link` gave the phone that is forgotten.
+            let phoneID = Self.cloudPhoneID(device.id) ?? device.id
+            cloudWatchers[device.id] = nil
+            pairing.revoke(phoneID)
             let server = server
             Task {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                server.disconnect(deviceID: device.id)
+                server.disconnect(deviceID: phoneID)
             }
             return [:]
+        case "device.link":
+            // Through iCloud only: the Apple ID is the pairing, so the phone gets a local-network credential without
+            // scanning a code, and connects straight to the Mac when they share a network.
+            guard connection == nil, let phoneID = Self.cloudPhoneID(device.id) else { throw LinkError.invalid("Unknown request \(type)") }
+            guard let port = server.port else {
+                throw LinkError("internal", "Aero isn't listening on this Mac's network yet. Try again in a moment.")
+            }
+            let given = body["device"]?.objectValue ?? [:]
+            let info: [String: Any] = [
+                "name": given["name"]?.stringValue ?? device.name, "model": given["model"]?.stringValue ?? device.model,
+                "os": given["os"]?.stringValue ?? device.os, "app_version": given["app_version"]?.stringValue ?? device.appVersion,
+            ]
+            let (_, token) = try pairing.link(deviceID: phoneID, device: info)
+            return ["device_id": .string(phoneID), "token": .string(token), "fingerprint": .string(server.identity.fingerprint),
+                    "hosts": .array(LinkAddresses.current().map(JSONValue.string)), "port": .number(Double(port))]
         default:
             throw LinkError.invalid("Unknown request \(type)")
         }
@@ -240,6 +328,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         guard current != lastStatus else { return }
         lastStatus = current
         server.broadcast(["type": "status", "status": LinkWire.object(current)])
+        observer?(.status(current))
     }
 
     /// Checks the planner (for Claude Code: installed and signed in).
@@ -543,8 +632,9 @@ public actor LinkCoordinator: LinkServerDelegate {
         // An approval nobody answered can't approve anything now.
         let unanswered = shownApprovals.filter { $0.value.threadID == run.threadID }.map(\.key)
         Task { [host] in for id in unanswered { await host.approvals.cancel(id: id) } }
-        emit(task, in: run.threadID)
+        // The thread's status first, so the summary that goes with the task's end (to iCloud) already has it.
         threads[run.threadID]?.status = task.status == "failed" ? "failed" : "idle"
+        emit(task, in: run.threadID)
         save(run.threadID)
         broadcastStatusIfChanged()
         startNext()
@@ -621,9 +711,16 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     // MARK: Live view
 
+    /// The live picture of the window the task works in: to phones on the local network that watch, up to 3 a second;
+    /// and to the observer (for phones watching through iCloud), at most one every `cloudFrameInterval`.
     private func sendLiveFrame() async {
-        guard let run = running, let target = run.liveTarget, server.hasWatchers,
-              let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID) else { return }
+        guard let run = running, let target = run.liveTarget else { return }
+        let now = Date()
+        cloudWatchers = cloudWatchers.filter { $0.value > now }
+        let toPhones = server.hasWatchers
+        let toCloud = observer != nil && !cloudWatchers.isEmpty
+            && now.timeIntervalSince(run.lastCloudFrameAt ?? .distantPast) >= Self.cloudFrameInterval
+        guard toPhones || toCloud, let windowID = WindowFrames.window(pid: target.pid, windowID: target.windowID) else { return }
         guard let frame = await WindowFrames.capture(windowID: windowID, maxSide: 900, quality: 0.6) else {
             if !PermissionsReport.current().screenRecording, running?.toldScreenRecording == false {
                 running?.toldScreenRecording = true
@@ -634,14 +731,25 @@ public actor LinkCoordinator: LinkServerDelegate {
             return
         }
         let fingerprint = frame.jpeg.hashValue
-        guard running?.taskID == run.taskID, running?.lastFrame != fingerprint else { return }
-        running?.lastFrame = fingerprint
-        running?.frameSeq += 1
+        guard running?.taskID == run.taskID else { return }
         let app = target.pid.flatMap { RunningApps.info($0)?.name } ?? ""
-        server.sendFrame([
-            "type": "frame", "task_id": run.taskID, "app": app, "window": frame.title, "width": frame.width, "height": frame.height,
-            "format": "jpeg", "data": frame.jpeg.base64EncodedString(), "seq": running?.frameSeq ?? 0, "at": LinkClock.nowMs(),
-        ])
+        if toPhones, running?.lastFrame != fingerprint {
+            running?.lastFrame = fingerprint
+            running?.frameSeq += 1
+            server.sendFrame([
+                "type": "frame", "task_id": run.taskID, "app": app, "window": frame.title, "width": frame.width, "height": frame.height,
+                "format": "jpeg", "data": frame.jpeg.base64EncodedString(), "seq": running?.frameSeq ?? 0, "at": LinkClock.nowMs(),
+            ])
+        }
+        if toCloud {
+            // Counted even when the picture is unchanged, so an unchanging window is not captured for iCloud 3 times a second.
+            running?.lastCloudFrameAt = now
+            guard running?.lastCloudFrame != fingerprint else { return }
+            running?.lastCloudFrame = fingerprint
+            running?.frameSeq += 1
+            observer?(.frame(LinkFrame(taskID: run.taskID, app: app, window: frame.title, width: frame.width, height: frame.height,
+                                       seq: running?.frameSeq ?? 0, at: LinkClock.nowMs(), jpeg: frame.jpeg)))
+        }
     }
 
     // MARK: Threads
@@ -651,6 +759,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         let stored = thread.upsert(event)
         threads[threadID] = thread
         server.broadcast(["type": "event", "thread_id": threadID, "event": LinkWire.object(stored)])
+        observer?(.event(threadID: threadID, event: stored, thread: thread.summary))
         if !(event.kind == "assistant" && event.streaming == true) { scheduleSave(threadID) }
     }
 

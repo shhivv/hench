@@ -330,6 +330,33 @@ public struct LinkStatus: Codable, Hashable, Sendable {
     }
 }
 
+/// A change phones should see, as the coordinator tells its observer (Aero Cloud), in order.
+public enum LinkChange: Sendable {
+    /// An event was added or sent again; `thread` is its thread's summary after it.
+    case event(threadID: String, event: LinkEvent, thread: LinkThreadSummary)
+    case threadDeleted(String)
+    case status(LinkStatus)
+    /// A picture of the window a task works in, while a phone watches through iCloud.
+    case frame(LinkFrame)
+}
+
+/// One picture of the live view: the `frame` push's fields, with the JPEG as bytes.
+public struct LinkFrame: Sendable, Equatable {
+    public var taskID: String
+    public var app: String
+    public var window: String
+    public var width: Int
+    public var height: Int
+    public var seq: Int
+    public var at: Int64
+    public var jpeg: Data
+
+    public init(taskID: String, app: String, window: String, width: Int, height: Int, seq: Int, at: Int64, jpeg: Data) {
+        self.taskID = taskID; self.app = app; self.window = window; self.width = width; self.height = height; self.seq = seq
+        self.at = at; self.jpeg = jpeg
+    }
+}
+
 /// Encoding for the wire.
 enum LinkWire {
     static let encoder: JSONEncoder = {
