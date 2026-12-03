@@ -67,6 +67,10 @@ public class AeroCloudModule: Module {
       try CloudSync.shared.deleteReply(name: name)
     }
 
+    AsyncFunction("forget") { (name: String) throws in
+      try CloudSync.shared.forget(name: name)
+    }
+
     AsyncFunction("saveDevice") { (id: String, info: String) async throws in
       try await CloudSync.shared.saveDevice(id: id, info: info)
     }

@@ -2,6 +2,7 @@ import { hostOrder, socketURL } from './pairing';
 import {
   parseIncoming,
   PROTOCOL_VERSION,
+  type ActionResult,
   type DeviceInfo,
   type HelloResult,
   type PairResult,
@@ -90,6 +91,15 @@ export class Connection {
     }) as Promise<HelloResult>;
   }
 
+  /**
+   * `action.result`: the answer to the Mac's `action`, a request carrying the action's own `id` (docs/aero-device.md).
+   * Resolves when the Mac has it.
+   */
+  answer(result: ActionResult, timeoutMs = this.timeoutMs): Promise<unknown> {
+    const { id, ...fields } = result;
+    return this.sendAs(id, fields, timeoutMs);
+  }
+
   close(reason = 'closed') {
     if (this.closedReason !== null) return;
     this.socket.close();
@@ -129,10 +139,13 @@ export class Connection {
   }
 
   private send(message: Record<string, unknown>, timeoutMs = this.timeoutMs): Promise<unknown> {
+    return this.sendAs(String(this.nextId++), message, timeoutMs);
+  }
+
+  private sendAs(id: string, message: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
     if (this.closedReason !== null) {
       return Promise.reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your Mac.'));
     }
-    const id = String(this.nextId++);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

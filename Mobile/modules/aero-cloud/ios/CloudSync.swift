@@ -2,13 +2,13 @@ import CloudKit
 import Foundation
 
 /// Aero Cloud on the phone (docs/aero-cloud.md): a `CKSyncEngine` on the person's private database, zone `Aero`.
-/// It keeps a copy of the records the Mac writes (`Mac`, `Thread`, `Event`, `Reply`, `Frame`) in `CloudStore` and tells
-/// JS what changed, and sends what the phone writes (`Command`, `Device`, deleted `Reply`s).
+/// It keeps a copy of the records the Mac writes (`Mac`, `Thread`, `Event`, `Reply`, `Frame`, `Action`) in `CloudStore`
+/// and tells JS what changed, and sends what the phone writes (`Command`, `Device`, deleted `Reply`s).
 final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
   static let containerID = "iCloud.com.aero.app"
   static let zoneID = CKRecordZone.ID(zoneName: "Aero", ownerName: CKCurrentUserDefaultName)
   /// The record types the phone keeps; the rest (its own `Command`s and `Device`, `Alert`s) it only writes or ignores.
-  static let syncedTypes: Set<String> = ["Mac", "Thread", "Event", "Reply", "Frame"]
+  static let syncedTypes: Set<String> = ["Mac", "Thread", "Event", "Reply", "Frame", "Action"]
   /// Fields saved as dates.
   static let dateKeys: Set<String> = ["at", "seenAt", "updatedAt"]
 
@@ -122,6 +122,11 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
   func deleteReply(name: String) throws {
     try store().apply(saved: [], deleted: [name])
     currentEngine()?.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(name))])
+  }
+
+  /// Drops a record from the copy only, leaving it in iCloud: an `Action` this phone has taken, which the Mac deletes.
+  func forget(name: String) throws {
+    try store().apply(saved: [], deleted: [name])
   }
 
   /// Saves this phone's `Device` record (`device.<id>`), so the Mac can list the iPhones that reach it.

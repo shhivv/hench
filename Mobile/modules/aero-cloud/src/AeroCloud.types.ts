@@ -1,7 +1,7 @@
 /** The iCloud account on this iPhone, as CloudKit reports it. */
 export type AccountStatus = 'available' | 'noAccount' | 'restricted' | 'temporarilyUnavailable' | 'couldNotDetermine';
 
-export type SyncedType = 'Mac' | 'Thread' | 'Event' | 'Reply' | 'Frame';
+export type SyncedType = 'Mac' | 'Thread' | 'Event' | 'Reply' | 'Frame' | 'Action';
 
 /**
  * A record of the `Aero` zone as JS sees it (docs/aero-cloud.md): plain and decrypted fields together, dates as

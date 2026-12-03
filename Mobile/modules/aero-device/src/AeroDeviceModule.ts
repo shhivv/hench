@@ -12,7 +12,13 @@ declare class AeroDeviceModule extends NativeModule<Record<never, never>> {
    * An alarm at `hour`:`minute`, on `weekdays` (1 = Sunday … 7 = Saturday) every week, or once: on `date` (ms) when
    * given, otherwise the next time it's that time.
    */
-  setAlarm(hour: number, minute: number, date: number | null, weekdays: number[], label: string | null): Promise<NativeAlarm>;
+  setAlarm(
+    hour: number,
+    minute: number,
+    date: number | null,
+    weekdays: number[],
+    label: string | null,
+  ): Promise<NativeAlarm>;
   /** Every timer and alarm Aero set that is still there. */
   alarms(): Promise<NativeAlarm[]>;
   /** False when there's none with that id. */
