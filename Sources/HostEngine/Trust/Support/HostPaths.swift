@@ -28,22 +28,27 @@ public enum HostPaths {
     /// Whether a copy of the app built before the rename is running.
     public static func legacyAppRunning() -> Bool {
         NSWorkspace.shared.runningApplications.contains {
-            $0.bundleIdentifier == HostConfig.legacyDomain || $0.executableURL?.lastPathComponent == "ThirdHand"
+            $0.bundleIdentifier == HostConfig.thirdHandDomain || $0.executableURL?.lastPathComponent == "ThirdHand"
         }
     }
 
-    /// Copy the settings the user kept under the old bundle ID to `com.aero.app`, once: only when Aero has none of
-    /// its own. The old domain is left as it was. Settings administrators force through MDM are not copied: their
-    /// profiles have to name the new domain.
+    /// Copy the settings the user kept under an earlier bundle ID to the current one, once: only when Aero has none of
+    /// its own, and from the newest earlier domain that has any. The old domains are left as they were. Settings
+    /// administrators force through MDM are not copied: their profiles have to name the new domain.
     @discardableResult
-    public static func adoptLegacyPreferences(from legacy: String = HostConfig.legacyDomain, to current: String = HostConfig.domain) -> Int {
+    public static func adoptLegacyPreferences(from legacies: [String] = HostConfig.legacyDomains,
+                                              to current: String = HostConfig.domain) -> Int {
         let user = kCFPreferencesCurrentUser, host = kCFPreferencesAnyHost
-        guard (CFPreferencesCopyKeyList(current as CFString, user, host) as? [String] ?? []).isEmpty,
-              let keys = CFPreferencesCopyKeyList(legacy as CFString, user, host) as? [String], !keys.isEmpty,
-              let values = CFPreferencesCopyMultiple(keys as CFArray, legacy as CFString, user, host) as? [String: Any] else { return 0 }
-        CFPreferencesSetMultiple(values as CFDictionary, nil, current as CFString, user, host)
-        CFPreferencesSynchronize(current as CFString, user, host)
-        return values.count
+        guard (CFPreferencesCopyKeyList(current as CFString, user, host) as? [String] ?? []).isEmpty else { return 0 }
+        for legacy in legacies {
+            guard let keys = CFPreferencesCopyKeyList(legacy as CFString, user, host) as? [String], !keys.isEmpty,
+                  let values = CFPreferencesCopyMultiple(keys as CFArray, legacy as CFString, user, host) as? [String: Any]
+            else { continue }
+            CFPreferencesSetMultiple(values as CFDictionary, nil, current as CFString, user, host)
+            CFPreferencesSynchronize(current as CFString, user, host)
+            return values.count
+        }
+        return 0
     }
 
     public static var ledgers: URL { supportDirectory.appendingPathComponent("ledgers", isDirectory: true) }

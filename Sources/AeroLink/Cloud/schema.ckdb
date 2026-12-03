@@ -1,4 +1,4 @@
-// Aero Cloud's schema (docs/aero-cloud.md), for container iCloud.com.aero.app, zone Aero of the private database.
+// Aero Cloud's schema (docs/aero-cloud.md), for container iCloud.com.getaero.app, zone Aero of the private database.
 // Plain fields carry routing and ordering only; every content field is ENCRYPTED (no index can be kept on those).
 // Import to Development with `xcrun cktool import-schema`, then deploy to Production in the CloudKit Console:
 // Production never creates record types on first save. See "Setting up" in docs/aero-cloud.md.

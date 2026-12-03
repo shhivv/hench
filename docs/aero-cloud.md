@@ -25,7 +25,7 @@ writing records, and says so in its `Mac` record.
 
 | | |
 |---|---|
-| Container | `iCloud.com.aero.app` (Mac `com.aero.app`, iPhone `com.aero.mobile`) |
+| Container | `iCloud.com.getaero.app` (Mac `com.getaero.app`, iPhone `com.getaero.app.mobile`) |
 | Database | private |
 | Zone | `Aero` (one custom zone; CKSyncEngine on both sides) |
 | Environment | **Production** on both. The Mac app is Developer ID-signed, which always uses Production, so the iPhone app, debug builds too, sets `com.apple.developer.icloud-container-environment` to `Production`. |
@@ -116,15 +116,17 @@ Its notification service extension fetches the `Alert`, decrypts it and shows th
 Once, in the Apple developer account of team `DSQ9H5MXFZ` (developer.apple.com › Certificates, Identifiers &
 Profiles), and on the Mac that builds Aero.
 
-1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.aero.app`.
-2. **The App IDs.** Identifiers › App IDs: `com.aero.app` (macOS; register it if it isn't there), and turn on
-   **iCloud** (CloudKit; Configure: check `iCloud.com.aero.app`) and **Push Notifications**. The iPhone app's
-   `com.aero.mobile` gets the same two, with the same container. `com.aero.app` also needs **WeatherKit**, on both
+1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.getaero.app`.
+2. **The App IDs.** Identifiers › App IDs: `com.getaero.app` (macOS; register it if it isn't there), and turn on
+   **iCloud** (CloudKit; Configure: check `iCloud.com.getaero.app`) and **Push Notifications**. The iPhone app's
+   `com.getaero.app.mobile` gets the same two, with the same container; its extensions are
+   `com.getaero.app.mobile.notifications` (iCloud, same container) and `com.getaero.app.mobile.alarms` (none).
+   `com.getaero.app` also needs **WeatherKit**, on both
    its Capabilities and its App Services tabs, for the `weather` tool (aero-device.md): `Resources/Aero.cloud.entitlements`
    claims it, so a profile made before WeatherKit was turned on stops the build ("doesn't grant
    com.apple.developer.weatherkit") until you download a new one (step 3). WeatherKit can take up to half an hour
    to start answering for a new App ID.
-3. **The Mac's profile.** Profiles › + › Distribution › **Developer ID**, App ID `com.aero.app`, the Developer ID
+3. **The Mac's profile.** Profiles › + › Distribution › **Developer ID**, App ID `com.getaero.app`, the Developer ID
    Application certificate that `.aero-signing-identity` pins (`security find-identity -v -p codesigning` shows its
    hash), then Download. Keep the `.provisionprofile` outside the repository, and put its path in an untracked file at
    the repository's root:
@@ -134,7 +136,7 @@ Profiles), and on the Mac that builds Aero.
    ```
 
    `Scripts/build.sh` then embeds it (`Contents/embedded.provisionprofile`) and signs with
-   `Resources/Aero.cloud.entitlements`, after checking that it is for `DSQ9H5MXFZ.com.aero.app`, has not expired,
+   `Resources/Aero.cloud.entitlements`, after checking that it is for `DSQ9H5MXFZ.com.getaero.app`, has not expired,
    includes the pinned certificate and grants every entitlement in that file; it stops if not, because macOS won't
    launch an app its profile doesn't cover. Without `.aero-provisioning-profile`, Aero is signed as before and Aero
    Cloud stays off. A profile lasts a year or so: download a new one when the build says it expired.
@@ -143,11 +145,12 @@ Profiles), and on the Mac that builds Aero.
 
    ```sh
    xcrun cktool save-token --type management
-   xcrun cktool import-schema --team-id DSQ9H5MXFZ --container-id iCloud.com.aero.app \
+   xcrun cktool import-schema --team-id DSQ9H5MXFZ --container-id iCloud.com.getaero.app \
      --environment development --validate --file Sources/AeroLink/Cloud/schema.ckdb
    ```
 
-   Then in the CloudKit Console, container `iCloud.com.aero.app` › **Deploy Schema Changes…** to Production
+   Or, without a token, in the CloudKit Console: container `iCloud.com.getaero.app` › Development › **Import
+   Schema…** with the same file. Then in the Console, container `iCloud.com.getaero.app` › **Deploy Schema Changes…** to Production
    (cktool imports only to Development). Do the same after any change to the schema; Production only ever adds.
 5. **Build and install** with `bash Scripts/build.sh --install`; it says "Embedding the Developer ID provisioning
    profile". The Mac must be signed in to iCloud with the same Apple ID as the iPhone. Aero's log

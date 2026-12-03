@@ -31,7 +31,7 @@ public struct CloudRecord: Hashable, Sendable {
 
 /// The record types and their fields, as the contract's table gives them. CloudKit's store writes exactly these.
 public enum CloudSchema {
-    public static let containerID = "iCloud.com.aero.app"
+    public static let containerID = "iCloud.com.getaero.app"
     public static let zoneName = "Aero"
 
     /// Plain fields, by record type.

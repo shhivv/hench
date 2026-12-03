@@ -8,7 +8,7 @@
     "scheme": "aero",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.aero.mobile",
+      "bundleIdentifier": "com.getaero.app.mobile",
       "appleTeamId": "DSQ9H5MXFZ",
       "supportsTablet": false,
       "icon": "./assets/images/icon.png",
@@ -36,7 +36,7 @@
       },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": [
-          "iCloud.com.aero.app"
+          "iCloud.com.getaero.app"
         ],
         "com.apple.developer.icloud-services": [
           "CloudKit"

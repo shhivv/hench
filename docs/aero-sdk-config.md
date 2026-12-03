@@ -3,9 +3,9 @@
 Aero SDK (the host) reads its settings in four layers. Each layer overrides the one before it:
 
 1. **Compiled defaults.** These are the values in the table below.
-2. **Preferences** in the domain `com.aero.app` that are not forced. This covers `defaults write com.aero.app …` and MDM "set once" values.
+2. **Preferences** in the domain `com.getaero.app` that are not forced. This covers `defaults write com.getaero.app …` and MDM "set once" values.
 3. **The user's settings file**, `~/Library/Application Support/Aero/host-settings.json`. It is a JSON object that uses the same key names.
-4. **Forced managed preferences** for `com.aero.app`, from an MDM configuration profile. The host reads them with `CFPreferencesCopyAppValue` and checks them with `CFPreferencesAppValueIsForced`. A forced key is locked: the settings file cannot override it, and changing it from the app fails with `config_locked`.
+4. **Forced managed preferences** for `com.getaero.app`, from an MDM configuration profile. The host reads them with `CFPreferencesCopyAppValue` and checks them with `CFPreferencesAppValueIsForced`. A forced key is locked: the settings file cannot override it, and changing it from the app fails with `config_locked`.
 
 If a value has the wrong type, the host ignores it, keeps the value from the layer below, and logs the problem. `status` reports every key with its effective value, the layer it came from, and whether it is locked.
 
@@ -44,7 +44,7 @@ These rules are built in, and no setting turns them off. The host refuses every 
 ```xml
 <dict>
     <key>PayloadType</key>
-    <string>com.aero.app</string>
+    <string>com.getaero.app</string>
     <key>DeniedApps</key>
     <array><string>com.example.trading</string></array>
     <key>RawInputToolsEnabled</key>
@@ -60,6 +60,6 @@ These rules are built in, and no setting turns them off. The host refuses every 
 
 Keys delivered in a configuration profile are forced, so users cannot change them.
 
-The preference domain is `com.aero.app`, the app's bundle ID. Before the app was renamed it was `com.thirdhand.app`:
-Aero copies the user's own settings from there on first launch, but profiles that force settings have to name
-`com.aero.app`.
+The preference domain is `com.getaero.app`, the app's bundle ID. It was `com.aero.app` until another developer's
+claim on that ID moved the app, and `com.thirdhand.app` before the app was renamed: Aero copies the user's own settings
+from the newest of those that has any on first launch, but profiles that force settings have to name `com.getaero.app`.

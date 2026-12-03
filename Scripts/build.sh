@@ -135,9 +135,12 @@ CURRENT="$INSTALLED"
 if [[ ! -d "$CURRENT" && -d "$LEGACY" ]]; then CURRENT="$LEGACY"; fi
 if [[ -d "$CURRENT" ]]; then
     OLD_REQUIREMENT="$(codesign -d -r- "$CURRENT" 2>&1 | sed -n 's/^designated => //p')"
-    # The bundle ID changed from com.thirdhand.app to com.aero.app on purpose: the signing certificate must
-    # still match, so only the identifier in the old requirement is replaced.
-    OLD_REQUIREMENT="${OLD_REQUIREMENT//identifier \"com.thirdhand.app\"/identifier \"$BUNDLE_ID\"}"
+    # The bundle ID changed on purpose, from com.thirdhand.app to com.aero.app and then to com.getaero.app (another
+    # developer holds com.aero.app): the signing certificate must still match, so only the identifier in the old
+    # requirement is replaced.
+    for OLD_ID in com.thirdhand.app com.aero.app; do
+        OLD_REQUIREMENT="${OLD_REQUIREMENT//identifier \"$OLD_ID\"/identifier \"$BUNDLE_ID\"}"
+    done
     if [[ "$OLD_REQUIREMENT" != cdhash* && -n "$OLD_REQUIREMENT" ]]; then
         codesign --verify --strict -R "=$OLD_REQUIREMENT" "$APP"
     fi

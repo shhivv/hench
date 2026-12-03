@@ -26,7 +26,7 @@ public enum CloudEntitlement {
 }
 
 /// Aero Cloud's records in iCloud, through CKSyncEngine: zone `Aero` of the private database of container
-/// `iCloud.com.aero.app`. The engine sends and fetches on its own schedule and on pushes; `send` and `fetch` ask it
+/// `iCloud.com.getaero.app`. The engine sends and fetches on its own schedule and on pushes; `send` and `fetch` ask it
 /// to now. Content fields go in `encryptedValues`; routing fields are plain (`CloudSchema`).
 public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
     private let directory: URL

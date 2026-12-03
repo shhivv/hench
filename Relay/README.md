@@ -59,7 +59,7 @@ aero-relay › Settings › Domains & Routes.) A custom domain can move to anoth
 changing what phones have stored, which a `workers.dev` name cannot, so use one before shipping. To turn off the
 `workers.dev` address, set `"workers_dev": false`.
 
-**Pointing the Mac at it.** For one Mac: `defaults write com.aero.app AeroRelayURL wss://relay.example.com`, then
+**Pointing the Mac at it.** For one Mac: `defaults write com.getaero.app AeroRelayURL wss://relay.example.com`, then
 restart Aero. For everyone: set `RelaySettings.defaultURL` and build. On the first start with a URL, the Mac makes
 its relay keys (in the login keychain, item `Aero Link Relay`) and registers with the relay.
 

@@ -5,7 +5,7 @@ import UserNotifications
 /// can't read encrypted fields); this fetches the `Alert` it is about from the person's private database, decrypts its
 /// `title` and `body` on the phone, and shows those. If it can't in time, "New message" stays.
 final class NotificationService: UNNotificationServiceExtension {
-  private static let containerID = "iCloud.com.aero.app"
+  private static let containerID = "iCloud.com.getaero.app"
 
   private let lock = NSLock()
   private var contentHandler: ((UNNotificationContent) -> Void)?

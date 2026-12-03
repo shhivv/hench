@@ -38,10 +38,11 @@ final class LegacyDirectoryTests: XCTestCase {
 /// The user's settings under the old bundle ID are copied to the new one once, never over settings Aero has.
 final class LegacyPreferencesTests: XCTestCase {
     let legacy = "com.aero.test.legacy-\(UUID().uuidString)"
+    let older = "com.aero.test.older-\(UUID().uuidString)"
     let current = "com.aero.test.current-\(UUID().uuidString)"
 
     override func tearDown() {
-        for domain in [legacy, current] {
+        for domain in [legacy, older, current] {
             let keys = CFPreferencesCopyKeyList(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
             CFPreferencesSetMultiple(nil, keys as CFArray, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
             CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
@@ -55,13 +56,27 @@ final class LegacyPreferencesTests: XCTestCase {
     func testSettingsAreCopiedOnceAndTheOldOnesStay() {
         CFPreferencesSetValue("DebugGrounding" as CFString, true as CFBoolean, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:test" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: legacy, to: current), 2)
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 2)
         XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:test")
         XCTAssertEqual(value("DebugGrounding", in: current) as? Bool, true)
         XCTAssertEqual(value("ChatGPTHostID", in: legacy) as? String, "urn:test", "the old domain is left as it was")
 
         CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:changed" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: legacy, to: current), 0, "Aero's own settings are never overwritten")
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 0, "Aero's own settings are never overwritten")
         XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:test")
+    }
+
+    func testTheNewestEarlierDomainWithSettingsIsCopied() {
+        CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:older" as CFString, older as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 1, "an empty newer domain is skipped")
+        XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:older")
+    }
+
+    func testSettingsComeFromTheNewestEarlierDomainOnly() {
+        CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:newer" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue("DebugGrounding" as CFString, true as CFBoolean, older as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 1)
+        XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:newer")
+        XCTAssertNil(value("DebugGrounding", in: current), "older domains are not merged in")
     }
 }

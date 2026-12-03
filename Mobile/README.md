@@ -38,7 +38,7 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
 ## Aero Cloud
 
 Away from the Mac's network the app reaches it through CloudKit, in the person's private iCloud database (container
-`iCloud.com.aero.app`, zone `Aero`, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
+`iCloud.com.getaero.app`, zone `Aero`, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
 Macs with Aero on it and, with one, just connects (with more, you pick); then it asks the Mac for a local-network
 credential (`device.link`), so the phone goes straight to the Mac whenever they share a network. The QR code stays for
 iCloud signed out or another Apple ID.
@@ -49,9 +49,9 @@ the picture of the window Aero works in is a screenshot every few seconds. Notif
 records: the push says only "New message", and the notification service extension (`AeroNotifications`) fetches and
 decrypts the real words on the phone. Permission is asked after your first exchange with Aero.
 
-To try it you need, once: the App IDs `com.aero.mobile` and `com.aero.mobile.notifications` with iCloud (CloudKit,
-container `iCloud.com.aero.app`) and Push Notifications (Xcode's automatic signing does this when building for a
-device), the schema deployed to Production (`../docs/aero-cloud.md`, Setting up), and the simulator or iPhone signed in
+To try it you need, once: the App IDs `com.getaero.app.mobile` (iCloud with CloudKit in container
+`iCloud.com.getaero.app`, and Push Notifications), `com.getaero.app.mobile.notifications` (the same iCloud) and
+`com.getaero.app.mobile.alarms` (none), all registered in team DSQ9H5MXFZ, the schema deployed to Production (`../docs/aero-cloud.md`, Setting up), and the simulator or iPhone signed in
 to iCloud with the Mac's Apple ID (in the Simulator: Settings › Sign in). An older build without the native module
 simply has no iCloud.
 

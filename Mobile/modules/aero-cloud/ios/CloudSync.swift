@@ -5,7 +5,7 @@ import Foundation
 /// It keeps a copy of the records the Mac writes (`Mac`, `Thread`, `Event`, `Reply`, `Frame`, `Action`) in `CloudStore`
 /// and tells JS what changed, and sends what the phone writes (`Command`, `Device`, deleted `Reply`s).
 final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
-  static let containerID = "iCloud.com.aero.app"
+  static let containerID = "iCloud.com.getaero.app"
   static let zoneID = CKRecordZone.ID(zoneName: "Aero", ownerName: CKCurrentUserDefaultName)
   /// The record types the phone keeps; the rest (its own `Command`s and `Device`, `Alert`s) it only writes or ignores.
   static let syncedTypes: Set<String> = ["Mac", "Thread", "Event", "Reply", "Frame", "Action"]

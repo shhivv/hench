@@ -22,9 +22,13 @@ public struct CallerSwitch: Codable, Hashable, Sendable {
 /// managed preferences (see `HostConfigStore` and docs/aero-sdk-config.md).
 public struct HostConfig: Equatable, Sendable {
     /// The preferences domain administrators configure through MDM.
-    public static let domain = "com.aero.app"
-    /// The domain before the app was renamed: its user settings are copied over once (`HostPaths.adoptLegacyPreferences`).
-    public static let legacyDomain = "com.thirdhand.app"
+    public static let domain = "com.getaero.app"
+    /// The domains of the app's earlier bundle IDs, newest first: `com.aero.app` (another developer holds that ID, so
+    /// the app moved to `com.getaero.app`) and `com.thirdhand.app` (before the rename to Aero). The user's settings
+    /// under the newest one that has any are copied over once (`HostPaths.adoptLegacyPreferences`).
+    public static let legacyDomains = ["com.aero.app", "com.thirdhand.app"]
+    /// The bundle ID of copies built before the rename to Aero, which keep their state under `Third Hand`.
+    public static let thirdHandDomain = "com.thirdhand.app"
 
     /// When not empty, the only apps the host may observe or act on (bundle ids; a trailing `*` matches a prefix).
     public var allowedApps: [String] = []

@@ -232,7 +232,7 @@ final class TaskRunner: ActionLayer {
         return elements.filter { ids.contains(String($0.id)) }
     }
 
-    /// `defaults write com.aero.app Ultrafast -bool YES`: Jev drives background tasks directly (experiment).
+    /// `defaults write com.getaero.app Ultrafast -bool YES`: Jev drives background tasks directly (experiment).
     /// A line break typed into a terminal runs what precedes it, bypassing the one-command-per-Return rule.
     nonisolated static func submitsLines(_ text: String?) -> Bool {
         text?.unicodeScalars.contains { CharacterSet.newlines.contains($0) } ?? false
@@ -240,7 +240,7 @@ final class TaskRunner: ActionLayer {
 
     nonisolated static var ultrafastEnabled: Bool { UserDefaults.standard.bool(forKey: "Ultrafast") }
     nonisolated static let maxFastActions = 15
-    /// `defaults write com.aero.app DebugGrounding -bool YES` logs target and candidate labels locally.
+    /// `defaults write com.getaero.app DebugGrounding -bool YES` logs target and candidate labels locally.
     nonisolated static var debugGrounding: Bool { UserDefaults.standard.bool(forKey: "DebugGrounding") }
     /// Short settles for the ultrafast loop: it re-reads the page every cycle and Jev can choose to wait.
     private var fastSettle = false

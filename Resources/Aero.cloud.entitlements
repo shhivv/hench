@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Aero.entitlements, plus Aero Cloud's (docs/aero-cloud.md): iCloud's CloudKit in container iCloud.com.aero.app,
+    <!-- Aero.entitlements, plus Aero Cloud's (docs/aero-cloud.md): iCloud's CloudKit in container iCloud.com.getaero.app,
          in Production as a Developer ID app always is, and CloudKit's pushes; and WeatherKit, for the weather tool
          (docs/aero-device.md). Scripts/build.sh signs with this file only
          when it embeds a Developer ID provisioning profile that grants all of these: without one, macOS won't launch
@@ -14,12 +14,12 @@
     <key>com.apple.security.personal-information.addressbook</key>
     <true/>
     <key>com.apple.application-identifier</key>
-    <string>DSQ9H5MXFZ.com.aero.app</string>
+    <string>DSQ9H5MXFZ.com.getaero.app</string>
     <key>com.apple.developer.team-identifier</key>
     <string>DSQ9H5MXFZ</string>
     <key>com.apple.developer.icloud-container-identifiers</key>
     <array>
-        <string>iCloud.com.aero.app</string>
+        <string>iCloud.com.getaero.app</string>
     </array>
     <key>com.apple.developer.icloud-services</key>
     <array>
