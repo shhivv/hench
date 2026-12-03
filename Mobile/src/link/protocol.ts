@@ -209,8 +209,26 @@ export type Requests = {
   ping: { fields: Record<string, never>; data: { at: number } };
   /** The Mac forgets this iPhone and closes the connection. */
   'device.unpair': { fields: Record<string, never>; data: Record<string, never> };
+  /** Through iCloud only: a local-network credential for this iPhone, so it can connect straight to the Mac. */
+  'device.link': { fields: Record<string, never>; data: DeviceLink };
 };
 export type RequestType = keyof Requests;
+
+/** `device.link`'s result: what a QR code and `pair` give, without either. */
+export type DeviceLink = { device_id: string; token: string; fingerprint: string; hosts: string[]; port: number };
+
+// MARK: Aero Cloud (docs/aero-cloud.md)
+
+/** A `Mac` record's `info`: the Mac as the phone finds it in the person's iCloud. */
+export type CloudMacInfo = {
+  id: string;
+  name: string;
+  version?: string;
+  status?: Status;
+  /** Off when "Allow iPhones on my Apple ID" is: the Mac then ignores commands through iCloud. */
+  allowsPhones: boolean;
+  lan?: { hosts: string[]; port: number; fingerprint: string };
+};
 
 // MARK: Pushes (Mac → phone)
 

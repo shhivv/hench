@@ -53,6 +53,8 @@ export class Connection {
   constructor(
     private readonly socket: Pick<PinnedSocket, 'send' | 'close'>,
     readonly host: string,
+    /** How long a request waits for its result unless it says otherwise. */
+    private readonly timeoutMs = REQUEST_TIMEOUT_MS,
   ) {}
 
   get isOpen() {
@@ -67,7 +69,7 @@ export class Connection {
   request<K extends RequestType>(
     type: K,
     fields: Requests[K]['fields'],
-    timeoutMs = REQUEST_TIMEOUT_MS,
+    timeoutMs = this.timeoutMs,
   ): Promise<Requests[K]['data']> {
     return this.send({ type, ...fields }, timeoutMs) as Promise<Requests[K]['data']>;
   }
@@ -126,7 +128,7 @@ export class Connection {
     this.listeners?.onClose(reason);
   }
 
-  private send(message: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
+  private send(message: Record<string, unknown>, timeoutMs = this.timeoutMs): Promise<unknown> {
     if (this.closedReason !== null) {
       return Promise.reject(new LinkError(CLIENT_ERRORS.disconnected, 'Not connected to your Mac.'));
     }

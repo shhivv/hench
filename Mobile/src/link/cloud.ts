@@ -1,0 +1,192 @@
+import AeroCloud, {
+  type AccountStatus,
+  type CloudRecord,
+  type RecordsChanged,
+  type SyncedType,
+} from '../../modules/aero-cloud';
+import type { CloudMacInfo } from './protocol';
+
+export type { CloudRecord } from '../../modules/aero-cloud';
+
+/**
+ * Aero Cloud (docs/aero-cloud.md): the phone's copy of the person's `Aero` zone in their private iCloud database,
+ * mirrored here from the native side (which syncs it and keeps it on disk), and the records the phone writes. Everything
+ * through iCloud reads from this copy, so it works offline and while the Mac sleeps.
+ */
+
+/** `Connection.host` for a connection through iCloud. */
+export const CLOUD_HOST = 'icloud';
+/** A Mac renews its record every 5 minutes while Aero runs; older than this, it is asleep or offline. */
+export const MAC_AWAY_AFTER_MS = 12 * 60_000;
+
+/** The iCloud account, or `unsupported` where this build has no iCloud. */
+export type CloudAccount = AccountStatus | 'unsupported';
+
+/** A Mac in the person's iCloud: its record's info and when it was last seen. */
+export type CloudMac = CloudMacInfo & { seenAt: number };
+
+export type CloudChange =
+  | ({ kind: 'records' } & RecordsChanged)
+  | { kind: 'reset' }
+  | { kind: 'account'; status: AccountStatus }
+  | { kind: 'commandFailed'; name: string; message: string };
+
+export function parseJSON<T>(value: unknown): T | null {
+  if (typeof value !== 'string') return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** The Mac a `Mac` record describes, or null when its info can't be read. */
+export function cloudMacFrom(record: CloudRecord): CloudMac | null {
+  if (record.type !== 'Mac') return null;
+  const info = parseJSON<CloudMacInfo>(record.fields.info);
+  if (!info || typeof info.id !== 'string' || !info.id) return null;
+  const seenAt = record.fields.seenAt;
+  return {
+    ...info,
+    name: typeof info.name === 'string' && info.name.trim() ? info.name : 'Mac',
+    allowsPhones: info.allowsPhones !== false,
+    seenAt: typeof seenAt === 'number' ? seenAt : 0,
+  };
+}
+
+/** True when the Mac hasn't renewed its record for a while: asleep, offline, or Aero isn't open on it. */
+export function isAway(mac: Pick<CloudMac, 'seenAt'>, now = Date.now()): boolean {
+  return now - mac.seenAt > MAC_AWAY_AFTER_MS;
+}
+
+class CloudCopy {
+  private records = new Map<string, CloudRecord>();
+  private listeners = new Set<(change: CloudChange) => void>();
+  private listening = false;
+  private starting: Promise<boolean> | null = null;
+  private fetching: Promise<void> | null = null;
+
+  /** False where this build has no iCloud (then nothing here does anything). */
+  get supported(): boolean {
+    return AeroCloud !== null;
+  }
+
+  async account(): Promise<CloudAccount> {
+    if (!AeroCloud) return 'unsupported';
+    try {
+      return await AeroCloud.accountStatus();
+    } catch {
+      return 'couldNotDetermine';
+    }
+  }
+
+  /** Starts syncing and loads the copy kept on the phone (once). False when iCloud can't be used in this build. */
+  start(): Promise<boolean> {
+    if (!this.starting) {
+      this.starting = this.load().catch(() => {
+        this.starting = null;
+        return false;
+      });
+    }
+    return this.starting;
+  }
+
+  /** Fetches from iCloud now; a fetch on its way is joined. */
+  fetchNow(): Promise<void> {
+    if (!AeroCloud) return Promise.resolve();
+    if (!this.fetching) {
+      this.fetching = AeroCloud.fetchNow().finally(() => {
+        this.fetching = null;
+      });
+    }
+    return this.fetching;
+  }
+
+  subscribe(listener: (change: CloudChange) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Every Mac in the person's iCloud, most recently seen first. */
+  macs(): CloudMac[] {
+    const out: CloudMac[] = [];
+    for (const record of this.records.values()) {
+      const mac = cloudMacFrom(record);
+      if (mac) out.push(mac);
+    }
+    return out.sort((a, b) => b.seenAt - a.seenAt);
+  }
+
+  mac(id: string): CloudMac | null {
+    const record = this.records.get(`mac.${id}`);
+    return record ? cloudMacFrom(record) : null;
+  }
+
+  /** One Mac's records of one type. */
+  recordsOf(macId: string, type: SyncedType): CloudRecord[] {
+    const prefix = `${type.toLowerCase()}.${macId}.`;
+    const out: CloudRecord[] = [];
+    for (const record of this.records.values()) {
+      if (record.type === type && (record.fields.mac === macId || record.name.startsWith(prefix))) out.push(record);
+    }
+    return out;
+  }
+
+  record(name: string): CloudRecord | undefined {
+    return this.records.get(name);
+  }
+
+  saveCommand(macId: string, deviceId: string, uuid: string, json: string): Promise<void> {
+    if (!AeroCloud) return Promise.reject(new Error('iCloud isn’t available.'));
+    return AeroCloud.saveCommand(macId, deviceId, uuid, json);
+  }
+
+  cancelCommand(name: string): Promise<void> {
+    return AeroCloud ? AeroCloud.cancelCommand(name) : Promise.resolve();
+  }
+
+  /** A reply this phone has read: gone from the copy at once, and from iCloud soon after. */
+  deleteReply(name: string): Promise<void> {
+    this.records.delete(name);
+    return AeroCloud ? AeroCloud.deleteReply(name) : Promise.resolve();
+  }
+
+  saveDevice(id: string, info: object): Promise<void> {
+    return AeroCloud ? AeroCloud.saveDevice(id, JSON.stringify(info)) : Promise.resolve();
+  }
+
+  private async load(): Promise<boolean> {
+    const native = AeroCloud;
+    if (!native) return false;
+    if (!this.listening) {
+      this.listening = true;
+      native.addListener('onChanges', (change) => this.apply(change));
+      native.addListener('onReset', () => {
+        this.records.clear();
+        this.emit({ kind: 'reset' });
+      });
+      native.addListener('onAccountChange', ({ status }) => this.emit({ kind: 'account', status }));
+      native.addListener('onCommandFailed', ({ name, message }) => this.emit({ kind: 'commandFailed', name, message }));
+    }
+    await native.start();
+    for (const record of await native.records(null)) {
+      // A change that arrived while the copy loaded is newer.
+      if (!this.records.has(record.name)) this.records.set(record.name, record);
+    }
+    return true;
+  }
+
+  private apply(change: RecordsChanged) {
+    for (const record of change.changed) this.records.set(record.name, record);
+    for (const { name } of change.deleted) this.records.delete(name);
+    this.emit({ kind: 'records', ...change });
+  }
+
+  private emit(change: CloudChange) {
+    for (const listener of [...this.listeners]) listener(change);
+  }
+}
+
+export const cloud = new CloudCopy();

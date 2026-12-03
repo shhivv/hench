@@ -1,5 +1,7 @@
 import type { CloseEvent, ErrorEvent } from '../../../modules/aero-socket';
 import { parsePairingLink } from '../pairing';
+import { LinkError } from '../client';
+import { CLOUD_HOST } from '../cloud';
 import { connectToMac, RELAY_HEAD_START_MS, RELAY_HOST, relayForOffer, savedRelay, type MacTarget } from '../transport';
 
 // A stand-in for the native module: records each connection and lets a test open, fail or message it.
@@ -22,6 +24,15 @@ jest.mock('../../../modules/aero-socket', () => ({
     send: (id: string, text: string) => mockNative.sent.push({ id, text }),
     close: (id: string) => mockNative.closed.push(id),
   },
+}));
+
+// iCloud's side: each attempt waits until the test opens or fails it.
+const mockCloud = {
+  attempts: [] as { target: unknown; resolve: (value: unknown) => void; reject: (error: unknown) => void }[],
+};
+jest.mock('../cloudSocket', () => ({
+  openCloudConnection: (target: unknown) =>
+    new Promise((resolve, reject) => mockCloud.attempts.push({ target, resolve, reject })),
 }));
 
 const mockStore = new Map<string, string>();
@@ -50,6 +61,7 @@ beforeEach(() => {
   mockNative.opened.length = 0;
   mockNative.sent.length = 0;
   mockNative.closed.length = 0;
+  mockCloud.attempts.length = 0;
   mockStore.clear();
 });
 
@@ -173,5 +185,81 @@ describe('connectToMac', () => {
     await paired;
     expect(await savedRelay('mac-1')).toEqual({ url: 'wss://relay.example.com', macId: 'mac-1', macKey: 'K'.repeat(43), credential: 'issued.credential' });
     expect(await savedRelay('another-mac')).toBeNull();
+  });
+});
+
+describe('connectToMac through iCloud', () => {
+  const cloud = { macId: 'mac-1', deviceId: 'dev-1' };
+  const cloudConnection = { host: CLOUD_HOST, close: jest.fn(), pair: jest.fn(), hello: jest.fn() };
+
+  it('tries iCloud in place of the relay, once the local network has had its head start', async () => {
+    const connecting = connectToMac({ ...lan, cloud });
+    await jest.advanceTimersByTimeAsync(RELAY_HEAD_START_MS - 1);
+    expect(mockCloud.attempts).toHaveLength(0);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockCloud.attempts.map((attempt) => attempt.target)).toEqual([cloud]);
+    mockCloud.attempts[0].resolve(cloudConnection);
+    expect((await connecting).host).toBe(CLOUD_HOST);
+
+    // The local network answering later is closed.
+    open(attempts('lan')[0].id);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockNative.closed).toContain(attempts('lan')[0].id);
+  });
+
+  it('prefers the local network when it answers within the head start', async () => {
+    const connecting = connectToMac({ ...lan, cloud });
+    await jest.advanceTimersByTimeAsync(RELAY_HEAD_START_MS / 2);
+    open(attempts('lan')[0].id);
+    expect((await connecting).host).toBe('mac.local');
+    await jest.advanceTimersByTimeAsync(RELAY_HEAD_START_MS * 2);
+    expect(mockCloud.attempts).toHaveLength(0);
+  });
+
+  it('goes to iCloud at once when no local host answers, or when the last connection went through it', async () => {
+    const connecting = connectToMac({ ...lan, cloud });
+    await jest.advanceTimersByTimeAsync(0);
+    fail(attempts('lan')[0].id);
+    await jest.advanceTimersByTimeAsync(0);
+    fail(attempts('lan')[1].id);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockCloud.attempts).toHaveLength(1);
+    mockCloud.attempts[0].resolve(cloudConnection);
+    expect((await connecting).host).toBe(CLOUD_HOST);
+
+    const again = connectToMac({ ...lan, cloud, lastHost: CLOUD_HOST });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockCloud.attempts).toHaveLength(2);
+    mockCloud.attempts[1].resolve(cloudConnection);
+    expect((await again).host).toBe(CLOUD_HOST);
+  });
+
+  it('uses only iCloud for a Mac found there that hasn’t given this iPhone a local-network credential yet', async () => {
+    const connecting = connectToMac({ hosts: [], port: 47800, fingerprint: '', cloud });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(attempts('lan')).toHaveLength(0);
+    expect(mockCloud.attempts).toHaveLength(1);
+    mockCloud.attempts[0].resolve(cloudConnection);
+    expect((await connecting).host).toBe(CLOUD_HOST);
+  });
+
+  it('keeps using a saved relay rather than iCloud', async () => {
+    const connecting = connectToMac({ ...lan, relay, cloud });
+    await jest.advanceTimersByTimeAsync(RELAY_HEAD_START_MS);
+    expect(attempts('relay')).toHaveLength(1);
+    expect(mockCloud.attempts).toHaveLength(0);
+    open(attempts('relay')[0].id);
+    expect((await connecting).host).toBe(RELAY_HOST);
+  });
+
+  it('gives iCloud’s reason when neither path works', async () => {
+    const connecting = connectToMac({ ...lan, cloud }).catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(0);
+    fail(attempts('lan')[0].id);
+    await jest.advanceTimersByTimeAsync(0);
+    fail(attempts('lan')[1].id);
+    await jest.advanceTimersByTimeAsync(0);
+    mockCloud.attempts[0].reject(new LinkError('icloud_off', 'Studio doesn’t allow iPhones on your Apple ID.'));
+    expect(await connecting).toMatchObject({ code: 'icloud_off' });
   });
 });

@@ -1,4 +1,6 @@
 import { CLIENT_ERRORS, Connection, connectToMac as connectOnLocalNetwork, LinkError } from './client';
+import { CLOUD_HOST } from './cloud';
+import { openCloudConnection, type CloudTarget } from './cloudSocket';
 import type { PairingOffer } from './pairing';
 import type { HelloResult, PairResult } from './protocol';
 import { RelaySocket, type RelayTarget } from './socket';
@@ -8,13 +10,13 @@ export type { RelayTarget } from './socket';
 
 /**
  * How a phone reaches its Mac: on the local network (TLS pinned to the Mac's certificate) or, away from it, through the
- * relay (end-to-end encrypted to the Mac's pinned key; docs/aero-relay.md). Either way the result is the same
- * `Connection`, speaking the same protocol.
+ * person's iCloud (docs/aero-cloud.md), or through the relay when one is saved (end-to-end encrypted to the Mac's
+ * pinned key; docs/aero-relay.md). Either way the result is the same `Connection`, speaking the same protocol.
  */
 
 /** `Connection.host` for a connection through the relay. */
 export const RELAY_HOST = 'relay';
-/** How long the local network has before the relay is tried as well. */
+/** How long the local network has before the relay (or iCloud) is tried as well. */
 export const RELAY_HEAD_START_MS = 1_500;
 const RELAY_OPEN_TIMEOUT_MS = 12_000;
 
@@ -25,6 +27,8 @@ export type MacTarget = {
   lastHost?: string | null;
   /** The relay, when the Mac has one: `relayForOffer` to pair, `savedRelay` afterwards. */
   relay?: RelayTarget | null;
+  /** Reaching the Mac through iCloud, in place of the relay when there's none. */
+  cloud?: CloudTarget | null;
 };
 
 /** The relay part of a pairing offer, so pairing also works when the Mac isn't on this network. */
@@ -41,19 +45,29 @@ export async function savedRelay(macId: string): Promise<RelayTarget | null> {
 }
 
 /**
- * Connects to the Mac. The local network goes first, as before (each host in turn); the relay starts too once the local
- * network has had `RELAY_HEAD_START_MS` (at once when the last connection went through the relay). The first to open
- * wins and the other is closed. Pair and hello results through the connection keep the saved relay details current.
+ * Connects to the Mac. The local network goes first, as before (each host in turn); the relay, or iCloud when there's
+ * no relay, starts too once the local network has had `RELAY_HEAD_START_MS` (at once when the last connection went that
+ * way, or when there are no hosts to try: a Mac found through iCloud before it gave this iPhone a local-network
+ * credential). The first to open wins and the other is closed. Pair and hello results through the connection keep the
+ * saved relay details current.
  */
 export async function connectToMac(target: MacTarget, isCancelled: () => boolean = () => false): Promise<Connection> {
   const relay = target.relay ?? null;
-  if (!relay) return remembering(await connectOnLocalNetwork(target, isCancelled));
+  const cloud = relay ? null : (target.cloud ?? null);
+  const openRemote = relay
+    ? (over: () => boolean) => openRelayConnection(relay, over)
+    : cloud
+      ? (over: () => boolean) => openCloudConnection(cloud, over)
+      : null;
+  if (!openRemote) return remembering(await connectOnLocalNetwork(target, isCancelled));
+  if (target.hosts.length === 0) return remembering(await openRemote(isCancelled));
+  const remoteHost = relay ? RELAY_HOST : CLOUD_HOST;
 
   return new Promise<Connection>((resolve, reject) => {
     let settled = false;
-    let relayStarted = false;
+    let remoteStarted = false;
     let localError: LinkError | null = null;
-    let relayError: LinkError | null = null;
+    let remoteError: LinkError | null = null;
     let pending = 2;
     const over = () => settled || isCancelled();
 
@@ -72,25 +86,25 @@ export async function connectToMac(target: MacTarget, isCancelled: () => boolean
       if (pending > 0 || settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(isCancelled() ? new LinkError('cancelled', 'Cancelled.') : chooseError(localError, relayError));
+      reject(isCancelled() ? new LinkError('cancelled', 'Cancelled.') : chooseError(localError, remoteError));
     };
-    const startRelay = () => {
-      if (relayStarted || over()) return;
-      relayStarted = true;
-      openRelayConnection(relay, over).then(win, (error) => {
-        relayError = asLinkError(error);
-        lose(relayError);
+    const startRemote = () => {
+      if (remoteStarted || over()) return;
+      remoteStarted = true;
+      openRemote(over).then(win, (error) => {
+        remoteError = asLinkError(error);
+        lose(remoteError);
       });
     };
 
-    const timer = setTimeout(startRelay, target.lastHost === RELAY_HOST ? 0 : RELAY_HEAD_START_MS);
+    const timer = setTimeout(startRemote, target.lastHost === remoteHost ? 0 : RELAY_HEAD_START_MS);
     connectOnLocalNetwork(target, over).then(win, (error) => {
       localError = asLinkError(error);
       // Nothing on the local network: no need to wait out the head start.
-      if (!relayStarted) {
+      if (!remoteStarted) {
         clearTimeout(timer);
-        startRelay();
-        if (!relayStarted) pending -= 1; // Cancelled before it could start.
+        startRemote();
+        if (!remoteStarted) pending -= 1; // Cancelled before it could start.
       }
       lose(localError);
     });
@@ -147,11 +161,11 @@ export function openRelayConnection(relay: RelayTarget, isCancelled: () => boole
   });
 }
 
-/** A wrong key from either path matters most; then the relay's reason (it knows whether the Mac is online). */
-function chooseError(local: LinkError | null, relay: LinkError | null): LinkError {
+/** A wrong key from either path matters most; then the relay's or iCloud's reason (it knows more about the Mac). */
+function chooseError(local: LinkError | null, remote: LinkError | null): LinkError {
   if (local?.code === CLIENT_ERRORS.pinMismatch) return local;
-  if (relay?.code === CLIENT_ERRORS.pinMismatch) return relay;
-  return relay ?? local ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your Mac isn’t reachable.');
+  if (remote?.code === CLIENT_ERRORS.pinMismatch) return remote;
+  return remote ?? local ?? new LinkError(CLIENT_ERRORS.unreachable, 'Your Mac isn’t reachable.');
 }
 
 function asLinkError(error: unknown): LinkError {
