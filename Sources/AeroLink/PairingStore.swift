@@ -36,6 +36,8 @@ public final class PairingStore: @unchecked Sendable {
         self.now = now
         let saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([PairedDevice].self, from: $0) } ?? []
         devicesByID = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        // Where the retired relay kept the removals it had yet to pass on; nothing reads it now.
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("relay-revocations.json"))
     }
 
     public var devices: [PairedDevice] {

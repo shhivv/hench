@@ -30,6 +30,9 @@ const KEYS = {
   token: 'aero.device_token',
 } as const;
 
+/** What earlier versions kept and nothing reads now: the retired relay's key and address. */
+const RETIRED_KEYS = ['aero.relay'];
+
 const OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
@@ -92,6 +95,11 @@ export async function saveMac(mac: MacRecord) {
 export async function saveCloudMac(mac: MacRecord) {
   await SecureStore.deleteItemAsync(KEYS.token, OPTIONS);
   await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
+}
+
+/** Deletes what earlier versions kept in the Keychain and nothing reads now. */
+export async function forgetRetired() {
+  await Promise.all(RETIRED_KEYS.map((key) => SecureStore.deleteItemAsync(key, OPTIONS).catch(() => undefined)));
 }
 
 /** Forgets the Mac and the token. The device id stays: it belongs to this install. */

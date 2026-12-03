@@ -31,6 +31,7 @@ import {
   deviceId,
   deviceInfo,
   forgetPairing,
+  forgetRetired,
   loadPairing,
   saveCloudMac,
   saveMac,
@@ -96,6 +97,7 @@ class LinkController {
     this.booted = true;
     AppState.addEventListener('change', (state) => this.onAppState(state));
     void refreshAccess();
+    void forgetRetired();
     await deviceId();
     void keepNotificationsCurrent();
     const saved = await loadPairing();
