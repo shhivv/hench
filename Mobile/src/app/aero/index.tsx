@@ -11,6 +11,7 @@ import { isMainThread } from '@/state/events';
 import { useMacAway, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
+import { HeaderButton } from '@/ui/HeaderButton';
 import { Icon, type SymbolName } from '@/ui/Icon';
 import { type, usePalette, type Palette } from '@/ui/theme';
 import { shortTime } from '@/ui/time';
@@ -108,11 +109,8 @@ export default function AeroDetails() {
     >
       <Stack.Screen
         options={{
-          headerRight: () => (
-            <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Done" hitSlop={8}>
-              <Text style={[type.headline, { color: colors.accentText }]}>Done</Text>
-            </Pressable>
-          ),
+          // Closes like a sheet on iOS 26: a symbol in the system's round glass, not text squeezed into it.
+          headerRight: () => <HeaderButton symbol="xmark" label="Close" onPress={() => router.back()} />,
         }}
       />
 
