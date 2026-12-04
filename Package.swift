@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Aero: a personal assistant you text from the iPhone; the Aero app is its Mac side, built on Aero SDK, the layer
+// Aero: a personal concierge you text from the iPhone; the Aero app is its Mac side, built on Aero SDK, the layer
 // any planner or app hands Mac tasks to.
 // Each step goes down a channel ladder (data APIs and shell, app scripting,
 // accessibility, per-process input, foreground input, vision), is checked, and
@@ -20,7 +20,7 @@ import PackageDescription
 //   AeroBrowser   Aero's own browser: a WebKit page in the app, with its own sign-ins, that Claude uses with no screen
 //   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view,
 //                 texting first (new mail, follow-ups)
-//   Aero          the Aero app: the personal assistant, and the signed process that hosts Aero SDK
+//   Aero          the Aero app: the personal concierge, and the signed process that hosts Aero SDK
 //   aero-sdk      command line: bridge to the running Aero, or serve in-process for development
 let package = Package(
     name: "Aero",

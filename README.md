@@ -2,7 +2,7 @@
 
 *Previously known as Aero, and before that Third Hand.*
 
-A personal assistant you text from your iPhone. It runs on your Mac, thinks with Claude, and uses your apps for you.
+A personal concierge you text from your iPhone. It runs on your Mac, thinks with Claude, and uses your apps for you.
 
 - **Text it like a person.** One ongoing conversation, at home or away.
 - **Risky things ask first.** Before it sends, buys or deletes anything, you allow it on your phone.

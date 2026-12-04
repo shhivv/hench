@@ -346,7 +346,7 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
         Meet Hench
       </Text>
       <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
-        Your personal agent. Text it whatever you need, and it takes care of it, on your computer when it has to.
+        Your personal concierge. Text it whatever you need, and it takes care of it, on your computer when it has to.
       </Text>
       {/* Aero's picture and name stay; what's under them settles in as the step changes. */}
       <Animated.View entering={moved ? entrance('lift', reduced) : undefined} style={styles.welcomeBody}>

@@ -1,6 +1,6 @@
 # Hench Link: the iPhone app and the Mac
 
-Hench Link is how the Hench iPhone app talks to the Mac that hosts Hench. Hench is the user's personal agent: they text
+Hench Link is how the Hench iPhone app talks to the Mac that hosts Hench. Hench is the user's personal concierge: they text
 it, as they would a person, in one ongoing conversation. It answers, remembers and acts for them with what it has
 access to: the web, their email, and their computer. When a message needs something done on the computer, Hench does it
 through Hench SDK, in the user's own apps and browser, where the user is already signed in; the phone can show that work

@@ -1,6 +1,6 @@
 # Hench for iPhone
 
-One iMessage-style conversation with Hench, your personal agent: you text it like a friend who knows you, it texts
+One iMessage-style conversation with Hench, your personal concierge: you text it like a friend who knows you, it texts
 back, remembers, and gets things done, using your computer when something needs doing (in your own apps, while you can
 watch, asking before anything risky). The app is about Hench, not the Mac: the Mac is Hench's host (it keeps the
 conversation and the memory) and a computer Hench can use. It speaks Hench Link (`../docs/aero-link.md`) to Hench.app on

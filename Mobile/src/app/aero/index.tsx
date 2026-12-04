@@ -115,10 +115,10 @@ export default function AeroDetails() {
         }}
       />
 
-      <View style={styles.hero} accessible accessibilityRole="header" accessibilityLabel="Hench, your personal agent">
+      <View style={styles.hero} accessible accessibilityRole="header" accessibilityLabel="Hench, your personal concierge">
         <Avatar size={96} />
         <Text style={[type.title1, styles.heroName, { color: colors.label }]}>Hench</Text>
-        <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>Your personal agent</Text>
+        <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>Your personal concierge</Text>
       </View>
 
       <Section

@@ -5,7 +5,7 @@ the `site/` folder is deployed there.
 
 ## App information
 
-- **Name:** Hench: Personal Assistant
+- **Name:** Hench: Personal Concierge
 - **Subtitle:** Text it. It gets it done.
 - **Category:** Productivity
 - **Privacy policy URL:** https://usehench.com/privacy
@@ -15,7 +15,7 @@ the `site/` folder is deployed there.
 
 **Beta app description**
 
-> Hench is a personal assistant you text. Ask it for something, like "find the invoice from Acme and send it to
+> Hench is a personal concierge you text. Ask it for something, like "find the invoice from Acme and send it to
 > Sam", and it does it on your Mac, in your own apps, then tells you when it's done. It asks you before it sends, buys,
 > books or deletes anything. Hench for iPhone works with Hench for Mac, which you download from usehench.com.
 
@@ -35,7 +35,7 @@ the `site/` folder is deployed there.
 - **Contact:** the developer's name, phone and email (entered in App Store Connect; not kept in this repo).
 - **Notes for the reviewer:**
 
-> Hench for iPhone is the messaging side of a personal assistant that runs on the user's own Mac (Hench for Mac,
+> Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac,
 > downloaded from https://usehench.com). Without a Mac, the app opens to its connect screen, which explains how to set
 > up the Mac app. With one, the iPhone finds it through the user's own iCloud account, or by scanning a code shown on
 > the Mac, and the user texts Hench in a single conversation. There are no accounts, no servers of ours and no in-app

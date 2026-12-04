@@ -3,7 +3,7 @@
 Hench SDK is the action layer under Hench, and the way other apps act on the Mac through it: any planner or app
 (Claude, a phone app, later an on-device model) hands it bounded tasks. It does each step through
 the most semantic channel the Mac offers, checks the end state itself, and records what it changed so the run
-can be cleaned up and undone. It is not a planner and not a chat app: Hench, the personal assistant, is one of its
+can be cleaned up and undone. It is not a planner and not a chat app: Hench, the personal concierge, is one of its
 clients. In these docs, "the host" means Hench SDK running in a process.
 
 ## Modules
@@ -23,7 +23,7 @@ clients. In these docs, "the host" means Hench SDK running in a process.
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
 | `AeroBrowser` | Hench's own browser: one WebKit page in the app, off screen, with its own persistent sign-ins (a `WKWebsiteDataStore` of its own), read and driven by a page script in its own JavaScript world. The `web_*` operations. |
 | `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, Hench Cloud through the person's iCloud, Claude (through Claude Code or the Claude API), approvals relayed to the phone, the live view, texting first. |
-| `Hench` | The app: the personal assistant's Mac side. It runs Hench Link and hosts Hench SDK, so the SDK runs under the app's permissions; its window shows what Hench did on the Mac (following the conversation in-process); `Hench mcp` is the bridge other apps start. |
+| `Hench` | The app: the personal concierge's Mac side. It runs Hench Link and hosts Hench SDK, so the SDK runs under the app's permissions; its window shows what Hench did on the Mac (following the conversation in-process); `Hench mcp` is the bridge other apps start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Hench`.
 `Mac*` modules never import each other; when one needs another's work (MacAX needs input for a click with no
