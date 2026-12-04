@@ -49,12 +49,12 @@ final class ShellTests: XCTestCase {
     }
 
     func testHostSecretsDoNotReachChildren() async throws {
-        setenv("AERO_TEST_TOKEN", "do-not-leak", 1)
-        defer { unsetenv("AERO_TEST_TOKEN") }
+        setenv("HENCH_TEST_TOKEN", "do-not-leak", 1)
+        defer { unsetenv("HENCH_TEST_TOKEN") }
         let scrubbed = try await shell.run(["/usr/bin/env"])
         XCTAssertFalse(scrubbed.stdout.contains("do-not-leak"))
-        let explicit = try await shell.run(["/usr/bin/env"], env: ["AERO_TEST_TOKEN": "given"])
-        XCTAssertTrue(explicit.stdout.contains("AERO_TEST_TOKEN=given"))
+        let explicit = try await shell.run(["/usr/bin/env"], env: ["HENCH_TEST_TOKEN": "given"])
+        XCTAssertTrue(explicit.stdout.contains("HENCH_TEST_TOKEN=given"))
     }
 
     func testOutputLimitsTruncateEachStream() async throws {
@@ -81,7 +81,7 @@ final class ShellTests: XCTestCase {
     func testBareNamesAreFoundOnPathAndMissingOnesFail() async throws {
         let result = try await shell.run(["echo", "found"])
         XCTAssertEqual(result.stdout, "found\n")
-        await assertHostError(.notFound) { try await self.shell.run(["aero-no-such-tool"]) }
+        await assertHostError(.notFound) { try await self.shell.run(["hench-no-such-tool"]) }
     }
 
     func testTimeoutKillsTheWholeProcessGroup() async throws {

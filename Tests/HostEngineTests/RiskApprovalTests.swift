@@ -2,7 +2,7 @@ import HostKit
 import XCTest
 @testable import HostEngine
 
-/// In the Aero app a risky action the caller did not allow waits for the person instead of failing.
+/// In the Hench app a risky action the caller did not allow waits for the person instead of failing.
 final class RiskApprovalTests: XCTestCase {
     private static let mail = PolicyTarget(bundleID: "com.apple.mail", pid: 10, name: "Mail")
 

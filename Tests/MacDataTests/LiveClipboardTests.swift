@@ -4,10 +4,10 @@ import HostKit
 import XCTest
 @testable import MacData
 
-/// The user's real clipboard, changed and put back exactly. Opt in with AERO_LIVE=1.
+/// The user's real clipboard, changed and put back exactly. Opt in with HENCH_LIVE=1.
 final class LiveClipboardTests: XCTestCase {
     func testGeneralClipboardRoundTripIsExactForEveryType() async throws {
-        try XCTSkipUnless(liveTestsEnabled, "Set AERO_LIVE=1 to run live tests")
+        try XCTSkipUnless(liveTestsEnabled, "Set HENCH_LIVE=1 to run live tests")
         let directory = try makeTemporaryDirectory(self)
         let clipboard = Clipboard(pasteboard: .general, archiveDirectory: directory)
         try XCTSkipUnless(clipboard.readAccess == .allowed, "Reading the clipboard would ask the user (access: \(clipboard.readAccess.rawValue))")

@@ -59,7 +59,7 @@ final class PolicyEngineTests: XCTestCase {
     func testEveryRequiredProtectedAppIsCovered() {
         let engine = engine()
         let required = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
-                        "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "com.getaero.app", "com.aero.app", "com.thirdhand.app",
+                        "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "com.getaero.app", "com.thirdhand.app",
                         "com.apple.SecurityAgent", "com.apple.loginwindow", "com.apple.UserNotificationCenter", "com.apple.coreautha",
                         "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.systempreferences",
                         "com.apple.settings.PrivacySecurity.extension"]
@@ -67,7 +67,7 @@ final class PolicyEngineTests: XCTestCase {
             let request = PolicyRequest(op: "act", opClass: .act, target: PolicyTarget(bundleID: bundleID))
             XCTAssertEqual(code(engine.evaluate(request)), .protectedTarget, bundleID)
         }
-        for name in ["loginwindow", "coreautha", "UserNotificationCenter", "aero-sdk"] {
+        for name in ["loginwindow", "coreautha", "UserNotificationCenter", "hench-sdk"] {
             let request = PolicyRequest(op: "act", opClass: .act, target: PolicyTarget(name: name))
             XCTAssertEqual(code(engine.evaluate(request)), .protectedTarget, name)
         }

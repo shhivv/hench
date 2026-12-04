@@ -5,7 +5,7 @@ import MacSystem
 import MacDisplay
 import MacScripting
 
-/// Wires the Mac modules into a host: operations, checks and undo executors. The app and `aero-sdk`
+/// Wires the Mac modules into a host: operations, checks and undo executors. The app and `hench-sdk`
 /// call `install` once, before `ActionHost.start()`.
 public enum HostSetup {
     public static func install(on host: ActionHost) {

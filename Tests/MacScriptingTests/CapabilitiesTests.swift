@@ -51,7 +51,7 @@ final class CapabilitiesTests: XCTestCase {
         let profile = try AppCapabilities.profile(appURL: app)
 
         XCTAssertEqual(profile.name, "Fake")
-        XCTAssertEqual(profile.bundleID, "com.aero.tests.fake")
+        XCTAssertEqual(profile.bundleID, "com.hench.tests.fake")
         XCTAssertEqual(profile.version, "1.2")
         XCTAssertTrue(profile.scriptable)
         XCTAssertEqual(profile.scripting?.suites.map(\.name), ["Fake Suite"])
@@ -89,11 +89,11 @@ final class CapabilitiesTests: XCTestCase {
 /// A throwaway app bundle in a temporary folder, with each kind of capability.
 enum FakeApp {
     static func make(minimal: Bool = false) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aero-fake-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hench-fake-\(UUID().uuidString)")
         let app = root.appendingPathComponent("Fake.app")
         let resources = app.appendingPathComponent("Contents/Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-        var info: [String: Any] = ["CFBundleIdentifier": "com.aero.tests.fake", "CFBundleName": "Fake", "CFBundleShortVersionString": "1.2"]
+        var info: [String: Any] = ["CFBundleIdentifier": "com.hench.tests.fake", "CFBundleName": "Fake", "CFBundleShortVersionString": "1.2"]
         guard !minimal else {
             try write(info, to: app.appendingPathComponent("Contents/Info.plist"))
             return app

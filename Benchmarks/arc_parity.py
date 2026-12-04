@@ -1,17 +1,17 @@
-"""Run arc-cua's driver benchmarks against Aero SDK, side by side with arc-cua.
+"""Run arc-cua's driver benchmarks against Hench SDK, side by side with arc-cua.
 
 This is the parity gate for the Swift port: the same harness, tasks and independent checks, with both
 drivers spoken to over MCP stdio exactly as arc's harness speaks to arc. arc-cua's repository is only read.
 
-    swift build --product aero-sdk
+    swift build --product hench-sdk
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --reps 3
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py primitives --quick
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculate
 
 Primitives always compare the two; --host-only applies to workflows.
 
-ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); AERO_SDK_BIN at the host
-binary (default .build/debug/aero-sdk). Results go to output/benchmarks/ in this repository.
+ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); HENCH_SDK_BIN at the host
+binary (default .build/debug/hench-sdk). Results go to output/benchmarks/ in this repository.
 Leave the Mac alone while a suite runs and keep the display awake (caffeinate -d).
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ARC = Path(os.environ.get("ARC_CUA", Path.home() / "Desktop/code/arc-cua")).expanduser()
-HOST = Path(os.environ.get("AERO_SDK_BIN", REPO / ".build/debug/aero-sdk")).expanduser()
+HOST = Path(os.environ.get("HENCH_SDK_BIN", REPO / ".build/debug/hench-sdk")).expanduser()
 OUT = REPO / "output" / "benchmarks"
 
 sys.path.insert(0, str(ARC / "benchmarks"))
@@ -110,9 +110,9 @@ def workflows(argv: list[str], host_only: bool) -> None:
         def __init__(self, *, agent_mode: bool = False) -> None:
             with host_command():
                 super().__init__(agent_mode=agent_mode)
-            self.name = "Aero SDK (MCP)" + (", agent mode" if agent_mode else "")
+            self.name = "Hench SDK (MCP)" + (", agent mode" if agent_mode else "")
             # arc-cua judges risky controls only in its task runtime; its driver tools, which this harness calls,
-            # never refuse one. Aero SDK judges every call, so the harness allows the four categories for its own
+            # never refuse one. Hench SDK judges every call, so the harness allows the four categories for its own
             # session (audited) to compare the same driving. The fixture form's "Close" sheet button needs it.
             self.client.call("session_allow_risks", risks=["delete", "send", "purchase", "close"])
 
@@ -130,7 +130,7 @@ def primitives(argv: list[str]) -> None:
     arc_mcp = suite.ArcMCPDriver
 
     class HostDriver(arc_mcp):
-        name = "Aero SDK (MCP)"
+        name = "Hench SDK (MCP)"
 
         def __init__(self) -> None:
             with host_command():
@@ -144,7 +144,7 @@ def primitives(argv: list[str]) -> None:
 
 def main() -> int:
     if not HOST.exists():
-        print(f"No host binary at {HOST}; run `swift build --product aero-sdk`", file=sys.stderr)
+        print(f"No host binary at {HOST}; run `swift build --product hench-sdk`", file=sys.stderr)
         return 1
     argv = sys.argv[1:]
     if not argv or argv[0] not in ("workflows", "primitives"):

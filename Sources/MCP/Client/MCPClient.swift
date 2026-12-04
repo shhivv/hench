@@ -25,7 +25,7 @@ public actor MCPClient {
     /// Notifications from the server, and errors it sent without an id (such as parse errors).
     public nonisolated let notifications: AsyncStream<JSONRPCMessage>
 
-    public init(transport: Transport, clientInfo: Implementation = Implementation(name: "aero-mcp-client", version: "1")) {
+    public init(transport: Transport, clientInfo: Implementation = Implementation(name: "hench-mcp-client", version: "1")) {
         self.transport = transport
         self.clientInfo = clientInfo
         (notifications, sink) = AsyncStream<JSONRPCMessage>.makeStream()
@@ -33,7 +33,7 @@ public actor MCPClient {
     }
 
     /// A client on a new connection to a server's Unix socket.
-    public static func connect(socketPath: String, clientInfo: Implementation = Implementation(name: "aero-mcp-client", version: "1")) throws -> MCPClient {
+    public static func connect(socketPath: String, clientInfo: Implementation = Implementation(name: "hench-mcp-client", version: "1")) throws -> MCPClient {
         MCPClient(transport: try UnixSocketClient.connect(path: socketPath), clientInfo: clientInfo)
     }
 

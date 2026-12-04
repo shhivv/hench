@@ -1,7 +1,5 @@
 # Hench
 
-*Previously known as Aero, and before that Third Hand.*
-
 A personal concierge you text from your iPhone. It runs on your Mac, thinks with Claude, and uses your apps for you.
 
 - **Text it like a person.** One ongoing conversation, at home or away.
@@ -26,10 +24,10 @@ You need macOS 14+, Xcode 15+, an Apple signing certificate and [Claude Code](ht
 
 ## Learn more
 
-- [The iPhone and the Mac](docs/aero-link.md) · [Through iCloud](docs/aero-cloud.md) ·
-  [Texting you first](docs/aero-proactive.md) · [Hench SDK](docs/aero-sdk.md), which any MCP client can use
+- [The iPhone and the Mac](docs/hench-link.md) · [Through iCloud](docs/hench-cloud.md) ·
+  [Texting you first](docs/hench-proactive.md) · [Hench SDK](docs/hench-sdk.md), which any MCP client can use
 - **Erase everything:** Settings › Your Data.
-- **Logs:** `~/Library/Logs/Aero/aero.log`
+- **Logs:** `~/Library/Logs/Hench/hench.log`
 
 ## Development
 

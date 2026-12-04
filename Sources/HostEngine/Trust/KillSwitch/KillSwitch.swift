@@ -18,7 +18,7 @@ public final class KillSwitch: @unchecked Sendable {
     private let logic: Locked<KillSwitchLogic>
     private let handlers = Locked<[UUID: @Sendable (KillSwitchTrip) -> Void]>([:])
     private let monitor = Locked<(mode: Mode, source: InputMonitor?)>((.off, nil))
-    private let handlerQueue = DispatchQueue(label: "com.aero.sdk.kill-switch-handlers")
+    private let handlerQueue = DispatchQueue(label: "com.hench.sdk.kill-switch-handlers")
     private let log = HostLog.logger("engine")
 
     /// A switch that is stopped and disarmed until `start` and `setArmed`.

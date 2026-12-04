@@ -26,7 +26,7 @@
     <string>Hench listens for your iPhone on this network, so you can text it and allow what it asks from your phone.</string>
     <key>NSBonjourServices</key>
     <array>
-        <string>_aero-link._tcp</string>
+        <string>_hench-link._tcp</string>
     </array>
     <key>NSAccessibilityUsageDescription</key>
     <string>Hench needs Accessibility access to read and control other applications on your behalf.</string>

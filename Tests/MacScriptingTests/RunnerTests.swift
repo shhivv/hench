@@ -128,7 +128,7 @@ final class RunnerTests: XCTestCase {
             } catch { XCTFail("\(error)") }
         }
         do {
-            _ = try await runner.run("return 1", target: .bundleID("com.aero.tests.not-installed"))
+            _ = try await runner.run("return 1", target: .bundleID("com.hench.tests.not-installed"))
             XCTFail("expected app_not_running")
         } catch let error as HostError {
             XCTAssertEqual(error.code, .appNotRunning)
@@ -200,7 +200,7 @@ final class SendProcTests: XCTestCase {
 
     func testPinnedSessionsReaddressEventsForThePinnedApp() {
         // An event for a bundle id goes to the pinned process instead.
-        let bundle = "com.aero.tests.pinned"
+        let bundle = "com.hench.tests.pinned"
         let session = session(pinnedPID: getpid(), bundle: bundle)
         XCTAssertEqual(send(session, "coregetd", to: NSAppleEventDescriptor(bundleIdentifier: bundle)), OSErr(noErr))
         XCTAssertEqual(Self.forwarded.calls.first?.pid, getpid())
@@ -208,7 +208,7 @@ final class SendProcTests: XCTestCase {
 
     func testAppsThatAreNotRunningAreRefused() {
         let session = session()
-        XCTAssertEqual(send(session, "coregetd", to: NSAppleEventDescriptor(bundleIdentifier: "com.aero.tests.absent")), OSErr(procNotFound))
+        XCTAssertEqual(send(session, "coregetd", to: NSAppleEventDescriptor(bundleIdentifier: "com.hench.tests.absent")), OSErr(procNotFound))
         XCTAssertEqual(session.refused?.code, .appNotRunning)
         XCTAssertTrue(Self.forwarded.calls.isEmpty)
     }
@@ -222,7 +222,7 @@ final class SendProcTests: XCTestCase {
         XCTAssertNil(AutomationConsent.error(for: .wouldPrompt, target: "X", allowPrompt: true))
         XCTAssertEqual(AutomationConsent.error(for: .denied, target: "X", allowPrompt: true)?.code, .consentRequired)
         XCTAssertEqual(AutomationConsent.error(for: .notRunning, target: "X")?.code, .appNotRunning)
-        XCTAssertEqual(AutomationConsent.status(for: .bundleID("com.aero.tests.absent")), .notRunning)
+        XCTAssertEqual(AutomationConsent.status(for: .bundleID("com.hench.tests.absent")), .notRunning)
     }
 }
 

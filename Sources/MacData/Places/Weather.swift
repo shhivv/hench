@@ -96,7 +96,7 @@ public struct WeatherReport: Hashable, Sendable {
     }
 }
 
-/// What Aero asks of a weather service.
+/// What Hench asks of a weather service.
 public protocol WeatherProviding: Sendable {
     /// Why weather can't be had in this process, in a sentence; nil when it can.
     var missing: String? { get }
@@ -105,7 +105,7 @@ public protocol WeatherProviding: Sendable {
 }
 
 /// Whether this process may use WeatherKit: only an app signed with `com.apple.developer.weatherkit`, which its
-/// provisioning profile grants once the App ID has WeatherKit (docs/aero-cloud.md, Setting up).
+/// provisioning profile grants once the App ID has WeatherKit (docs/hench-cloud.md, Setting up).
 public enum WeatherEntitlement {
     public static let key = "com.apple.developer.weatherkit"
     /// Why WeatherKit can't be used here, in a sentence; nil when it can.

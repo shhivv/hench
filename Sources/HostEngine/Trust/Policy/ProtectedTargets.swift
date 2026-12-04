@@ -37,7 +37,7 @@ public struct ProtectedTarget: Codable, Hashable, Sendable {
             ProtectedTarget(name: "Alacritty", bundleIDs: ["org.alacritty", "io.alacritty"], reason: terminal),
             ProtectedTarget(name: "WezTerm", bundleIDs: ["com.github.wez.wezterm"], reason: terminal),
             ProtectedTarget(name: "Hyper", bundleIDs: ["co.zeit.hyper"], reason: terminal),
-            ProtectedTarget(name: "Hench", bundleIDs: ["com.getaero.app", "com.aero.app", "com.thirdhand.app"], processNames: ["aero-sdk"],
+            ProtectedTarget(name: "Hench", bundleIDs: ["com.getaero.app", "com.thirdhand.app"], processNames: ["hench-sdk"],
                             reason: "The host never drives itself"),
             ProtectedTarget(name: "SecurityAgent", bundleIDs: ["com.apple.SecurityAgent"], processNames: ["SecurityAgent"], reason: prompt),
             ProtectedTarget(name: "loginwindow", bundleIDs: ["com.apple.loginwindow"], processNames: ["loginwindow"], reason: prompt),

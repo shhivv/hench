@@ -46,7 +46,7 @@ enum ScriptWorker {
                         HostLog.logger("scripting").notice("An abandoned \(label, privacy: .public) run finished")
                     }
                 }
-                thread.name = "com.aero.scripting.\(label)"
+                thread.name = "com.hench.scripting.\(label)"
                 thread.stackSize = 8 << 20
                 thread.start()
                 DispatchQueue.global().asyncAfter(deadline: session.deadline + grace) {

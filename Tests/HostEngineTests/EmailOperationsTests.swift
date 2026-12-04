@@ -4,7 +4,7 @@ import MacScripting
 import XCTest
 @testable import HostEngine
 
-/// Aero's email operations against a stand-in for Mail.
+/// Hench's email operations against a stand-in for Mail.
 final class EmailOperationsTests: XCTestCase {
     private var registry: OperationRegistry!
     private var mail: FakeMail!

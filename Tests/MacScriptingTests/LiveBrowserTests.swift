@@ -39,7 +39,7 @@ final class LiveBrowserTests: XCTestCase {
     func testChromeTabsInOwnInstance() async throws {
         try Live.requireEnabled()
         try XCTSkipIf(NSWorkspace.shared.urlForApplication(withBundleIdentifier: Browser.chrome.bundleID) == nil, "Chrome is not installed")
-        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("aero-chrome-\(UUID().uuidString)")
+        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("hench-chrome-\(UUID().uuidString)")
         let users = Set(RunningApps.running(bundleID: Browser.chrome.bundleID).map(\.processIdentifier))
         let pid = try Live.launchOwnInstance("Google Chrome", bundleID: Browser.chrome.bundleID, arguments: [
             "--user-data-dir=\(profile.path)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync",
@@ -66,7 +66,7 @@ final class LiveBrowserTests: XCTestCase {
             try await Task.sleep(nanoseconds: 200_000_000)
         }
         let before = try XCTUnwrap(windows.first, "Chrome opened no window")
-        let url = URL(string: "https://example.com/?aero=\(UUID().uuidString)")!
+        let url = URL(string: "https://example.com/?hench=\(UUID().uuidString)")!
         let opened = try await tabs.open(url, in: .chrome)
         XCTAssertEqual(opened.windowID, before.id)
         XCTAssertNotNil(opened.tab.id)

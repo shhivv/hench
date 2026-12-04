@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Aero: a personal concierge you text from the iPhone; the Aero app is its Mac side, built on Aero SDK, the layer
+// Hench: a personal concierge you text from the iPhone; the Hench app is its Mac side, built on Hench SDK, the layer
 // any planner or app hands Mac tasks to.
 // Each step goes down a channel ladder (data APIs and shell, app scripting,
 // accessibility, per-process input, foreground input, vision), is checked, and
@@ -16,18 +16,18 @@ import PackageDescription
 //   MacData       tier 0: app lifecycle, files, shell in a pty, defaults, clipboard, calendars, contacts, maps, weather
 //   HostEngine    the driver, channel router, tasks, checks, ledger, policy, audit, traces
 //   MCP           Model Context Protocol over stdio and a local socket
-//   AeroSDK       Aero SDK's MCP server: every operation and the task tools, for other apps to use
-//   AeroBrowser   Aero's own browser: a WebKit page in the app, with its own sign-ins, that Claude uses with no screen
-//   AeroLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view,
+//   HenchSDK       Hench SDK's MCP server: every operation and the task tools, for other apps to use
+//   HenchBrowser   Hench's own browser: a WebKit page in the app, with its own sign-ins, that Claude uses with no screen
+//   HenchLink      the iPhone app's link to the Mac: pairing, TLS WebSocket, the planners (Claude Code, the Claude API), approvals, live view,
 //                 texting first (new mail, follow-ups)
-//   Aero          the Aero app: the personal concierge, and the signed process that hosts Aero SDK
-//   aero-sdk      command line: bridge to the running Aero, or serve in-process for development
+//   Hench          the Hench app: the personal concierge, and the signed process that hosts Hench SDK
+//   hench-sdk      command line: bridge to the running Hench, or serve in-process for development
 let package = Package(
-    name: "Aero",
+    name: "Hench",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "aero-sdk", targets: ["aero-sdk"]),
-        .library(name: "AeroSDK", targets: ["AeroSDK"]),
+        .executable(name: "hench-sdk", targets: ["hench-sdk"]),
+        .library(name: "HenchSDK", targets: ["HenchSDK"]),
     ],
     targets: [
         .target(name: "HostKit", path: "Sources/HostKit"),
@@ -43,16 +43,16 @@ let package = Package(
             path: "Sources/HostEngine"
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
-        .target(name: "AeroSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/AeroSDK"),
-        .target(name: "AeroBrowser", dependencies: ["HostKit", "HostEngine"], path: "Sources/AeroBrowser"),
-        .target(name: "AeroLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "MacScripting", "MacData", "HostEngine", "MCP", "AeroBrowser"],
-                path: "Sources/AeroLink",
-                // Aero Cloud's CloudKit schema, imported with cktool, not built.
+        .target(name: "HenchSDK", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/HenchSDK"),
+        .target(name: "HenchBrowser", dependencies: ["HostKit", "HostEngine"], path: "Sources/HenchBrowser"),
+        .target(name: "HenchLink", dependencies: ["HostKit", "MacSystem", "MacDisplay", "MacScripting", "MacData", "HostEngine", "MCP", "HenchBrowser"],
+                path: "Sources/HenchLink",
+                // Hench Cloud's CloudKit schema, imported with cktool, not built.
                 exclude: ["Cloud/schema.ckdb"]),
-        .executableTarget(name: "aero-sdk", dependencies: ["AeroSDK"], path: "Sources/aero-sdk"),
-        .executableTarget(name: "Aero", dependencies: ["AeroSDK", "AeroLink", "AeroBrowser", "HostEngine", "MacScripting", "MCP"], path: "Sources/Aero"),
+        .executableTarget(name: "hench-sdk", dependencies: ["HenchSDK"], path: "Sources/hench-sdk"),
+        .executableTarget(name: "Hench", dependencies: ["HenchSDK", "HenchLink", "HenchBrowser", "HostEngine", "MacScripting", "MCP"], path: "Sources/Hench"),
 
-        .testTarget(name: "AeroTests", dependencies: ["Aero"]),
+        .testTarget(name: "HenchTests", dependencies: ["Hench"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
         .testTarget(name: "MacSystemTests", dependencies: ["MacSystem"]),
         .testTarget(name: "MacAXTests", dependencies: ["MacAX"]),
@@ -62,8 +62,8 @@ let package = Package(
         .testTarget(name: "MacDataTests", dependencies: ["MacData"]),
         .testTarget(name: "HostEngineTests", dependencies: ["HostEngine"]),
         .testTarget(name: "MCPTests", dependencies: ["MCP"]),
-        .testTarget(name: "AeroSDKTests", dependencies: ["AeroSDK", "HostEngine", "HostKit", "MCP"]),
-        .testTarget(name: "AeroBrowserTests", dependencies: ["AeroBrowser", "HostEngine", "HostKit"]),
-        .testTarget(name: "AeroLinkTests", dependencies: ["AeroLink", "AeroSDK", "HostEngine", "HostKit", "MacScripting"]),
+        .testTarget(name: "HenchSDKTests", dependencies: ["HenchSDK", "HostEngine", "HostKit", "MCP"]),
+        .testTarget(name: "HenchBrowserTests", dependencies: ["HenchBrowser", "HostEngine", "HostKit"]),
+        .testTarget(name: "HenchLinkTests", dependencies: ["HenchLink", "HenchSDK", "HostEngine", "HostKit", "MacScripting"]),
     ]
 )

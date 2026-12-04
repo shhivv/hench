@@ -87,8 +87,10 @@ final class StepResolverTests: XCTestCase {
     }
 
     func testTheHostsOwnKeychainItemsAreRefused() {
-        XCTAssertThrowsError(try KeychainSecrets().password(service: "com.aero.claude", account: "api-key")) { error in
-            XCTAssertEqual(code(error), .policyDenied)
+        for service in ["com.aero.claude", "com.hench.anything"] {
+            XCTAssertThrowsError(try KeychainSecrets().password(service: service, account: "api-key")) { error in
+                XCTAssertEqual(code(error), .policyDenied, service)
+            }
         }
     }
 
@@ -106,7 +108,7 @@ final class StepResolverTests: XCTestCase {
 
 /// Reads a real generic password from the login Keychain. The item has a unique service and is deleted afterwards.
 final class KeychainSecretsLiveTests: XCTestCase {
-    let service = "com.example.aero-tests.\(UUID().uuidString)"
+    let service = "com.example.hench-tests.\(UUID().uuidString)"
     let account = "tester"
     let secret = "s3cret-\(UUID().uuidString)"
 

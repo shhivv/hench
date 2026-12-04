@@ -305,7 +305,7 @@ public final class DesktopDriver: @unchecked Sendable {
 
 /// Run blocking accessibility and input work off Swift's cooperative threads.
 enum Blocking {
-    private static let queue = DispatchQueue(label: "com.aero.sdk.driver", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "com.hench.sdk.driver", qos: .userInitiated, attributes: .concurrent)
 
     static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in

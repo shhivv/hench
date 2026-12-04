@@ -47,7 +47,7 @@ final class AppLifecycleTests: XCTestCase {
             try await opener.open(URL(fileURLWithPath: PathResolver.home + "/.ssh/id_rsa"))
         }
         await assertHostError(.protectedTarget) { try await opener.open(URL(string: "https://example.com")!, in: "com.apple.Terminal") }
-        await assertHostError(.notFound) { try await opener.open(URL(string: "aero-no-such-scheme-\(UUID().uuidString.prefix(6)):x")!) }
+        await assertHostError(.notFound) { try await opener.open(URL(string: "hench-no-such-scheme-\(UUID().uuidString.prefix(6)):x")!) }
     }
 
     func testUndoExecutorCoverage() async {

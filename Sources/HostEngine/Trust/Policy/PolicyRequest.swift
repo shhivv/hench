@@ -66,7 +66,7 @@ public struct PolicyRequest: Sendable {
     /// The action hash of an approval already granted for this request, if any.
     public var approvedActionHash: String?
     /// A risk the caller did not allow waits for a person's approval instead of being refused: set when someone
-    /// can answer (the Aero app, a paired phone).
+    /// can answer (the Hench app, a paired phone).
     public var asksForRisks = false
     /// What the action does, in a line, for the person asked to approve it (an email's recipient and subject).
     public var action: String?

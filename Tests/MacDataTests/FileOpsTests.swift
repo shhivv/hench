@@ -162,9 +162,9 @@ final class FileOpsTests: XCTestCase {
     }
 
     func testProtectedLocationsAndTheBackupsAreRefused() throws {
-        XCTAssertHostError(.policyDenied) { try files.write("~/Library/Keychains/aero-test", text: "x") }
+        XCTAssertHostError(.policyDenied) { try files.write("~/Library/Keychains/hench-test", text: "x") }
         XCTAssertHostError(.policyDenied) { try files.readText("/Library/Application Support/com.apple.TCC/TCC.db") }
-        XCTAssertHostError(.policyDenied) { try files.write("/System/Library/aero-test", text: "x") }
+        XCTAssertHostError(.policyDenied) { try files.write("/System/Library/hench-test", text: "x") }
         try files.write(path("a.txt"), text: "1")
         let backup = try XCTUnwrap(try files.write(path("a.txt"), text: "2").backup)
         XCTAssertHostError(.policyDenied) { try files.write(backup, text: "tampered") }

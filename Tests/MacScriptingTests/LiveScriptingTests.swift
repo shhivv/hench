@@ -83,7 +83,7 @@ final class LiveScriptingTests: XCTestCase {
 
     func testFinderErrorsCarryTheOSAError() async throws {
         let pid = try finderPID()
-        let missing = "aero-no-such-disk-\(UUID().uuidString)"
+        let missing = "hench-no-such-disk-\(UUID().uuidString)"
         do {
             _ = try await runner.run("tell application id \"com.apple.finder\" to get name of disk \(AppleScriptLiteral.string(missing))", target: .pid(pid))
             XCTFail("expected an error")

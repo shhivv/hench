@@ -2,44 +2,58 @@ import Foundation
 import XCTest
 @testable import HostEngine
 
-/// The app was called Third Hand; its state moves to Aero once, and never over state Aero already has.
-final class LegacyDirectoryTests: XCTestCase {
+/// What earlier versions kept under the app's earlier name moves to Hench's once: the state with the planner's
+/// transcripts, and the log. Never over what Hench already has, and never while another copy runs.
+final class EarlierNameTests: XCTestCase {
     var base: URL!
-    var aero: URL { base.appendingPathComponent("Aero") }
-    var legacy: URL { base.appendingPathComponent("Third Hand") }
+    var support: URL { base.appendingPathComponent("Application Support/Hench") }
+    var earlier: URL { base.appendingPathComponent("Application Support/" + HostPaths.earlierName) }
+    var logs: URL { base.appendingPathComponent("Logs/Hench") }
+    var claude: URL { base.appendingPathComponent(".claude") }
 
     override func setUpWithError() throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: legacy.appendingPathComponent("Host"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: legacy.appendingPathComponent("audit"), withIntermediateDirectories: true)
-        try Data("[]".utf8).write(to: legacy.appendingPathComponent("threads.json"))
+        base = FileManager.default.temporaryDirectory.appendingPathComponent("earlier-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: earlier.appendingPathComponent("Link/planner"), withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: earlier.appendingPathComponent("Link/main.json"))
+        let transcripts = HostPaths.claudeTranscripts(of: earlier.appendingPathComponent("Link/planner"), claudeHome: claude)
+        try FileManager.default.createDirectory(at: transcripts, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: transcripts.appendingPathComponent("session.jsonl"))
+        let earlierLogs = base.appendingPathComponent("Logs/" + HostPaths.earlierName)
+        try FileManager.default.createDirectory(at: earlierLogs, withIntermediateDirectories: true)
+        try Data("started\n".utf8).write(to: earlierLogs.appendingPathComponent(HostPaths.earlierName.lowercased() + ".log"))
     }
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: base) }
 
-    func testStateMovesOnceAndTheDeadSocketDirectoryGoes() {
-        XCTAssertTrue(HostPaths.adoptLegacyDirectory(in: aero, oldCopyRunning: { false }))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: aero.appendingPathComponent("threads.json").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: aero.appendingPathComponent("audit").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: aero.appendingPathComponent("Host").path))
-        XCTAssertFalse(HostPaths.adoptLegacyDirectory(in: aero, oldCopyRunning: { false }), "only once")
+    private func adopt(running: Bool = false) -> [String] {
+        HostPaths.adoptEarlierName(support: support, logs: logs, claudeHome: claude, otherCopyRunning: { running })
     }
 
-    func testNothingMovesWhileTheOldAppRunsOrOverExistingState() throws {
-        XCTAssertFalse(HostPaths.adoptLegacyDirectory(in: aero, oldCopyRunning: { true }))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
-        try FileManager.default.createDirectory(at: aero, withIntermediateDirectories: true)
-        XCTAssertFalse(HostPaths.adoptLegacyDirectory(in: aero, oldCopyRunning: { false }))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.appendingPathComponent("threads.json").path))
+    func testStateTranscriptsAndLogMoveOnce() throws {
+        XCTAssertEqual(adopt().count, 3)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
+        XCTAssertEqual(try String(contentsOf: support.appendingPathComponent("Link/main.json"), encoding: .utf8), "[]")
+        let transcripts = HostPaths.claudeTranscripts(of: support.appendingPathComponent("Link/planner"), claudeHome: claude)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: transcripts.appendingPathComponent("session.jsonl").path),
+                      "the planner's conversation is found under the new folder's name")
+        XCTAssertEqual(try String(contentsOf: logs.appendingPathComponent("hench.log"), encoding: .utf8), "started\n")
+        XCTAssertEqual(adopt(), [], "only once")
+    }
+
+    func testNothingMovesWhileAnotherCopyRunsOrOverWhatHenchHas() throws {
+        XCTAssertEqual(adopt(running: true), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.path))
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        XCTAssertEqual(adopt(), [logs.path], "the state stays where Hench already has its own; the log still moves")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.appendingPathComponent("Link/main.json").path))
     }
 }
 
-/// The user's settings under the old bundle ID are copied to the new one once, never over settings Aero has.
+/// The user's settings under the old bundle ID are copied to the new one once, never over settings Hench has.
 final class LegacyPreferencesTests: XCTestCase {
-    let legacy = "com.aero.test.legacy-\(UUID().uuidString)"
-    let older = "com.aero.test.older-\(UUID().uuidString)"
-    let current = "com.aero.test.current-\(UUID().uuidString)"
+    let legacy = "com.hench.test.legacy-\(UUID().uuidString)"
+    let older = "com.hench.test.older-\(UUID().uuidString)"
+    let current = "com.hench.test.current-\(UUID().uuidString)"
 
     override func tearDown() {
         for domain in [legacy, older, current] {
@@ -72,16 +86,16 @@ final class LegacyPreferencesTests: XCTestCase {
         XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:older")
     }
 
-    func testRetiredSettingsAreDeletedFromAerosDomainOnly() {
+    func testRetiredSettingsAreDeletedFromHenchDomainOnly() {
         for domain in [legacy, current] {
-            CFPreferencesSetValue("AeroRelayURL" as CFString, "wss://relay.example.com" as CFString, domain as CFString,
+            CFPreferencesSetValue("ArcDriver" as CFString, "arc-cua" as CFString, domain as CFString,
                                   kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         }
         CFPreferencesSetValue("TextsFirst" as CFString, false as CFBoolean, current as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         XCTAssertEqual(HostPaths.forgetRetiredPreferences(in: current), 1)
-        XCTAssertNil(value("AeroRelayURL", in: current))
+        XCTAssertNil(value("ArcDriver", in: current))
         XCTAssertEqual(value("TextsFirst", in: current) as? Bool, false, "settings in use stay")
-        XCTAssertEqual(value("AeroRelayURL", in: legacy) as? String, "wss://relay.example.com", "the old domain is left as it was")
+        XCTAssertEqual(value("ArcDriver", in: legacy) as? String, "arc-cua", "the old domain is left as it was")
         XCTAssertEqual(HostPaths.forgetRetiredPreferences(in: current), 0)
     }
 

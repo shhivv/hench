@@ -3,7 +3,7 @@ import HostKit
 import MacSystem
 
 /// The action host: settings, policy, the operation registry, tasks, approvals, audit, traces and the kill
-/// switch, assembled once per process. The app and `aero-sdk` create one, register the Mac
+/// switch, assembled once per process. The app and `hench-sdk` create one, register the Mac
 /// operations into it, and serve it over MCP.
 public final class ActionHost: @unchecked Sendable {
     public struct Options: Sendable {

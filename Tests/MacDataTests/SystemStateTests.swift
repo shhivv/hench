@@ -5,7 +5,7 @@ import XCTest
 
 final class SystemStateTests: XCTestCase {
     func testPowerAssertionIsHeldUntilReleasedOrDropped() throws {
-        let name = "aero-test-\(UUID().uuidString.prefix(8))"
+        let name = "hench-test-\(UUID().uuidString.prefix(8))"
         var assertion: PowerAssertion? = try PowerAssertion(reason: name)
         XCTAssertTrue(PowerAssertion.heldNames().contains(name), "listed while held")
         assertion?.release()
@@ -52,7 +52,7 @@ final class SystemStateTests: XCTestCase {
 /// Reports what this Mac says, for the record. Reads only: nothing is requested or changed.
 final class LiveSystemReportTests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipUnless(liveTestsEnabled, "set AERO_LIVE=1 to run live tests")
+        try XCTSkipUnless(liveTestsEnabled, "set HENCH_LIVE=1 to run live tests")
     }
 
     func testReportAuthorizationAndSystemState() throws {

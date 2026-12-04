@@ -2,11 +2,11 @@ import Darwin
 import Foundation
 import HostKit
 
-/// Apps the data tier never launches, quits, hides, shows or hands a URL to: Aero itself, terminals
+/// Apps the data tier never launches, quits, hides, shows or hands a URL to: Hench itself, terminals
 /// (the host never drives them), and the parts of macOS that run the session or its security prompts.
 public enum ProtectedApps {
     public static let bundleIDs: Set<String> = [
-        "com.getaero.app", "com.aero.app", "com.thirdhand.app",
+        "com.getaero.app", "com.thirdhand.app",
         "com.apple.Terminal", "com.mitchellh.ghostty", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty",
         "org.alacritty", "com.github.wez.wezterm",
         "com.apple.loginwindow", "com.apple.dock", "com.apple.finder", "com.apple.SystemUIServer", "com.apple.WindowManager",

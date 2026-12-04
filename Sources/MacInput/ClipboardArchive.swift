@@ -14,7 +14,7 @@ public struct ClipboardArchive: Codable, Hashable, Sendable {
 
     /// Where archives wait for the `.restoreClipboard` undo: private to the user, removed once restored.
     public static var directory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("com.aero.sdk/clipboard", isDirectory: true)
+        FileManager.default.temporaryDirectory.appendingPathComponent("com.hench.sdk/clipboard", isDirectory: true)
     }
 
     /// Reads every item and type now on the pasteboard. Promised data is fetched from the app that promised it.

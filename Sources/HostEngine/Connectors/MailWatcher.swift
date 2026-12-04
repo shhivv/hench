@@ -2,9 +2,9 @@ import Foundation
 import HostKit
 import MacScripting
 
-/// New mail in the inboxes, for messages Aero starts itself ("Sam just wrote about Friday"). While Mail is running and
-/// Aero may control it, each look asks Mail for inbox messages received since the watermark (the newest arrival seen);
-/// it never starts Mail unless told to. The watermark, and the messages seen just before it, are kept in Aero's
+/// New mail in the inboxes, for messages Hench starts itself ("Sam just wrote about Friday"). While Mail is running and
+/// Hench may control it, each look asks Mail for inbox messages received since the watermark (the newest arrival seen);
+/// it never starts Mail unless told to. The watermark, and the messages seen just before it, are kept in Hench's
 /// support folder, so a restart neither repeats nor loses mail. The first look only sets the watermark: mail already
 /// there isn't new.
 ///
@@ -39,7 +39,7 @@ public actor MailWatcher {
     }
 
     /// One look: the messages new since the last, oldest first. Nothing while Mail isn't running (unless the watcher
-    /// may start it) or Aero isn't allowed to control it.
+    /// may start it) or Hench isn't allowed to control it.
     public func check() async throws -> [MailEnvelope] {
         let availability = mail.availability()
         guard availability.installed, availability.control != .refused, availability.control != .notAsked else { return [] }

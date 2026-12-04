@@ -7,7 +7,7 @@ import HostKit
 
 /// What reaches Mail: the live app (`MailApp`), or a stand-in in tests.
 public protocol MailScripting: Sendable {
-    /// Whether Mail is installed and running, and whether Aero may control it. Never starts Mail or asks the person.
+    /// Whether Mail is installed and running, and whether Hench may control it. Never starts Mail or asks the person.
     func availability() -> MailAvailability
     /// Starts Mail hidden, without bringing it forward, and waits until it answers.
     func launch() async throws
@@ -23,9 +23,9 @@ public protocol MailScripting: Sendable {
     func reply(to id: MailMessageID, body: String, replyAll: Bool, send: Bool) async throws
 }
 
-/// Mail as Aero finds it before sending it anything.
+/// Mail as Hench finds it before sending it anything.
 public struct MailAvailability: Hashable, Sendable {
-    /// Whether macOS lets Aero send Mail Apple Events (Privacy & Security › Automation).
+    /// Whether macOS lets Hench send Mail Apple Events (Privacy & Security › Automation).
     public enum Control: String, Sendable {
         case allowed
         case refused

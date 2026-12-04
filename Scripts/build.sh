@@ -41,29 +41,28 @@ echo "Building…"
 swift build -c release
 APP="$BUILD/$NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-# SwiftPM still builds the executable as Aero (its target); the app runs it as Hench.
-cp "$BUILD/Aero" "$APP/Contents/MacOS/$NAME"
+cp "$BUILD/Hench" "$APP/Contents/MacOS/$NAME"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The Liquid Glass icon (macOS 26 and later), compiled from Resources/AppIcon.icon by Scripts/make-icon.sh.
 cp Resources/Assets.car "$APP/Contents/Resources/Assets.car"
-# The lid helper's launchd property list (Sources/Aero/LidHelper.swift), where SMAppService looks for it.
+# The lid helper's launchd property list (Sources/Hench/LidHelper.swift), where SMAppService looks for it.
 mkdir -p "$APP/Contents/Library/LaunchDaemons"
 cp Resources/LaunchDaemons/com.getaero.app.lid.plist "$APP/Contents/Library/LaunchDaemons/"
-# Aero drives apps with its own Swift code (Aero SDK). The Python arc-cua runtime earlier builds shipped is no longer
+# Hench drives apps with its own Swift code (Hench SDK). The Python arc-cua runtime earlier builds shipped is no longer
 # used; take it out of a bundle left from one, so it isn't signed into this build.
 rm -rf "$APP/Contents/Resources/arc-cua"
 
-# Aero Cloud (docs/aero-cloud.md) needs iCloud and push entitlements, which macOS grants only with a provisioning
+# Hench Cloud (docs/hench-cloud.md) needs iCloud and push entitlements, which macOS grants only with a provisioning
 # profile. When the untracked file .aero-provisioning-profile names a Developer ID profile for this app (its path, on
-# one line), the profile is embedded and the app is signed with Resources/Aero.cloud.entitlements; otherwise it is
-# signed exactly as before, and Aero Cloud stays off. A profile that doesn't fit stops the build, because macOS won't
+# one line), the profile is embedded and the app is signed with Resources/Hench.cloud.entitlements; otherwise it is
+# signed exactly as before, and Hench Cloud stays off. A profile that doesn't fit stops the build, because macOS won't
 # launch an app whose entitlements its profile doesn't grant.
-ENTITLEMENTS="Resources/Aero.entitlements"
+ENTITLEMENTS="Resources/Hench.entitlements"
 PROFILE_FILE="$ROOT/.aero-provisioning-profile"
 rm -f "$APP/Contents/embedded.provisionprofile"
 if [[ -f "$PROFILE_FILE" ]]; then
-    CLOUD_ENTITLEMENTS="Resources/Aero.cloud.entitlements"
+    CLOUD_ENTITLEMENTS="Resources/Hench.cloud.entitlements"
     PROFILE="$(head -n 1 "$PROFILE_FILE")"
     PROFILE="${PROFILE/#\~/$HOME}"
     if [[ ! -f "$PROFILE" ]]; then
@@ -107,9 +106,9 @@ if [[ -f "$PROFILE_FILE" ]]; then
         exit 1
     fi
     # And it must grant every entitlement the app claims beyond the hardened runtime's own. WeatherKit is optional:
-    # without it in the profile the app is signed without it, and Aero's weather tool says it's off.
+    # without it in the profile the app is signed without it, and Hench's weather tool says it's off.
     OPTIONAL_KEYS=" com.apple.developer.weatherkit "
-    SIGNING_ENTITLEMENTS="$(mktemp -t aero-entitlements)"
+    SIGNING_ENTITLEMENTS="$(mktemp -t hench-entitlements)"
     trap 'rm -f "$DECODED" "$SIGNING_ENTITLEMENTS"' EXIT
     cp "$CLOUD_ENTITLEMENTS" "$SIGNING_ENTITLEMENTS"
     for KEY in $(plutil -p "$CLOUD_ENTITLEMENTS" | sed -n 's/^  "\([^"]*\)" =>.*/\1/p'); do
@@ -126,7 +125,7 @@ if [[ -f "$PROFILE_FILE" ]]; then
     done
     cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
     ENTITLEMENTS="$SIGNING_ENTITLEMENTS"
-    echo "Embedding the Developer ID provisioning profile: Aero Cloud (iCloud) is on."
+    echo "Embedding the Developer ID provisioning profile: Hench Cloud (iCloud) is on."
 fi
 
 echo "Signing with the pinned Apple identity…"
@@ -135,9 +134,9 @@ codesign --verify --strict "$APP"
 
 # Certificate-signed updates must continue to satisfy the installed identity.
 INSTALLED="$ROOT/$NAME.app"
-# The app was called Third Hand, then Aero, before it became Hench: the same bundle ID and signature, so a copy under
+# The app was called Third Hand before it became Hench: the same signature, so a copy under
 # an old name is the one this build must continue, and is moved aside once Hench is installed.
-LEGACY=("$ROOT/Aero.app" "$ROOT/Third Hand.app")
+LEGACY=("$ROOT/Third Hand.app")
 CURRENT="$INSTALLED"
 if [[ ! -d "$CURRENT" ]]; then
     for OLD in "${LEGACY[@]}"; do
@@ -146,10 +145,9 @@ if [[ ! -d "$CURRENT" ]]; then
 fi
 if [[ -d "$CURRENT" ]]; then
     OLD_REQUIREMENT="$(codesign -d -r- "$CURRENT" 2>&1 | sed -n 's/^designated => //p')"
-    # The bundle ID changed on purpose, from com.thirdhand.app to com.aero.app and then to com.getaero.app (another
-    # developer holds com.aero.app): the signing certificate must still match, so only the identifier in the old
-    # requirement is replaced.
-    for OLD_ID in com.thirdhand.app com.aero.app; do
+    # The bundle ID changed on purpose, from com.thirdhand.app to com.getaero.app: the signing certificate must still
+    # match, so only the identifier in the old requirement is replaced.
+    for OLD_ID in com.thirdhand.app; do
         OLD_REQUIREMENT="${OLD_REQUIREMENT//identifier \"$OLD_ID\"/identifier \"$BUNDLE_ID\"}"
     done
     if [[ "$OLD_REQUIREMENT" != cdhash* && -n "$OLD_REQUIREMENT" ]]; then
@@ -164,7 +162,7 @@ if $INSTALL; then
     codesign --verify --strict "$STAGE/$NAME.app"
     # Matched by the Mac bundle's executable path, not the bare process name: the iPhone app in the Simulator is
     # also a process named Hench (Hench.app/Hench), and must be left alone.
-    MAC_APPS='(Hench\.app/Contents/MacOS/Hench|Aero\.app/Contents/MacOS/Aero|ThirdHand\.app/Contents/MacOS/ThirdHand)( |$)'
+    MAC_APPS='(Hench\.app/Contents/MacOS/Hench|ThirdHand\.app/Contents/MacOS/ThirdHand)( |$)'
     pkill -f "$MAC_APPS" || true
     for ((attempt=0; attempt<50; attempt++)); do
         if ! pgrep -f "$MAC_APPS" >/dev/null; then break; fi

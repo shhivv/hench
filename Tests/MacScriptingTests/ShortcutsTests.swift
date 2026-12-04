@@ -10,7 +10,7 @@ final class ShortcutsTests: XCTestCase {
     var shortcuts: Shortcuts!
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("aero-fake-shortcuts-\(UUID().uuidString)")
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("hench-fake-shortcuts-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let tool = folder.appendingPathComponent("shortcuts")
         try Data(Self.fakeTool.utf8).write(to: tool)
@@ -86,7 +86,7 @@ final class ShortcutsTests: XCTestCase {
                 XCTAssertEqual(error.code, .invalidArguments)
             }
         }
-        do { _ = try await shortcuts.run(name: "Echo", input: .files([URL(fileURLWithPath: "/nonexistent/aero")])); XCTFail() } catch let error as HostError {
+        do { _ = try await shortcuts.run(name: "Echo", input: .files([URL(fileURLWithPath: "/nonexistent/hench")])); XCTFail() } catch let error as HostError {
             XCTAssertEqual(error.code, .notFound)
         }
         XCTAssertEqual(ledger.entries.count, 2, "runs refused before starting are not recorded")

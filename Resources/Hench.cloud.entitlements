@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hench.entitlements, plus Hench Cloud's (docs/hench-cloud.md): iCloud's CloudKit in container iCloud.com.getaero.app,
+         in Production as a Developer ID app always is, and CloudKit's pushes; and WeatherKit, for the weather tool
+         (docs/hench-device.md). Scripts/build.sh signs with this file only
+         when it embeds a Developer ID provisioning profile that grants all of these: without one, macOS won't launch
+         an app that claims them. Keep the first three in step with Hench.entitlements. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+    <key>com.apple.security.personal-information.addressbook</key>
+    <true/>
+    <key>com.apple.application-identifier</key>
+    <string>DSQ9H5MXFZ.com.getaero.app</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>DSQ9H5MXFZ</string>
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array>
+        <string>iCloud.com.getaero.app</string>
+    </array>
+    <key>com.apple.developer.icloud-services</key>
+    <array>
+        <string>CloudKit</string>
+    </array>
+    <key>com.apple.developer.icloud-container-environment</key>
+    <string>Production</string>
+    <key>com.apple.developer.aps-environment</key>
+    <string>production</string>
+    <key>com.apple.developer.weatherkit</key>
+    <true/>
+</dict>
+</plist>

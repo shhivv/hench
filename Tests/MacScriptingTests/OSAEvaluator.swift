@@ -32,7 +32,7 @@ enum HostileStrings {
         "\\\"",
         "\"\"",
         "\" & (do shell script \"x\") & \"",
-        "\"); do shell script \"touch /tmp/aero-pwned\"; (\"",
+        "\"); do shell script \"touch /tmp/hench-pwned\"; (\"",
         "\\\" & (do shell script \"x\") & \\\"",
         // Breakouts that would be harmless if they ever escaped.
         "x\"\nreturn \"escaped",

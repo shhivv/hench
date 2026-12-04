@@ -3,7 +3,7 @@ import HostKit
 import XCTest
 @testable import MacScripting
 
-/// The scripts Aero sends Mail and how Mail's answers read, without Mail: scripts are checked as text, their values
+/// The scripts Hench sends Mail and how Mail's answers read, without Mail: scripts are checked as text, their values
 /// by evaluating just the part before `tell`, and answers are built as `DescriptorConverter` writes them.
 final class MailTests: XCTestCase {
     let google = MailAccountKey.id("6F1C-GOOGLE")

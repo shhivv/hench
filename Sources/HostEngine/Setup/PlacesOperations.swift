@@ -2,7 +2,7 @@ import Foundation
 import HostKit
 import MacData
 
-/// Maps and the weather (docs/aero-device.md), looked up on this Mac for anywhere: `maps_search`, `maps_directions`
+/// Maps and the weather (docs/hench-device.md), looked up on this Mac for anywhere: `maps_search`, `maps_directions`
 /// and `weather`. A place is a name (geocoded by Maps) or coordinates, such as the person's own from their iPhone.
 /// Results are compact, in the person's units, with a link the iPhone opens in Maps.
 enum PlacesOperations {

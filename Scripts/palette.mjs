@@ -1,5 +1,5 @@
 // Hench's colours in both apps, from design/palette.json: writes Mobile/src/ui/palette.ts (the iPhone app) and
-// Sources/Aero/Palette.swift (the Mac app), so the two can't drift apart.
+// Sources/Hench/Palette.swift (the Mac app), so the two can't drift apart.
 //
 //   node Scripts/palette.mjs          write both
 //   node Scripts/palette.mjs --check  fail if either is out of date
@@ -43,7 +43,7 @@ const swift = [
 
 const outputs = [
   [join(root, 'Mobile/src/ui/palette.ts'), ts],
-  [join(root, 'Sources/Aero/Palette.swift'), swift],
+  [join(root, 'Sources/Hench/Palette.swift'), swift],
 ];
 if (process.argv.includes('--check')) {
   const stale = outputs.filter(([path, text]) => {
@@ -55,5 +55,5 @@ if (process.argv.includes('--check')) {
   }
 } else {
   for (const [path, text] of outputs) writeFileSync(path, text);
-  console.log('Wrote Mobile/src/ui/palette.ts and Sources/Aero/Palette.swift');
+  console.log('Wrote Mobile/src/ui/palette.ts and Sources/Hench/Palette.swift');
 }

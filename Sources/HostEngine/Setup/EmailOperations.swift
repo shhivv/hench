@@ -158,7 +158,7 @@ enum EmailOperations {
 
     // MARK: Mail
 
-    /// Mail ready for a call: installed, Aero allowed to control it, and running (started hidden when it isn't).
+    /// Mail ready for a call: installed, Hench allowed to control it, and running (started hidden when it isn't).
     static func ready(_ mail: MailScripting) async throws {
         let state = mail.availability()
         guard state.installed else { throw MailFailure.notInstalled }

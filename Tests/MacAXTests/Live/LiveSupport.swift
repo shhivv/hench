@@ -6,11 +6,11 @@ import MacSystem
 import XCTest
 @testable import MacAX
 
-/// Live tests drive real apps: only with AERO_LIVE=1, only on instances they start themselves, in the
+/// Live tests drive real apps: only with HENCH_LIVE=1, only on instances they start themselves, in the
 /// background, quit afterwards.
 enum Live {
     static func require() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["AERO_LIVE"] == "1", "Live tests run only with AERO_LIVE=1")
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["HENCH_LIVE"] == "1", "Live tests run only with HENCH_LIVE=1")
         try XCTSkipUnless(AXIsProcessTrusted(), "Accessibility is not granted to this process")
         // A locked screen hides every window from accessibility.
         try XCTSkipIf(ScreenLock.isLocked, "The screen is locked")

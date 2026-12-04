@@ -1,6 +1,6 @@
 import Foundation
 
-// Places and ways to them, as Aero asks Maps (docs/aero-device.md). `MapKitPlaces` answers with MapKit; tests use a
+// Places and ways to them, as Hench asks Maps (docs/hench-device.md). `MapKitPlaces` answers with MapKit; tests use a
 // fake, so nothing here needs the network to be shaped and checked.
 
 /// A point on Earth, in degrees.
@@ -81,7 +81,7 @@ public struct RouteStep: Hashable, Sendable {
     }
 }
 
-/// What Aero asks of Maps.
+/// What Hench asks of Maps.
 public protocol PlaceFinding: Sendable {
     /// Places matching `query` ("coffee", "Chennai airport", an address), most relevant first; near `center` when given.
     func search(_ query: String, near center: Coordinate?, limit: Int) async throws -> [Place]

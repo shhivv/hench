@@ -65,7 +65,7 @@ public final class AXApp: @unchecked Sendable {
         self.messagingTimeout = min(1, max(0.25, messagingTimeout))
         self.readPreference = readPreference
         self.limits = limits
-        self.queue = DispatchQueue(label: "aero.ax.\(pid)", qos: .userInitiated)
+        self.queue = DispatchQueue(label: "hench.ax.\(pid)", qos: .userInitiated)
         self.element = AXElement.application(pid)
         self.element.setMessagingTimeout(Float(self.messagingTimeout))
         self.hierarchyAPI = readPreference == .batched ? nil : try? HierarchyAPI.load()

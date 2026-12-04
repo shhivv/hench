@@ -44,7 +44,7 @@ public struct ProtectedPaths: Sendable, Hashable {
             Rule(path: home + "/.ssh", level: .noAccess, reason: "SSH private keys"),
             Rule(path: home + "/.gnupg", level: .noAccess, reason: "GnuPG private keys"),
             Rule(path: "/.vol", level: .noAccess, reason: "volfs paths bypass path checks"),
-            Rule(path: home + "/Library/Application Support/Aero", level: .readOnly, reason: "the host's own state and backups"),
+            Rule(path: home + "/Library/Application Support/Hench", level: .readOnly, reason: "the host's own state and backups"),
             Rule(path: "/System", level: .readOnly, reason: "the sealed system volume"),
             Rule(path: "/usr", level: .readOnly, reason: "system software"),
             Rule(path: "/usr/local", level: .allowed, reason: "user-installed software"),

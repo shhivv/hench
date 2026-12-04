@@ -6,18 +6,18 @@ import XCTest
 @testable import MacInput
 
 /// Foreground input against real apps: these take the front and move the pointer for a moment, so they run
-/// only with AERO_LIVE=1 and AERO_LIVE_FOREGROUND=1, on a Mac nobody is using.
+/// only with HENCH_LIVE=1 and HENCH_LIVE_FOREGROUND=1, on a Mac nobody is using.
 final class LiveForegroundTests: XCTestCase {
     override func setUpWithError() throws {
         let environment = ProcessInfo.processInfo.environment
-        try XCTSkipUnless(environment["AERO_LIVE"] == "1" && environment["AERO_LIVE_FOREGROUND"] == "1",
-                          "Set AERO_LIVE=1 and AERO_LIVE_FOREGROUND=1 to take the foreground")
+        try XCTSkipUnless(environment["HENCH_LIVE"] == "1" && environment["HENCH_LIVE_FOREGROUND"] == "1",
+                          "Set HENCH_LIVE=1 and HENCH_LIVE_FOREGROUND=1 to take the foreground")
         try XCTSkipUnless(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "Foreground tests need Accessibility and event posting")
         try XCTSkipIf(ProtectedProcesses.screenLocked, "The screen is locked")
     }
 
     func testTypesAndDragsInTextEditThenGivesTheFrontBack() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aero-macinput-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hench-macinput-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let document = folder.appendingPathComponent("notes.txt")

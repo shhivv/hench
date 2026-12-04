@@ -1,7 +1,7 @@
 import Foundation
 import HostKit
 
-/// The AppleScript Aero sends Mail, and how its answers read. Every value a caller gives goes in as a literal
+/// The AppleScript Hench sends Mail, and how its answers read. Every value a caller gives goes in as a literal
 /// (`AppleScriptLiteral`), so no text can change what a script does, and is set in a variable before the script
 /// talks to Mail: a literal can hold `character id 10`, which inside `tell` Mail would read as one of Mail's own
 /// characters.

@@ -7,7 +7,7 @@ import HostKit
 final class AuditExporter: @unchecked Sendable {
     let command: [String]
     let cursorURL: URL
-    private let queue = DispatchQueue(label: "com.aero.sdk.audit-export")
+    private let queue = DispatchQueue(label: "com.hench.sdk.audit-export")
     // Only touched on `queue`.
     private var pending: [(seq: Int, line: Data)]
     private var retryAfter = Date.distantPast

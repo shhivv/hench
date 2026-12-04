@@ -30,7 +30,7 @@ public final class VirtualDisplay: @unchecked Sendable {
     static let serials: [UInt32] = [1, 2, 3, 4]
 
     private let lock = NSLock()
-    private let queue = DispatchQueue(label: "com.aero.sdk.virtual-display")
+    private let queue = DispatchQueue(label: "com.hench.sdk.virtual-display")
     private var display: (object: AnyObject, info: Info)?
     private var references = 0
 

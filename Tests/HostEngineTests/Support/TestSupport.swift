@@ -9,7 +9,7 @@ final class TemporaryDirectory {
 
     init(_ label: String = "test") {
         url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aero-\(label)-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("hench-\(label)-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 

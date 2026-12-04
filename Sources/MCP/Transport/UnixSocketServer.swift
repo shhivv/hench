@@ -30,11 +30,11 @@ public final class UnixSocketServer: @unchecked Sendable {
         self.onConnection = onConnection
     }
 
-    /// The default socket of the Aero SDK: `~/Library/Application Support/Aero/SDK/mcp.sock`.
+    /// The default socket of the Hench SDK: `~/Library/Application Support/Hench/SDK/mcp.sock`.
     public static var defaultPath: String {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return support.appendingPathComponent("Aero/SDK/mcp.sock").path
+        return support.appendingPathComponent("Hench/SDK/mcp.sock").path
     }
 
     /// Binds and starts accepting. Throws `addressInUse` when another server answers on the path.

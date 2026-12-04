@@ -1,15 +1,14 @@
 .build/
 .DS_Store
 Hench.app/
-# The app's earlier names; the build script moves an old copy aside.
-Aero.app/
+# The app's earlier name; the build script moves an old copy aside.
 Third Hand.app/
 *.swp
 .swiftpm/
 
 .aero-signing-identity
 .thirdhand-signing-identity
-# The path of the Developer ID provisioning profile build.sh embeds for Aero Cloud, and profiles themselves.
+# The path of the Developer ID provisioning profile build.sh embeds for Hench Cloud, and profiles themselves.
 .aero-provisioning-profile
 *.provisionprofile
 

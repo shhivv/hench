@@ -30,13 +30,13 @@ final class LiveTextEdit {
 
     static func launch() throws -> LiveTextEdit {
         let token = "display-probe-" + UUID().uuidString.prefix(8).lowercased()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-\(token)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hench-\(token)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("\(token).txt")
         try "placeholder\n".write(to: file, atomically: true, encoding: .utf8)
         // The token in argv picks this instance out of everyone's TextEdits, even before its document opens.
         try run("/usr/bin/open", ["-n", "-g", "-F", "-a", "TextEdit", file.path, "--args", "-ApplePersistenceIgnoreState", "YES",
-                                  "-NSShowAppCentricOpenPanelInsteadOfUntitledFile", "NO", "-AeroTestInstance", token])
+                                  "-NSShowAppCentricOpenPanelInsteadOfUntitledFile", "NO", "-HenchTestInstance", token])
 
         var pid: Int32?
         var window: AXElement?
@@ -108,7 +108,7 @@ final class LiveTextEdit {
 
     /// The TextEdit started with this token in its arguments.
     private static func instance(token: String) -> Int32? {
-        let output = (try? run("/usr/bin/pgrep", ["-f", "--", "AeroTestInstance \(token)"], allowFailure: true)) ?? ""
+        let output = (try? run("/usr/bin/pgrep", ["-f", "--", "HenchTestInstance \(token)"], allowFailure: true)) ?? ""
         return output.split(separator: "\n").compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }.first
     }
 

@@ -70,7 +70,7 @@ public final class ActivationGuard: @unchecked Sendable {
     private var scopes: [pid_t: Scope] = [:]
     private var reports: [ActivationReport] = []
     private var watching: Set<pid_t> = []
-    private let queue = DispatchQueue(label: "com.aero.sdk.input.activation")
+    private let queue = DispatchQueue(label: "com.hench.sdk.input.activation")
     private let logger = HostLog.logger("input")
 
     public init(environment: Environment = .live, ledger: LedgerRecorder? = nil, watchIntervalMs: Double? = 50) {
