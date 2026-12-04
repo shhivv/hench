@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hench icon, built to Apple's guidelines</title>
+<style>
+  body { margin: 0; background: #0b0b0c; color: #edebe6; font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; }
+  body.light { background: #ecebe8; color: #141416; }
+  header { padding: 36px 48px 0; max-width: 980px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  p { color: #8d8b87; margin: 4px 0; }
+  body.light p, body.light .label { color: #77746f; }
+  button { margin-top: 14px; background: #1b1b1e; color: inherit; border: 1px solid #2c2c30; border-radius: 999px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  body.light button { background: #fff; border-color: #d6d4cf; }
+  section { padding: 28px 48px 8px; }
+  h2 { margin: 0 0 2px; font-size: 20px; }
+  .row { display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; }
+  figure { margin: 0; text-align: center; }
+  figure img { display: block; }
+  .label { color: #8d8b87; font-size: 12.5px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The gate, built to Apple's icon guidelines</h1>
+  <p>Apple's glass: the H as flat art in the old colours, with Liquid Glass added by the system, drawn by Apple's own renderer as the iPhone and Mac will show it, in every appearance. On a device the highlights move with the light.</p>
+  <button onclick="document.body.classList.toggle('light')">Light / dark background</button>
+</header>
+<main id="main"></main>
+<script>
+  const variants = [
+    ["original", "1  As you liked it", "Same proportions, bigger"],
+    ["even", "2  Even strokes", "Thicker bridge, deeper notch: reads more as an H"],
+    ["rounded", "3  Rounded notch", "The top cut rounded like the doorway"],
+  ];
+  const appearances = [["Dark", "Dark"], ["ClearDark", "Clear"], ["TintedDark", "Tinted"], ["ClearLight", "Clear, light"], ["TintedLight", "Tinted, light"]];
+  const main = document.getElementById("main");
+  for (const [folder, name, note] of variants) {
+    const fig = (src, size, label) => `<figure><img src="${folder}/${src}.png" width="${size}" height="${size}" alt=""><div class="label">${label}</div></figure>`;
+    main.insertAdjacentHTML("beforeend", `<section><h2>${name}</h2><p>${note}</p><div class="row">
+      ${fig("iOS-Default", 280, "iPhone")}${fig("macOS-Default", 280, "Mac")}
+      ${appearances.map(([r, l]) => fig("iOS-" + r, 120, l)).join("")}
+      ${fig("iOS-Default", 60, "60 pt")}${fig("iOS-Default", 29, "29 pt")}
+    </div></section>`);
+  }
+</script>
+</body>
+</html>

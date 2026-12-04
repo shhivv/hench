@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hench: symbols in black ceramic</title>
+<style>
+  body { margin: 0; background: #0b0b0c; color: #edebe6; font: 16px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; }
+  header { padding: 40px 48px 8px; }
+  h1 { margin: 0; font-size: 30px; }
+  header p { color: #8d8b87; margin: 6px 0 0; }
+  .toggle { margin-top: 16px; }
+  .toggle button { background: #1b1b1e; color: #edebe6; border: 1px solid #2c2c30; border-radius: 999px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  body.light { background: #ecebe8; color: #141416; }
+  body.light header p, body.light .note { color: #77746f; }
+  body.light .toggle button { background: #fff; color: #141416; border-color: #d6d4cf; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 40px; padding: 32px 48px 64px; }
+  .card h2 { margin: 0; font-size: 19px; }
+  .note { color: #8d8b87; margin: 2px 0 14px; font-size: 14px; }
+  .icons { display: flex; align-items: flex-end; gap: 18px; }
+  .ios { width: 260px; height: 260px; border-radius: 22.37%; overflow: hidden; }
+  .ios img { width: 100%; height: 100%; display: block; }
+  .small { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+  .small .ios { box-shadow: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Symbols, in black ceramic</h1>
+  <p>The gate's black ceramic, with a symbol where the H was, all straight on. As the iPhone shows it, then at 60 and 29 points.</p>
+  <div class="toggle"><button onclick="document.body.classList.toggle('light')">Light / dark background</button></div>
+</header>
+<main class="grid" id="grid"></main>
+<script>
+  const styles = [
+    ["G3  Ring, bigger still", "symbol-ring-1.15", "Recommended"],
+    ["G  Ring", "symbol-ring", "The size you saw"],
+    ["G2  Ring, bigger", "symbol-ring-1.00", ""],
+    ["G4  Ring, biggest", "symbol-ring-1.30", ""],
+    ["A  The gate", "symbol-gate", "Straight on, for comparison"],
+    ["B  Concierge bell", "symbol-bell", "At your service"],
+    ["C  Bow tie", "symbol-bowtie", "Black tie: the butler"],
+    ["D  Archway", "symbol-arch", "A door held open"],
+    ["E  Pair", "symbol-pair", "You and your helper"],
+    ["F  Message", "symbol-bubble", "You text it"],
+  ];
+  const grid = document.getElementById("grid");
+  for (const [name, folder, note] of styles) {
+    const src = `${folder}/ios-1024.png`;
+    const icon = (size) => `<div class="ios" style="width:${size}px;height:${size}px"><img src="${src}" alt=""></div>`;
+    grid.insertAdjacentHTML("beforeend", `<section class="card"><h2>${name}</h2><p class="note">${note}</p>
+      <div class="icons">${icon(260)}<div class="small">${icon(60)}${icon(29)}</div></div></section>`);
+  }
+</script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 .build/
 .DS_Store
+Hench.app/
+# The app's earlier names; the build script moves an old copy aside.
 Aero.app/
-# The app's name before it became Aero; the build script moves an old copy aside.
 Third Hand.app/
 *.swp
 .swiftpm/
@@ -28,3 +29,6 @@ dist/
 
 # Benchmark results
 output/
+# Logo renders, made again by the scripts beside them; the scratch folder was for trying things out.
+design/logo/**/*.png
+design/logo/_scratch/
