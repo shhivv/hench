@@ -120,6 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             guard let window = self?.mainWindow else { return false }
             return window.isVisible && window.occlusionState.contains(.visible)
         }
+        menuBar = MenuBarItem(open: { [weak self] in self?.openFromMenuBar() }, settings: { [weak self] in
+            self?.openFromMenuBar()
+            self?.showSetup()
+        })
         if !HostLaunch.headless { showMain() }
         closeEmptySettingsWindow()
         refreshPermissions()
@@ -316,6 +320,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         return allowsCloudPhones ? "Your iPhone reaches Hench through your iCloud, from anywhere" : "Off: your iPhone reaches Hench only on this network"
     }
 
+    /// Hench's H in the menu bar, where it lives while its window is closed.
+    private var menuBar: MenuBarItem?
+
+    private func openFromMenuBar() {
+        HostLaunch.headless = false
+        showMain()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if HostLaunch.headless {
             HostLaunch.headless = false
@@ -344,8 +356,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             window.contentView = NSHostingView(rootView: MainView(work: work, setup: self))
             window.setFrameAutosaveName("AeroMain")
             if !window.setFrameUsingName("AeroMain") { window.center() }
+            // In the Dock only while the window is open: closed, Hench lives in the menu bar.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+                Task { @MainActor in NSApp.setActivationPolicy(.accessory) }
+            }
             mainWindow = window
         }
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         mainWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
