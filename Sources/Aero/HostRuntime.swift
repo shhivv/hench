@@ -47,6 +47,9 @@ final class HostRuntime {
     private var prompter: ApprovalPrompter?
     /// Why the host is not serving, when it failed to start.
     private(set) var failure: String?
+    /// The host whose link waits for setup's iPhone step (a first run), so macOS asks about the local network there.
+    private var waitingHost: ActionHost?
+    var linkWaits: Bool { waitingHost != nil }
     /// Told once the link is up, so Aero's window can follow the conversation.
     var linkStarted: (LinkCoordinator) -> Void = { _ in }
     /// Where Aero's window stands on approvals, so the floating panel doesn't ask what the window already does.
@@ -83,8 +86,20 @@ final class HostRuntime {
                 self.failure = "\(error)"
                 Log.info("action host could not listen on \(UnixSocketServer.defaultPath): \(error)")
             }
-            await self.startLink(host)
+            if Onboarding().linkMayStart || HostLaunch.headless {
+                await self.startLink(host)
+            } else {
+                self.waitingHost = host
+                Log.info("Hench Link waits for setup's iPhone step")
+            }
         }
+    }
+
+    /// Starts the link that waited for setup.
+    func startLinkNow() {
+        guard let host = waitingHost else { return }
+        waitingHost = nil
+        Task { await startLink(host) }
     }
 
     /// Aero Link: paired iPhones talk to Aero, which thinks with the Claude API when a key is saved
@@ -108,8 +123,14 @@ final class HostRuntime {
                                        context: context)
             }
             await link.start()
+            Onboarding().linkStarted()
             stayAwake.start()
-            lidAwake.start()
+            // Before it holds or releases anything, a helper left from before an update is replaced (in the background:
+            // an old one can take a while to answer).
+            Task {
+                await LidHelperClient.shared.restartIfStale()
+                self.lidAwake.start()
+            }
             await context.start()
             self.link = link
             linkStarted(link)
@@ -169,7 +190,7 @@ final class HostRuntime {
         return AeroErase.finishIfRequested(support: HostPaths.supportDirectory, home: AeroHome().root,
                                            plannerDirectories: [linkDirectory.appendingPathComponent("planner", isDirectory: true)],
                                            defaultsDomains: [HostConfig.domain] + HostConfig.legacyDomains,
-                                           keepingDefaults: Set(PermissionAsking.keys))
+                                           keepingDefaults: Set(PermissionAsking.keys + [Onboarding.localNetworkKey]))
     }
 
     func stop() async {

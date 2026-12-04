@@ -524,10 +524,16 @@ public enum ClaudeCode {
 
     /// Whether Claude Code is signed in (`claude auth status`), and with what.
     public static func signedIn(_ claude: String) -> (signedIn: Bool, method: String?) {
+        let account = account(claude)
+        return (account.signedIn, account.method)
+    }
+
+    /// The same, with the Claude plan it's signed in with ("pro", "max", …), when it's a Claude account.
+    public static func account(_ claude: String) -> (signedIn: Bool, method: String?, plan: String?) {
         guard let output = run(claude, ["auth", "status"], timeout: 15),
               let data = output.data(using: .utf8),
-              let status = try? JSONDecoder().decode(JSONValue.self, from: data) else { return (false, nil) }
-        return (status["loggedIn"]?.boolValue == true, status["authMethod"]?.stringValue)
+              let status = try? JSONDecoder().decode(JSONValue.self, from: data) else { return (false, nil, nil) }
+        return (status["loggedIn"]?.boolValue == true, status["authMethod"]?.stringValue, status["subscriptionType"]?.stringValue)
     }
 
     /// Runs a short command and returns its standard output, or nil if it failed or took too long.

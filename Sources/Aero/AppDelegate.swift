@@ -3,6 +3,49 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
+/// How Hench thinks, as setup sees it: the person's Claude Code, or their API key, or neither yet.
+enum ClaudeSetup: Equatable {
+    case checking, notInstalled
+    case notSignedIn(path: String)
+    /// Signed in; `plan` is the Claude plan ("pro", "max", …) when it's a Claude account.
+    case claudeCode(path: String, method: String?, plan: String?)
+    case apiKey
+
+    var isReady: Bool {
+        switch self {
+        case .claudeCode, .apiKey: true
+        default: false
+        }
+    }
+
+    /// "Claude Pro", or how else it's signed in.
+    var account: String {
+        guard case .claudeCode(_, let method, let plan) = self else { return "" }
+        if let plan, !plan.isEmpty, method == "claude.ai" || method == nil { return "Claude \(plan.prefix(1).uppercased() + plan.dropFirst())" }
+        return method == "claude.ai" || method == nil ? "your Claude account" : "your Anthropic Console account"
+    }
+}
+
+/// Whether Anthropic accepts an API key: listing models, which costs nothing.
+enum ClaudeKeyCheck {
+    case accepted, refused, unknown
+
+    static func check(_ key: String) async -> ClaudeKeyCheck {
+        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=1")!)
+        request.setValue(key, forHTTPHeaderField: "x-api-key")
+        request.setValue(ClaudeAPIHarness.apiVersion, forHTTPHeaderField: "anthropic-version")
+        request.timeoutInterval = 15
+        guard let (_, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse else {
+            return .unknown
+        }
+        switch http.statusCode {
+        case 200: return .accepted
+        case 401, 403: return .refused
+        default: return .unknown
+        }
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var didStart = false
@@ -28,6 +71,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var fullDiskAccess = FullDiskAccess.granted
     /// The main window shows settings in place of the work.
     @Published var showingSettings = false
+    /// Setup, step by step, in place of the window's contents: the first run, and steps added since.
+    @Published var onboarding: OnboardingFlow?
+    private let onboardingRecord = Onboarding()
+    /// The link waits for setup's iPhone step on a first run, so macOS's local network question comes there.
+    @Published var linkWaiting = false
+    /// Claude for setup, checked on its own: the link, which checks it too, may not run yet.
+    @Published var claudeSetup = ClaudeSetup.checking
     /// "Allow iPhones on my Apple ID": iPhones signed in to the same Apple ID reach Aero through iCloud.
     @Published var allowsCloudPhones = UserDefaults.standard.object(forKey: CloudSync.allowsPhonesKey) as? Bool ?? true
     /// "Text me first": Aero texts when something is worth it (new mail that needs them, its own follow-ups).
@@ -80,7 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 if self?.lidState == .needsApproval { HostRuntime.shared.lidAwake.nudge() }
             }
         }
-        if !accessibilityReady, !HostLaunch.headless { showSetup() }
+        linkWaiting = HostRuntime.shared.linkWaits
+        if !HostLaunch.headless { Task { await beginOnboardingIfNeeded() } }
 
         Log.info("setup done")
     }
@@ -192,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// Whether Hench thinks with the person's own Anthropic API key instead of their Claude Code. Chosen at launch, so
     /// a change restarts Hench.
-    let hasClaudeKey = KeychainHelper.claudeKey() != nil
+    @Published private(set) var hasClaudeKey = KeychainHelper.claudeKey() != nil
 
     /// Asks for an Anthropic API key, keeps it in the Keychain and restarts Hench to think with it.
     func addClaudeKey() {
@@ -404,6 +455,171 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     // MARK: - Onboarding
 
     private let permissionAsking = PermissionAsking()
+
+    /// Shows the steps still to do, if any, once what they depend on is known: the link's state (paired iPhones, iCloud)
+    /// when it starts at launch, and the browsers' and Mail's answers.
+    func beginOnboardingIfNeeded(all: Bool = false) async {
+        if !HostRuntime.shared.linkWaits {
+            for _ in 0..<40 where HostRuntime.shared.link == nil && HostRuntime.shared.linkFailure == nil {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        browsersCheckedAt = .distantPast
+        refreshPermissions()
+        await checkClaude()
+        let steps = all ? OnboardingStep.allCases : onboardingRecord.steps { onboardingDone($0, work) }
+        guard !steps.isEmpty else {
+            startLink()
+            if !accessibilityReady { showSetup() }
+            return
+        }
+        Log.info("Setup: \(steps.map(\.rawValue).joined(separator: ", "))")
+        onboardingRecord.started()
+        showingSettings = false
+        onboarding = OnboardingFlow(steps: steps)
+        showMain()
+    }
+
+    /// Whether a setup step has nothing left to do.
+    func onboardingDone(_ step: OnboardingStep, _ work: WorkLog) -> Bool {
+        switch step {
+        case .welcome: false
+        case .useThisMac: accessibilityReady && screenReady
+        case .yourDay: personalData.ready
+        case .everything: fullDiskAccess
+        case .apps: browsersReady && mailReady
+        case .away: staysAwake && lidState == .on
+        case .iPhone: !linkWaiting && (pairedPhones > 0 || HostRuntime.shared.cloud != nil)
+        case .claude: claudeSetup.isReady
+        }
+    }
+
+    /// Whether Claude Code is installed and signed in (or an API key saved).
+    func checkClaude() async {
+        if hasClaudeKey { claudeSetup = .apiKey; return }
+        let found = await Task.detached { () -> ClaudeSetup in
+            guard let path = ClaudeCode.locate() else { return .notInstalled }
+            let account = ClaudeCode.account(path)
+            return account.signedIn ? .claudeCode(path: path, method: account.method, plan: account.plan) : .notSignedIn(path: path)
+        }.value
+        // A key saved while it looked.
+        if hasClaudeKey { claudeSetup = .apiKey; return }
+        if found != claudeSetup { claudeSetup = found }
+    }
+
+    /// Installs Claude Code if it isn't on this Mac, then signs in with the person's Claude account: in Terminal, so
+    /// they see what runs and can answer it. A .command file opens there without asking macOS for anything.
+    func setUpClaudeCode() {
+        var lines = ["#!/bin/bash", "# Opened by Hench's setup: Claude Code is how Hench thinks.", "clear"]
+        if case .notSignedIn(let path) = claudeSetup {
+            lines.append("CLAUDE='\(path.replacingOccurrences(of: "'", with: "'\\''"))'")
+        } else {
+            lines += [
+                "echo 'Installing Claude Code (claude.com/claude-code)…'", "echo",
+                "curl -fsSL https://claude.ai/install.sh | bash || { echo; echo \"Claude Code didn't install. Try again from Hench, or see claude.com/claude-code.\"; exit 1; }",
+                "CLAUDE=\"$HOME/.local/bin/claude\"",
+                "[ -x \"$CLAUDE\" ] || CLAUDE=\"$(command -v claude)\"",
+            ]
+        }
+        lines += [
+            "echo", "echo 'Sign in with your Claude account (Claude Pro or Max) in the browser that opens.'", "echo",
+            "\"$CLAUDE\" auth login --claudeai && { echo; echo 'Done. Go back to Hench: it noticed.'; }",
+        ]
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("Set Up Claude Code.command")
+        do {
+            try? FileManager.default.removeItem(at: script)
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: script)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch {
+            tell("Hench couldn't open Terminal", "\(error.localizedDescription). Install Claude Code from claude.com/claude-code, then run claude in Terminal to sign in.")
+            return
+        }
+        Log.info("Setup: setting up Claude Code in Terminal (\(claudeSetup == .notInstalled ? "install and sign in" : "sign in"))")
+        NSWorkspace.shared.open(script)
+    }
+
+    /// Setup's API key: checked with Anthropic, then kept in the Keychain. The link picks how it thinks when it starts,
+    /// so if it's running already, Hench restarts to switch. Nil, or why not.
+    func useClaudeKey(_ typed: String) async -> String? {
+        let key = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.looksLikeClaudeKey(key) else { return "That isn't an Anthropic API key: keys start with sk-ant-." }
+        if await ClaudeKeyCheck.check(key) == .refused { return "Anthropic didn't accept that key. Check it at console.anthropic.com." }
+        do {
+            try KeychainHelper.saveClaudeKey(key)
+        } catch {
+            return "Hench couldn't save the key: \(error.localizedDescription)"
+        }
+        hasClaudeKey = true
+        claudeSetup = .apiKey
+        if HostRuntime.shared.link != nil {
+            Log.info("Saved a Claude API key; restarting to think with it")
+            relaunch()
+        } else {
+            Log.info("Saved a Claude API key; Hench Link thinks with it when it starts")
+        }
+        return nil
+    }
+
+    /// On to the next step (the current one counts as seen, done or not), or out of setup after the last.
+    func onboardingNext() {
+        guard var flow = onboarding else { return }
+        onboardingRecord.saw(flow.step)
+        if flow.step == .iPhone { startLink() }
+        guard !flow.isLast else {
+            onboarding = nil
+            startLink()
+            Log.info("Setup finished")
+            return
+        }
+        flow.index += 1
+        onboarding = flow
+    }
+
+    func onboardingBack() {
+        guard var flow = onboarding, flow.index > 0 else { return }
+        flow.index -= 1
+        onboarding = flow
+    }
+
+    /// "Go Through Setup Again" in Settings: every step, done or not.
+    func restartOnboarding() {
+        Task { await beginOnboardingIfNeeded(all: true) }
+    }
+
+    /// Starts the link if it waited for setup (macOS then asks about the local network).
+    func startLink() {
+        HostRuntime.shared.startLinkNow()
+        linkWaiting = HostRuntime.shared.linkWaits
+    }
+
+    /// How a permission stands: once macOS has asked, where to turn it on, since a System Settings window that was
+    /// already open may not list Hench yet.
+    func permissionLine(_ ready: Bool, _ permission: PermissionAsking.Permission, needed: String) -> String {
+        if ready { return "Enabled" }
+        return askedMacOS(for: permission)
+            ? "Turn on Hench in System Settings. Not in the list? Quit System Settings and try again."
+            : needed
+    }
+
+    func claudeLine(_ work: WorkLog) -> String {
+        guard let planner = work.status?.planner else { return "Getting ready…" }
+        if planner.available {
+            return planner.kind == "claude_api"
+                ? "Ready, with your Anthropic API key"
+                : "Ready: your own Claude Code on this Mac, signed in with your Claude account. Hench never sees your sign-in"
+        }
+        return planner.detail ?? "Not ready yet"
+    }
+
+    var pairedPhones: Int { HostRuntime.shared.link?.pairing.devices.count ?? 0 }
+
+    var phoneLine: String {
+        switch pairedPhones {
+        case 0: return HostRuntime.shared.cloud != nil ? "Reaches Hench through your iCloud" : "Pair it so you can text Hench"
+        case 1: return "1 iPhone paired"
+        default: return "\(pairedPhones) iPhones paired"
+        }
+    }
 
     /// Whether macOS has already shown its prompt for `permission`, so asking again opens System Settings instead.
     func askedMacOS(for permission: PermissionAsking.Permission) -> Bool {

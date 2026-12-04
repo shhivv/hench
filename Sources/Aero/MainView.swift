@@ -35,6 +35,26 @@ struct MainView: View {
     @ObservedObject var setup: AppDelegate
 
     var body: some View {
+        ZStack {
+            if let flow = setup.onboarding {
+                OnboardingView(setup: setup, work: work, flow: flow).transition(.opacity)
+            } else {
+                main.transition(.opacity)
+            }
+        }
+        .animation(Motion.fade, value: setup.onboarding == nil)
+        .foregroundStyle(Theme.text)
+        .background(Theme.background)
+        .ignoresSafeArea()
+        .frame(minWidth: 760, minHeight: 480)
+        .preferredColorScheme(.dark)
+        .tint(Theme.accent)
+        .alert(work.problem ?? "", isPresented: Binding(get: { work.problem != nil }, set: { if !$0 { work.problem = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private var main: some View {
         HStack(spacing: 0) {
             Sidebar(work: work, setup: setup)
                 .frame(width: 270)
@@ -57,15 +77,6 @@ struct MainView: View {
             .moves(with: work.selected == nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
-        }
-        .foregroundStyle(Theme.text)
-        .background(Theme.background)
-        .ignoresSafeArea()
-        .frame(minWidth: 760, minHeight: 480)
-        .preferredColorScheme(.dark)
-        .tint(Theme.accent)
-        .alert(work.problem ?? "", isPresented: Binding(get: { work.problem != nil }, set: { if !$0 { work.problem = nil } })) {
-            Button("OK", role: .cancel) {}
         }
     }
 }
@@ -139,14 +150,14 @@ private struct SettingsView: View {
 
                 section("Permissions") {
                     row(setup.accessibilityReady, "Accessibility",
-                        permissionLine(setup.accessibilityReady, .accessibility, needed: "Needed to use the apps on this computer")) {
+                        setup.permissionLine(setup.accessibilityReady, .accessibility, needed: "Needed to use the apps on this computer")) {
                         Button(setup.accessibilityReady || setup.askedMacOS(for: .accessibility) ? "Open Settings" : "Enable") {
                             if setup.accessibilityReady { setup.openPrivacySettings("Privacy_Accessibility") } else { setup.promptAccessibility() }
                         }.buttonStyle(PillButtonStyle(prominent: !setup.accessibilityReady))
                     }
                     divider
                     row(setup.screenReady, "Screen Recording",
-                        permissionLine(setup.screenReady, .screenRecording, needed: "Lets Hench see the windows it works in")) {
+                        setup.permissionLine(setup.screenReady, .screenRecording, needed: "Lets Hench see the windows it works in")) {
                         Button(setup.screenReady || setup.askedMacOS(for: .screenRecording) ? "Open Settings" : "Enable") {
                             if setup.screenReady { setup.openPrivacySettings("Privacy_ScreenCapture") } else { setup.promptScreenRecording() }
                         }.buttonStyle(PillButtonStyle(prominent: !setup.screenReady))
@@ -189,7 +200,7 @@ private struct SettingsView: View {
                 }
 
                 section("Thinking") {
-                    row(setup.claudeReady(work), "Claude", claudeLine) {
+                    row(setup.claudeReady(work), "Claude", setup.claudeLine(work)) {
                         if !setup.hasClaudeKey, work.status?.planner.available == false,
                            work.status?.planner.detail?.contains("Install") == true {
                             Button("Get Claude Code") { NSWorkspace.shared.open(URL(string: "https://claude.com/claude-code")!) }
@@ -209,9 +220,9 @@ private struct SettingsView: View {
                 }
 
                 section("iPhone") {
-                    row(pairedPhones > 0 || HostRuntime.shared.cloud != nil, "Your iPhone", phoneLine) {
-                        Button(pairedPhones > 0 ? "Pair Another…" : "Pair…") { PairPhoneWindow.shared.show() }
-                            .buttonStyle(PillButtonStyle(prominent: pairedPhones == 0 && HostRuntime.shared.cloud == nil))
+                    row(setup.pairedPhones > 0 || HostRuntime.shared.cloud != nil, "Your iPhone", setup.phoneLine) {
+                        Button(setup.pairedPhones > 0 ? "Pair Another…" : "Pair…") { PairPhoneWindow.shared.show() }
+                            .buttonStyle(PillButtonStyle(prominent: setup.pairedPhones == 0 && HostRuntime.shared.cloud == nil))
                     }
                     divider
                     row(setup.allowsCloudPhones && HostRuntime.shared.cloud != nil, "Allow iPhones on my Apple ID", setup.cloudPhonesLine) {
@@ -278,8 +289,11 @@ private struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Hench thinks with Claude: what you text it, and what it sees on this computer while it helps, is sent to Anthropic.")
                     Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of Hench.")
-                    Button("Show App in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    HStack(spacing: 16) {
+                        Button("Go Through Setup Again") { setup.restartOnboarding() }
+                        Button("Show App in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
                 }
                 .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineSpacing(2)
             }
@@ -296,35 +310,6 @@ private struct SettingsView: View {
         case .ask: return "Hench asks the first time a task needs a website, and you can tell it to always use that one"
         case .hench: return "Works while this Mac is locked. You sign in to sites from your iPhone"
         case .theirs: return "\(theirs), where you’re already signed in. Only while this Mac is unlocked"
-        }
-    }
-
-    private var claudeLine: String {
-        guard let planner = work.status?.planner else { return "Getting ready…" }
-        if planner.available {
-            return planner.kind == "claude_api"
-                ? "Ready, with your Anthropic API key"
-                : "Ready: your own Claude Code on this Mac, signed in with your Claude account. Hench never sees your sign-in"
-        }
-        return planner.detail ?? "Not ready yet"
-    }
-
-    /// How a permission stands: once macOS has asked, where to turn it on, since a System Settings window that was
-    /// already open may not list Aero yet.
-    private func permissionLine(_ ready: Bool, _ permission: PermissionAsking.Permission, needed: String) -> String {
-        if ready { return "Enabled" }
-        return setup.askedMacOS(for: permission)
-            ? "Turn on Hench in System Settings. Not in the list? Quit System Settings and try again."
-            : needed
-    }
-
-    private var pairedPhones: Int { HostRuntime.shared.link?.pairing.devices.count ?? 0 }
-
-    private var phoneLine: String {
-        switch pairedPhones {
-        case 0: return HostRuntime.shared.cloud != nil ? "Reaches Hench through your iCloud" : "Pair it so you can text Hench"
-        case 1: return "1 iPhone paired"
-        default: return "\(pairedPhones) iPhones paired"
         }
     }
 
