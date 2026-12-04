@@ -33,10 +33,10 @@
     <key>NSAppleEventsUsageDescription</key>
     <string>Hench sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Hench reads and adds calendar events when something you ask it needs them.</string>
+    <string>Hench keeps up with your calendar so it knows your day, and adds events when you ask.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Hench reads and adds reminders when something you ask it needs them.</string>
+    <string>Hench keeps up with your reminders so it knows what's due, and adds them when you ask.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Hench looks up contacts when something you ask it needs someone's address or number.</string>
+    <string>Hench knows the people in your contacts, so it knows who you mean and how to reach them.</string>
 </dict>
 </plist>

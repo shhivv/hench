@@ -152,6 +152,16 @@ private struct SettingsView: View {
                         }.buttonStyle(PillButtonStyle(prominent: !setup.screenReady))
                     }
                     divider
+                    row(setup.personalData.ready, "Calendar, Reminders & Contacts",
+                        setup.askingPersonalData ? "Answer macOS's questions…" : setup.personalData.line) {
+                        if let refused = setup.personalData.refused.first {
+                            Button("Open Settings") { setup.openPrivacySettings(refused.settingsSection) }.buttonStyle(PillButtonStyle())
+                        } else if !setup.personalData.ready {
+                            Button("Allow") { setup.requestPersonalData() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingPersonalData)
+                        }
+                    }
+                    divider
                     row(setup.browsersReady, "Browsers", setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
                         if setup.browsersLine.contains("refused") {
                             Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
