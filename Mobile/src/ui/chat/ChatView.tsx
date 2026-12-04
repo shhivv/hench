@@ -29,6 +29,7 @@ import { Banner } from '../Banner';
 import { Composer } from '../Composer';
 import { ApprovalLine, NoticeCard } from '../Messages';
 import { fadeIn, fadeOut, layoutSpring } from '../motion';
+import { fadeStops } from './fade';
 import { usePalette } from '../theme';
 import { useKeyboardOpen } from '../useKeyboardOpen';
 import {
@@ -596,23 +597,7 @@ export function ChatView({
 }
 
 /** How far the fade runs on past the header's contents. */
-const FADE = 28;
-
-/**
- * The header's fade, as [offset, opacity] stops: solid under the status bar and a little below it, then easing out to
- * nothing at the bottom (smoothstep), so there is no edge to see.
- */
-function fadeStops(height: number, statusBar: number): [number, number][] {
-  if (height <= 0) return [[0, 1], [1, 0]];
-  const solid = Math.min(0.9, (statusBar + 16) / height);
-  const steps = 8;
-  const stops: [number, number][] = [[0, 1]];
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps;
-    stops.push([solid + (1 - solid) * t, 1 - t * t * (3 - 2 * t)]);
-  }
-  return stops;
-}
+const FADE = 40;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
