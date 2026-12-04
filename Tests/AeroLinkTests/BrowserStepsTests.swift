@@ -58,3 +58,12 @@ final class BrowserStepsTests: XCTestCase {
         await link.stop()
     }
 }
+
+final class MusicStepTests: XCTestCase {
+    func testMusicStepsSayWhatHappened() {
+        let describer = StepDescriber(lookUpApp: { _ in nil })
+        XCTAssertEqual(describer.describe(tool: "music", input: ["action": "next"]).title, "Skipping to the next song")
+        XCTAssertEqual(describer.describe(tool: "music", input: ["action": "volume", "level": 30]).title, "Setting the volume to 30")
+        XCTAssertTrue(PlannerConfiguration.allowedTools.contains("music"), "Claude gets it")
+    }
+}

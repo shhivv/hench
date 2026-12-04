@@ -64,6 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var mailReady = false
     @Published var mailLine = ""
     @Published var askingMail = false
+    /// Hench may control their music app (Spotify, or Music without it), so music plays without the app coming forward.
+    @Published var musicReady = false
+    @Published var musicLine = ""
+    @Published var askingMusic = false
+    var musicApp: String { AppAccess.musicPlayer.name }
     /// Calendar, Reminders and Contacts: what Hench keeps up with (`ContextKeeper`).
     @Published var personalData = PersonalDataAccess.summary()
     @Published var askingPersonalData = false
@@ -416,10 +421,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 .joined(separator: " ") + " fullDiskAccess=\(fullDiskAccess)"
         if permissionState != lastPermissionState { Log.info("Permissions " + permissionState); lastPermissionState = permissionState }
         // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
-        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail {
+        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic {
             browsersCheckedAt = Date()
             (browsersReady, browsersLine) = BrowserAccess.summary()
-            (mailReady, mailLine) = MailAccess.summary()
+            (mailReady, mailLine) = AppAccess.mail.summary()
+            (musicReady, musicLine) = AppAccess.musicPlayer.summary()
             let fullDisk = FullDiskAccess.granted
             if fullDisk != fullDiskAccess {
                 fullDiskAccess = fullDisk
@@ -444,8 +450,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard !askingMail else { return }
         askingMail = true
         Task {
-            await MailAccess.request()
+            await AppAccess.mail.request()
             askingMail = false
+            browsersCheckedAt = .distantPast
+            refreshPermissions()
+        }
+    }
+
+    /// Asks macOS to let Hench control their music app.
+    func requestMusicAccess() {
+        guard !askingMusic else { return }
+        askingMusic = true
+        Task {
+            await AppAccess.musicPlayer.request()
+            askingMusic = false
             browsersCheckedAt = .distantPast
             refreshPermissions()
         }
@@ -504,7 +522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         case .useThisMac: accessibilityReady && screenReady
         case .yourDay: personalData.ready
         case .everything: fullDiskAccess
-        case .apps: browsersReady && mailReady
+        case .apps: browsersReady && mailReady && musicReady
         case .away: staysAwake && lidState == .on
         case .iPhone: !linkWaiting && (pairedPhones > 0 || HostRuntime.shared.cloud != nil)
         case .claude: claudeSetup.isReady

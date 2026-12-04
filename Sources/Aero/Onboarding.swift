@@ -18,7 +18,7 @@ enum OnboardingStep: String, CaseIterable {
     case yourDay
     /// Full Disk Access: Messages, Mail, Notes, browsing, files.
     case everything
-    /// Automation: the browsers and Mail.
+    /// Automation: the browsers, Mail and the music app.
     case apps
     /// Staying awake, and the lid helper's Login Items approval.
     case away
@@ -262,7 +262,7 @@ struct OnboardingView: View {
                 "Optional. macOS doesn't ask for this one: only System Settings can turn it on. Hench only reads; it keeps what it reads in ~/Hench, readable only by you."
             }
         case .apps:
-            page("Work in your browser and Mail", "Hench uses your browser and Mail for you, even while you're away. macOS asks once for each app, and only you can answer it here.") {
+            page("Work in your apps", "Hench uses your browser, Mail and \(setup.musicApp) for you, in the background, even while you're away. macOS asks once for each app, and only you can answer it here.") {
                 StatusRow(ok: setup.browsersReady, title: "Browsers",
                           detail: setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
                     if setup.browsersLine.contains("refused") {
@@ -279,6 +279,16 @@ struct OnboardingView: View {
                     } else if !setup.mailReady {
                         Button("Allow") { setup.requestMailAccess() }
                             .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMail)
+                    }
+                }
+                rule
+                StatusRow(ok: setup.musicReady, title: setup.musicApp,
+                          detail: setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
+                    if setup.musicLine.hasPrefix("Refused") {
+                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                    } else if !setup.musicReady {
+                        Button("Allow") { setup.requestMusicAccess() }
+                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMusic)
                     }
                 }
             }

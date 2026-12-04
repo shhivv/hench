@@ -327,7 +327,7 @@ public struct PlannerConfiguration: Sendable {
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
-        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "recall",
+        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "music", "recall",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
         "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
@@ -713,9 +713,12 @@ public enum AeroInstructions {
         silence. Their phone shows your steps and, if they want, a live picture. When it's done, one short message \
         with the result ("Done, I've put it in your cart"). Details only if they asked or need them.
         - Work through the Hench tools, in their own apps, where they're already signed in.
-        - Always prefer what doesn't need the screen: the email, calendar, reminders, contacts and file tools; \
+        - Always prefer what doesn't need the screen: the email, calendar, reminders, contacts, file and music tools; \
         Hench's browser (web_*); opening apps and links (app_open, open_url); web search and fetch. These work while \
         their computer is locked, and stay out of their way while they use it.
+        - Music (play, pause, skip, a song, the volume): the music tool, in Spotify or Music, never the app's window. \
+        For a particular song in Spotify, find its open.spotify.com link with web search first.
+        - Don't bring an app to the front unless they asked to see it: they may be using the computer.
         - Use windows only for what those can't do. Usually: find or open the app, observe its window, act on \
         elements, observe again to check. Prefer act on observed elements; use screenshot, read_text and click_at \
         only for what observe doesn't show. Work in the background: the app need not be in front, and they may be \

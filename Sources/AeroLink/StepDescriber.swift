@@ -157,6 +157,17 @@ public struct StepDescriber: Sendable {
             let query = input["name"]?.stringValue ?? input["email"]?.stringValue ?? input["phone"]?.stringValue ?? ""
             return step("Looking up \(query.isEmpty ? "a contact" : "“\(Self.trim(query, 40))”") in Contacts")
         case "shortcuts_list": return step("Checking your shortcuts")
+        case "music":
+            let app = input["app"]?.stringValue ?? "your music"
+            switch input["action"]?.stringValue {
+            case "next": return step("Skipping to the next song")
+            case "previous": return step("Going back a song")
+            case "pause": return step("Pausing \(app)")
+            case "play", "toggle": return step("Playing \(app)")
+            case "volume": return step("Setting the volume\(input["level"]?.doubleValue.map { " to \(Int($0))" } ?? "")")
+            case "song": return step("Playing a song")
+            default: return step("Checking what's playing")
+            }
         case RecallOperation.name:
             let query = input["query"]?.stringValue ?? ""
             return step(query.isEmpty ? "Checking what's on your Mac" : "Looking up “\(Self.trim(query, 40))”", fold: "recall")

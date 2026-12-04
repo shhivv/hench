@@ -203,6 +203,15 @@ private struct SettingsView: View {
                                 .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMail)
                         }
                     }
+                    divider
+                    row(setup.musicReady, setup.musicApp, setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
+                        if setup.musicLine.hasPrefix("Refused") {
+                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                        } else if !setup.musicReady {
+                            Button("Allow") { setup.requestMusicAccess() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMusic)
+                        }
+                    }
                 }
 
                 section("Thinking") {

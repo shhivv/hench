@@ -14,6 +14,7 @@ public enum HostSetup {
         DataOperations.register(on: host)
         ScriptingOperations.register(on: host)
         EmailOperations.register(host.operations, mail: MailApp())
+        MusicOperations.register(host.operations)
         PlacesOperations.register(host.operations)
         UndoSetup.register(on: host)
         MacChecks.register(on: host)
