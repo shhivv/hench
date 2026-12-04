@@ -1,15 +1,16 @@
 # TestFlight: what App Store Connect asks for
 
-Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`). The links assume usehench.com is bought and
-the `site/` folder is deployed there.
+Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`). The `site/` folder is deployed to
+https://hench-eight.vercel.app (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`) until
+usehench.com is bought.
 
 ## App information
 
 - **Name:** Hench: Personal Concierge
 - **Subtitle:** Text it. It gets it done.
 - **Category:** Productivity
-- **Privacy policy URL:** https://usehench.com/privacy
-- **Support URL:** https://usehench.com/support
+- **Privacy policy URL:** https://hench-eight.vercel.app/privacy
+- **Support URL:** https://hench-eight.vercel.app/support
 
 ## Test information (TestFlight › Test Information)
 
@@ -25,9 +26,9 @@ the `site/` folder is deployed there.
 > to dig up, a site to check. Try it while your Mac is locked, too. Tell us what it got wrong, what took too long, and
 > anything it asked that it shouldn't have needed to.
 
-**Feedback email:** CONTACT_EMAIL (replace)
+**Feedback email:** spawnlabshq@gmail.com
 
-**Marketing URL:** https://usehench.com
+**Marketing URL:** https://hench-eight.vercel.app
 
 ## Beta App Review (the first external build)
 

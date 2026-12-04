@@ -31,3 +31,6 @@ output/
 # Logo renders, made again by the scripts beside them; the scratch folder was for trying things out.
 design/logo/**/*.png
 design/logo/_scratch/
+
+# Vercel's link for site/.
+.vercel
