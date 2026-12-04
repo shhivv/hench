@@ -455,7 +455,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             return [:]
         case "sign_in.respond", "sign_in.cancel":
             // What the person sent to sign in: handed to the browser and forgotten, never kept or shown.
-            guard let signIns else { throw LinkError.notFound("Aero isn't waiting for you to sign in.") }
+            guard let signIns else { throw LinkError.notFound("Hench isn't waiting for you to sign in.") }
             guard let id = body["sign_in_id"]?.stringValue, !id.isEmpty else { throw LinkError.invalid("\(type) needs sign_in_id") }
             if type == "sign_in.cancel" {
                 try await signIns.cancel(id)
@@ -495,7 +495,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         case "action.result":
             // A phone's answer to something Aero asked of it (docs/aero-device.md).
             guard await phone.answer(body, from: device.id) else {
-                throw LinkError.notFound("Aero is no longer waiting for that.")
+                throw LinkError.notFound("Hench is no longer waiting for that.")
             }
             return [:]
         case "device.link":
@@ -503,7 +503,7 @@ public actor LinkCoordinator: LinkServerDelegate {
             // scanning a code, and connects straight to the Mac when they share a network.
             guard connection == nil, let phoneID = Self.cloudPhoneID(device.id) else { throw LinkError.invalid("Unknown request \(type)") }
             guard let port = server.port else {
-                throw LinkError("internal", "Aero isn't listening on this computer's network yet. Try again in a moment.")
+                throw LinkError("internal", "Hench isn't listening on this computer's network yet. Try again in a moment.")
             }
             let given = body["device"]?.objectValue ?? [:]
             let info: [String: Any] = [
@@ -558,12 +558,13 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     // MARK: Tasks
 
-    /// Adds the user's message to the thread, and answers it now if Aero is free; otherwise it waits its turn.
+    /// Adds the user's message to the thread, and answers it now if Hench is free. While Hench works in this thread,
+    /// it goes to the running turn; while it works elsewhere, it waits its turn.
     private func send(_ text: String, threadID: String) async throws -> JSONValue {
         guard let thread = threads[threadID], !thread.isHidden else { throw LinkError.notFound("That conversation no longer exists.") }
         if !planner.available { await refreshPlanner() }
         guard planner.available else {
-            throw LinkError("planner_unavailable", planner.detail ?? "Aero can't think right now: Claude isn't ready on your computer.")
+            throw LinkError("planner_unavailable", planner.detail ?? "Hench can't think right now: Claude isn't ready on your computer.")
         }
         var message = LinkEvent.user(text)
         if let run = running, runningHidden {
@@ -571,6 +572,13 @@ public actor LinkCoordinator: LinkServerDelegate {
             run.run.stop()
             emit(message, in: threadID)
             return ["thread_id": .string(threadID), "event_id": .string(message.id)]
+        }
+        if let run = running, run.threadID == threadID, run.run.steer(text) {
+            // Hench is working in this conversation: the message reaches it between steps, so they can add to,
+            // change or stop what it's doing, instead of waiting for it to finish.
+            message.taskID = run.taskID
+            emit(message, in: threadID)
+            return ["thread_id": .string(threadID), "event_id": .string(message.id), "task_id": .string(run.taskID)]
         }
         if running != nil {
             message.queued = true
@@ -673,7 +681,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         let digest = SHA256.hash(data: Data(memory.utf8)).map { String(format: "%02x", $0) }.joined()
         let sendMemory = !resume || thread.memoryDigest != digest || thread.turnsSinceMemory >= 20
         var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil, ownMessages: thread.ownMessages,
-                                                  screenLocked: screen.isLocked)]
+                                                  screenLocked: screen.isLocked,
+                                                  browser: AeroInstructions.browser(WebBrowserChoice.current(), theirs: DefaultBrowser.current()))]
         if let context = branchContext(thread) { parts.append(context) }
         if let wait { parts.append(AeroInstructions.unlocked(wait.task)) }
         if !messages.isEmpty { parts.append(messages.compactMap(\.text).joined(separator: "\n\n")) }
@@ -697,8 +706,8 @@ public actor LinkCoordinator: LinkServerDelegate {
         stayAwake?.setWorking(true)
         let activity = ProcessInfo.processInfo.beginActivity(options: stayAwake == nil ? [.userInitiated, .idleSystemSleepDisabled]
                                                                  : .userInitiatedAllowingIdleSystemSleep,
-                                                             reason: thread.isHidden ? "Aero is deciding whether to text you"
-                                                                 : "Answering a message from Aero on iPhone")
+                                                             reason: thread.isHidden ? "Hench is deciding whether to text you"
+                                                                 : "Answering a message from Hench on iPhone")
         running = RunningTask(taskID: taskID, threadID: thread.id, run: run, startedAt: now,
                               describer: StepDescriber(lookUpApp: { pid in RunningApps.info(pid).map { ($0.name, $0.bundleID) } }),
                               activity: activity)
@@ -765,7 +774,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         let permissions = PermissionsReport.current()
         if !permissions.accessibility {
             emit(.notice("\(taskID)-accessibility", "warning",
-                         "Aero can't use apps on your computer until it has Accessibility permission. On the computer: System Settings › Privacy & Security › Accessibility › Aero.",
+                         "Hench can't use apps on your computer until it has Accessibility permission. On the computer: System Settings › Privacy & Security › Accessibility › Hench.",
                          taskID: taskID, settingsPane: "accessibility"), in: threadID)
         }
     }
@@ -782,7 +791,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         switch update {
         case .started(let aeroConnected):
             if !aeroConnected {
-                emit(.notice("\(taskID)-sdk", "error", "Aero couldn't reach its tools on your computer, so it can't use it this time. Quit Aero there, open it again, and try again.",
+                emit(.notice("\(taskID)-sdk", "error", "Hench couldn't reach its tools on your computer, so it can't use it this time. Quit Hench there, open it again, and try again.",
                              taskID: taskID), in: run.threadID)
             }
         case .textStarted:
@@ -1126,7 +1135,7 @@ public actor LinkCoordinator: LinkServerDelegate {
                 if !PermissionsReport.current().screenRecording, running?.toldScreenRecording == false {
                     running?.toldScreenRecording = true
                     emit(.notice("\(run.taskID)-screen", "info",
-                                 "To show the window live, give Aero Screen Recording permission on the computer: System Settings › Privacy & Security › Screen & System Audio Recording.",
+                                 "To show the window live, give Hench Screen Recording permission on the computer: System Settings › Privacy & Security › Screen & System Audio Recording.",
                                  taskID: run.taskID, settingsPane: "screen_recording"), in: run.threadID)
                 }
                 return

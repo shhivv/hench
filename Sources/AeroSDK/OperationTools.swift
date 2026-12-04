@@ -10,7 +10,7 @@ enum OperationTools {
     static let concurrentReads: Set<String> = ["status", "apps", "windows", "commands", "list_tasks", "get_task"]
 
     /// What every tool that needs the screen says about it, so a planner picks a route that doesn't when one exists.
-    static let screenNote = " Needs the screen: while it's locked this fails at once with screen_locked. When a tool that doesn't need the screen can do the job (email, files, calendars, reminders, contacts, Aero's browser: web_*), use that instead: it works while the screen is locked and doesn't disturb the person at the computer."
+    static let screenNote = " Needs the screen: while it's locked this fails at once with screen_locked. When a tool that doesn't need the screen can do the job (email, files, calendars, reminders, contacts, Hench's browser: web_*), use that instead: it works while the screen is locked and doesn't disturb the person at the computer."
 
     static func register(_ operations: [HostOperation], on hostServer: AeroServer, remote: Bool) {
         for operation in operations {

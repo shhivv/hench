@@ -81,7 +81,7 @@ export default function RootLayout() {
         }}
       >
         {/* Its title is what VoiceOver reads for the back button of a reply thread. */}
-        <Stack.Screen name="index" options={{ headerShown: false, title: 'Aero', animation: 'fade' }} />
+        <Stack.Screen name="index" options={{ headerShown: false, title: 'Hench', animation: 'fade' }} />
         <Stack.Screen name="connect" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="thread/[id]" options={{ title: '' }} />
         <Stack.Screen name="aero" options={{ presentation: 'modal', headerShown: false }} />
@@ -91,7 +91,7 @@ export default function RootLayout() {
         />
       </Stack>
       {paired ? <ApprovalHost base /> : null}
-      <StatusBar style="auto" />
+      <StatusBar style="light" />
     </ThemeProvider>
   );
 }

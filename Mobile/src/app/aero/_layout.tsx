@@ -26,7 +26,7 @@ export default function AeroLayout() {
         <Stack.Screen
           name="computer"
           options={{
-            headerBackTitle: 'Aero',
+            headerBackTitle: 'Hench',
             headerLargeTitle: true,
             headerLargeTitleShadowVisible: false,
             headerTransparent: true,

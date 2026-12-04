@@ -161,11 +161,11 @@ describe('SignInCard', () => {
   });
 
   it('lets them try again when it couldn’t be sent', async () => {
-    mockLink.signIn.mockRejectedValueOnce(new Error('Aero is offline.'));
+    mockLink.signIn.mockRejectedValueOnce(new Error('Hench is offline.'));
     await show(event({ fields: ['code'] }));
     await type(fields()[0], '731905');
     await press(button('Sign in'));
-    expect(text()).toContain('Aero is offline.');
+    expect(text()).toContain('Hench is offline.');
     expect(fields()).toHaveLength(1);
   });
 });

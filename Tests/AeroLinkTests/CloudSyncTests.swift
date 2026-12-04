@@ -276,9 +276,9 @@ final class CloudSyncTests: XCTestCase {
 
         try await eventually("an alert") { await !store.records(ofType: "Alert").isEmpty }
         let alerts = await store.records(ofType: "Alert")
-        XCTAssertEqual(alerts.count, 1, "one alert: Aero's reply as the task ended")
+        XCTAssertEqual(alerts.count, 1, "one alert: Hench's reply as the task ended")
         let alert = try XCTUnwrap(alerts.first)
-        XCTAssertEqual(alert.encrypted["title"], "Aero")
+        XCTAssertEqual(alert.encrypted["title"], "Hench")
         XCTAssertEqual(alert.encrypted["body"], "Hey there!")
         XCTAssertEqual(alert.plain["thread"]?.string, "main")
         XCTAssertEqual(alert.plain["event"]?.string, "\(taskID)-text-t1", "it leads to the message")

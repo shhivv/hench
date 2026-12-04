@@ -55,7 +55,7 @@ export function SignInCard({ event }: { event: SignInEvent }) {
       // `not_found`: it's over, or already sent; the card follows the sign-in as it changes.
       if (failure instanceof LinkError && failure.code === 'not_found') return;
       setLocal({});
-      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Aero. Try again.');
+      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Hench. Try again.');
     }
   };
 
@@ -69,7 +69,7 @@ export function SignInCard({ event }: { event: SignInEvent }) {
     } catch (failure) {
       if (failure instanceof LinkError && failure.code === 'not_found') return;
       setLocal({});
-      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Aero. Try again.');
+      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Hench. Try again.');
     }
   };
 

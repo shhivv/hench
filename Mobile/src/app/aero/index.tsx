@@ -57,7 +57,7 @@ export default function AeroDetails() {
   const forget = () => {
     Alert.alert(
       'Forget this iPhone?',
-      `${mac?.name ?? 'Your computer'} stops talking to this iPhone. Your conversation and Aero’s memory stay on it. To text Aero here again, set it up ${mac?.icloud ? 'again' : 'from your computer'}.`,
+      `${mac?.name ?? 'Your computer'} stops talking to this iPhone. Your conversation and Hench’s memory stay on it. To text Hench here again, set it up ${mac?.icloud ? 'again' : 'from your computer'}.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -116,15 +116,15 @@ export default function AeroDetails() {
         }}
       />
 
-      <View style={styles.hero} accessible accessibilityRole="header" accessibilityLabel="Aero, your personal agent">
+      <View style={styles.hero} accessible accessibilityRole="header" accessibilityLabel="Hench, your personal agent">
         <Avatar size={96} />
-        <Text style={[type.title1, styles.heroName, { color: colors.label }]}>Aero</Text>
+        <Text style={[type.title1, styles.heroName, { color: colors.label }]}>Hench</Text>
         <Text style={[type.subheadline, { color: colors.secondaryLabel }]}>Your personal agent</Text>
       </View>
 
       <Section
         title="Access"
-        footer="Aero uses your computer when something needs doing, in your own apps where you’re signed in, and checks with you before it sends, buys or deletes anything. On this iPhone, it sets timers and alarms and checks where you are when you ask."
+        footer="Hench always asks before it sends, buys or deletes anything."
         colors={colors}
       >
         <NavRow
@@ -134,7 +134,7 @@ export default function AeroDetails() {
           dot={computer.color}
           colors={colors}
           onPress={() => router.push('/aero/computer')}
-          hint="Shows what Aero has done on it, and its permissions"
+          hint="Shows what Hench has done on it, and its permissions"
         />
         {onPhone.map((row, index) => (
           <PhoneRow key={row.capability} row={row} colors={colors} last={index === onPhone.length - 1} />
@@ -144,7 +144,7 @@ export default function AeroDetails() {
       {side.length > 0 ? (
         <Section
           title="Threads"
-          footer="Replies to a message, and other conversations on the side. Touch and hold one to delete it."
+          footer="Touch and hold a thread to delete it."
           colors={colors}
         >
           {side.map((thread, index) => (
@@ -163,20 +163,20 @@ export default function AeroDetails() {
 
       <Section
         title="Memory"
-        footer="Aero keeps what it learns about you as plain files in the Aero folder in your home folder on your computer. Open it there to read, change or delete anything."
+        footer="Hench keeps its notes about you in the Hench folder on your computer."
         colors={colors}
       >
-        <Row label="Kept in" value="~/Aero on your computer" colors={colors} last />
+        <Row label="Kept in" value="~/Hench on your computer" colors={colors} last />
       </Section>
 
       <Section
         title="Thinking"
         footer={
           planner && !(planner.available && planner.signed_in)
-            ? (planner.detail ?? 'Aero thinks with Claude Code on your computer. Sign in to it there.')
+            ? (planner.detail ?? 'Sign in to Claude Code on your computer.')
             : planner?.kind === 'claude_api'
-              ? 'Aero thinks with Claude, with the API key saved in Aero on your computer.'
-              : 'Aero thinks with Claude Code on your computer, signed in with your own account.'
+              ? 'Using the API key saved on your computer.'
+              : 'Using your own Claude account, on your computer.'
         }
         colors={colors}
       >
@@ -213,7 +213,7 @@ export default function AeroDetails() {
           </Pressable>
         </View>
         <Text style={[type.footnote, styles.footer, styles.center, { color: colors.secondaryLabel }]}>
-          Aero {appVersion()} on {Device.deviceName ?? 'this iPhone'}
+          Hench {appVersion()} on {Device.deviceName ?? 'this iPhone'}
         </Text>
       </View>
     </ScrollView>
@@ -376,7 +376,7 @@ function ThreadRow({
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityLabel={`${thread.title}. ${working ? 'Aero is answering. ' : ''}${thread.preview}`}
+      accessibilityLabel={`${thread.title}. ${working ? 'Hench is answering. ' : ''}${thread.preview}`}
       accessibilityHint="Opens the replies"
       accessibilityActions={[{ name: 'delete', label: 'Delete Thread' }]}
       onAccessibilityAction={(event) => {

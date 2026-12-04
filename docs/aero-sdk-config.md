@@ -1,6 +1,6 @@
-# Configuring Aero SDK
+# Configuring Hench SDK
 
-Aero SDK (the host) reads its settings in four layers. Each layer overrides the one before it:
+Hench SDK (the host) reads its settings in four layers. Each layer overrides the one before it:
 
 1. **Compiled defaults.** These are the values in the table below.
 2. **Preferences** in the domain `com.getaero.app` that are not forced. This covers `defaults write com.getaero.app …` and MDM "set once" values.
@@ -33,7 +33,7 @@ If a value has the wrong type, the host ignores it, keeps the value from the lay
 These rules are built in, and no setting turns them off. The host refuses every action except observing, and some of these targets cannot be observed either:
 
 - **Terminals:** Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm and Hyper.
-- **Aero itself.**
+- **Hench itself.**
 - **Security prompts:** SecurityAgent, loginwindow, UserNotificationCenter (which shows privacy and TCC prompts), coreautha, CoreServicesUIAgent and the LocalAuthentication UI.
 - **Keychain Access and Passwords.** The host cannot observe these either, because what they show is secret.
 - **System Settings.** Input to it is denied entirely, which covers the privacy panes.
@@ -60,7 +60,7 @@ These rules are built in, and no setting turns them off. The host refuses every 
 Keys delivered in a configuration profile are forced, so users cannot change them.
 
 The preference domain is `com.getaero.app`, the app's bundle ID. It was `com.aero.app` until another developer's
-claim on that ID moved the app, and `com.thirdhand.app` before the app was renamed: Aero copies the user's own settings
+claim on that ID moved the app, and `com.thirdhand.app` before the app was renamed: Hench copies the user's own settings
 from the newest of those that has any on first launch, but profiles that force settings have to name `com.getaero.app`.
-Settings of what Aero no longer has (the relay's `AeroRelayURL`, the ChatGPT and Codex planners', the bundled arc-cua
+Settings of what Hench no longer has (the relay's `AeroRelayURL`, the ChatGPT and Codex planners', the bundled arc-cua
 driver's) are deleted from `com.getaero.app` at launch (`HostPaths.retiredPreferences`).

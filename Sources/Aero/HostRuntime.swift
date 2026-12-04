@@ -56,6 +56,7 @@ final class HostRuntime {
         FollowUpOperation.register(host.operations, store: followUps)
         PhoneOperations.register(host.operations, actions: phone)
         UnlockOperation.register(host.operations, screen: host.screen)
+        BrowserChoiceOperation.register(host.operations)
         // Aero's own browser, made on first use: the web with no screen and nobody looking.
         BrowserOperations.register(host.operations, phoneSignIn: signIns.offered)
         SignInOperation.register(host.operations, relay: signIns)
@@ -92,7 +93,7 @@ final class HostRuntime {
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
                                        phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
-                Log.info("Aero Link thinks with the Claude API")
+                Log.info("Hench Link thinks with the Claude API")
             } else {
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
                                        phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
@@ -101,7 +102,7 @@ final class HostRuntime {
             stayAwake.start()
             self.link = link
             linkStarted(link)
-            Log.info("Aero Link listening for iPhones")
+            Log.info("Hench Link listening for iPhones")
             await startCloud(link, directory: directory.appendingPathComponent("Cloud", isDirectory: true))
             // Aero texts first: it watches the inboxes (only while Mail runs and Aero may control it) and sends
             // follow-ups when they come due.
@@ -110,7 +111,7 @@ final class HostRuntime {
             self.proactive = proactive
         } catch {
             linkFailure = "\(error)"
-            Log.info("Aero Link could not start: \(error)")
+            Log.info("Hench Link could not start: \(error)")
         }
     }
 
@@ -124,13 +125,13 @@ final class HostRuntime {
     private func startCloud(_ link: LinkCoordinator, directory: URL) async {
         if let reason = CloudEntitlement.missing {
             cloudOff = reason
-            Log.info("Aero Cloud is off: \(reason)")
+            Log.info("Hench Cloud is off: \(reason)")
             return
         }
         let cloud = CloudSync(coordinator: link, store: CloudKitStore(directory: directory), directory: directory)
         await cloud.start()
         self.cloud = cloud
-        Log.info("Aero Cloud is on: iPhones on this Apple ID can reach Aero through iCloud")
+        Log.info("Hench Cloud is on: iPhones on this Apple ID can reach Hench through iCloud")
     }
 
     /// "Erase everything": deletes Aero's copy in this iCloud first (phones drop theirs when they see it gone), stops
@@ -148,7 +149,7 @@ final class HostRuntime {
         }
         await stop()
         try AeroErase.request(support: HostPaths.supportDirectory)
-        Log.info("Erased Aero's copy in iCloud; the rest goes at the next launch")
+        Log.info("Erased Hench's copy in iCloud; the rest goes at the next launch")
     }
 
     /// Carries out an erase the last run asked for. Called first thing at launch, before anything opens a file.

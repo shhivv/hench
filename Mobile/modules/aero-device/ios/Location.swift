@@ -120,7 +120,7 @@ final class Location: NSObject, CLLocationManagerDelegate {
     Task { @MainActor in
       switch code {
       case .denied:
-        self.finish(.failure(DeviceException("denied", "Aero isn't allowed to use this iPhone's location.")))
+        self.finish(.failure(DeviceException("denied", "Hench isn't allowed to use this iPhone's location.")))
       case .locationUnknown:
         self.finish(.failure(DeviceException("unavailable", "This iPhone can't tell where it is right now.")))
       default:

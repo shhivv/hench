@@ -45,7 +45,7 @@ const ICON = require('../../assets/images/icon.png');
 const LOOK_AGAIN_MS = 5_000;
 /** Nothing on this Apple ID yet: Set Up keeps looking, and connects by itself once Aero opens on a computer. */
 const NONE_FOUND =
-  'Open Aero on your computer and this iPhone connects by itself, through your Apple ID. If that computer uses another Apple ID, choose Pair iPhone in Aero there and scan the code.';
+  'Open Hench on your computer and this iPhone connects by itself, through your Apple ID. If that computer uses another Apple ID, choose Pair iPhone in Hench there and scan the code.';
 
 /** Set Up has shown its first step: the ones after it move in. */
 let settled = false;
@@ -172,7 +172,7 @@ export default function Connect() {
     setStep((current) => {
       if (current.kind !== 'scan') return current;
       if (!isPairingLink(data)) {
-        return current.hint ? current : { ...current, hint: 'That isn’t a code from Aero. Look for Pair iPhone in Aero on your computer.' };
+        return current.hint ? current : { ...current, hint: 'That isn’t a code from Hench. Look for Pair iPhone in Hench on your computer.' };
       }
       const result = parsePairingLink(data);
       void Haptics.selectionAsync();
@@ -236,7 +236,7 @@ export default function Connect() {
         <Welcome colors={colors}>
           <ActivityIndicator style={styles.spinner} color={colors.secondaryLabel} />
           <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: colors.secondaryLabel }]}>
-            Looking for Aero on your Apple ID…
+            Looking for Hench on your Apple ID…
           </Text>
         </Welcome>
       ) : step.kind === 'signedOut' ? (
@@ -248,8 +248,8 @@ export default function Connect() {
             title={step.account === 'noAccount' ? 'Sign in to iCloud' : 'iCloud isn’t available'}
             body={
               step.account === 'noAccount'
-                ? 'Aero finds your computer through your Apple ID. Open Settings, sign in with the Apple ID your computer uses, and come back here.'
-                : 'Aero finds your computer through your Apple ID, and iCloud isn’t answering right now. Try again in a moment.'
+                ? 'Hench finds your computer through your Apple ID. Open Settings, sign in with the Apple ID your computer uses, and come back here.'
+                : 'Hench finds your computer through your Apple ID, and iCloud isn’t answering right now. Try again in a moment.'
             }
           />
           <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
@@ -264,7 +264,7 @@ export default function Connect() {
             symbol="laptopcomputer"
             tint={colors.accentText}
             title={step.macs.length === 1 ? `Let this iPhone in on ${step.macs[0].name}` : 'Let this iPhone in on your computer'}
-            body="Aero found your computer, but it doesn’t allow iPhones on your Apple ID. On your computer, open Aero’s settings and turn on Allow iPhones on my Apple ID."
+            body="Hench found your computer, but it doesn’t allow iPhones on your Apple ID. On your computer, open Hench’s settings and turn on Allow iPhones on my Apple ID."
           />
           <PrimaryButton colors={colors} label="Try Again" onPress={lookAgain} />
           <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={scanInstead} />
@@ -297,7 +297,7 @@ export default function Connect() {
           symbol="checkmark.circle.fill"
           tint={colors.green}
           title="You’re all set"
-          body="Text Aero anything, like you’d text a friend."
+          body="Whatever you need, just text Hench."
           bounce
         />
       ) : (
@@ -343,11 +343,10 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
     <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
       <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
       <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
-        Meet Aero
+        Meet Hench
       </Text>
       <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
-        Your personal agent. Text it like you’d text a friend who knows you: it answers, remembers, and gets things done,
-        using your computer when it needs to.
+        Your personal agent. Text it whatever you need, and it takes care of it, on your computer when it has to.
       </Text>
       {/* Aero's picture and name stay; what's under them settles in as the step changes. */}
       <Animated.View entering={moved ? entrance('lift', reduced) : undefined} style={styles.welcomeBody}>
@@ -373,7 +372,7 @@ function Choose({
   return (
     <Welcome colors={colors}>
       <Text style={[type.headline, styles.chooseTitle, { color: colors.label }]} accessibilityRole="header">
-        {macs.length === 1 ? 'Set up Aero with your computer' : 'Which computer should Aero use?'}
+        {macs.length === 1 ? 'Set up Hench with your computer' : 'Which computer should Hench use?'}
       </Text>
       <View style={[styles.group, { backgroundColor: colors.raised }]}>
         {macs.map((mac, index) => {
@@ -405,7 +404,7 @@ function Choose({
         })}
       </View>
       <Text style={[type.footnote, styles.centerText, styles.instruction, { color: colors.secondaryLabel }]}>
-        Aero keeps your conversation and its memory on the computer you choose, and checks with you before it sends, buys
+        Hench keeps your conversation and its memory on the computer you choose, and checks with you before it sends, buys
         or deletes anything.
       </Text>
       <SecondaryButton colors={colors} label="Scan a Code Instead" onPress={onScan} />
@@ -446,8 +445,8 @@ function Scan({
         <Icon name="camera.fill" size={28} color={colors.secondaryLabel} />
         <Text style={[type.subheadline, styles.centerText, { color: colors.secondaryLabel }]}>
           {permission.canAskAgain
-            ? 'Aero uses the camera only to scan the code Aero shows on your computer.'
-            : 'Camera access is off for Aero. Turn it on in Settings to scan the code.'}
+            ? 'Hench uses the camera only to scan the code Hench shows on your computer.'
+            : 'Camera access is off for Hench. Turn it on in Settings to scan the code.'}
         </Text>
         <Pressable
           onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
@@ -506,8 +505,8 @@ function Scan({
           instruction ??
           // With iCloud there to go back to, the code is for a computer on another Apple ID.
           (onBack
-            ? 'For a computer on another Apple ID: open Aero there and choose Pair iPhone, then point this camera at the code.'
-            : 'Open Aero on your computer and choose Pair iPhone, then point this camera at the code.')}
+            ? 'For a computer on another Apple ID: open Hench there and choose Pair iPhone, then point this camera at the code.'
+            : 'Open Hench on your computer and choose Pair iPhone, then point this camera at the code.')}
       </Text>
       {onBack ? <SecondaryButton colors={colors} label="Find It Through iCloud" onPress={onBack} /> : null}
     </Welcome>
@@ -547,8 +546,8 @@ function Confirm({
         colors={colors}
         symbol="laptopcomputer"
         tint={colors.accentText}
-        title={`Set up Aero with ${offer.macName}?`}
-        body="Aero keeps your conversation and its memory on this computer, and uses it when something needs doing. It checks with you before it sends, buys or deletes anything."
+        title={`Set up Hench with ${offer.macName}?`}
+        body="Hench keeps your conversation and its memory on this computer, and uses it when something needs doing. It checks with you before it sends, buys or deletes anything."
       >
         {replacing ? (
           <Text style={[type.footnote, styles.centerText, styles.replacing, { color: colors.secondaryLabel }]}>

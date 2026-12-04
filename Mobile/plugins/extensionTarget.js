@@ -83,7 +83,7 @@ function addExtensionTarget(
 function extensionInfoPlist(config, extension) {
   return {
     CFBundleDevelopmentRegion: '$(DEVELOPMENT_LANGUAGE)',
-    CFBundleDisplayName: 'Aero',
+    CFBundleDisplayName: 'Hench',
     CFBundleExecutable: '$(EXECUTABLE_NAME)',
     CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
     CFBundleInfoDictionaryVersion: '6.0',

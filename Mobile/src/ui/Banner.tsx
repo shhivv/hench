@@ -9,9 +9,9 @@ import { type, usePalette } from './theme';
 type BannerKind = Attention['kind'] | 'allow';
 
 const LOOK: Record<BannerKind, { symbol: SymbolName; title: string; tone: 'red' | 'orange' | 'accent' }> = {
-  offline: { symbol: 'moon.zzz.fill', title: 'Aero is offline', tone: 'orange' },
+  offline: { symbol: 'moon.zzz.fill', title: 'Hench is offline', tone: 'orange' },
   revoked: { symbol: 'xmark.shield.fill', title: 'This iPhone was removed', tone: 'red' },
-  planner: { symbol: 'sparkles', title: 'Aero can’t answer right now', tone: 'orange' },
+  planner: { symbol: 'sparkles', title: 'Hench can’t answer right now', tone: 'orange' },
   allow: { symbol: 'hand.raised.fill', title: 'Allow on this iPhone?', tone: 'accent' },
 };
 

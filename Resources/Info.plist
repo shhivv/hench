@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Aero</string>
+    <string>Hench</string>
     <key>CFBundleIdentifier</key>
     <string>com.getaero.app</string>
     <key>CFBundleVersion</key>
@@ -12,29 +12,31 @@
     <string>0.2.0</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>CFBundleExecutable</key>
-    <string>Aero</string>
+    <string>Hench</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Aero listens for your iPhone on this network, so you can text it and allow what it asks from your phone.</string>
+    <string>Hench listens for your iPhone on this network, so you can text it and allow what it asks from your phone.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_aero-link._tcp</string>
     </array>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Aero needs Accessibility access to read and control other applications on your behalf.</string>
+    <string>Hench needs Accessibility access to read and control other applications on your behalf.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Aero sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
+    <string>Hench sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Aero reads and adds calendar events when something you ask it needs them.</string>
+    <string>Hench reads and adds calendar events when something you ask it needs them.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Aero reads and adds reminders when something you ask it needs them.</string>
+    <string>Hench reads and adds reminders when something you ask it needs them.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Aero looks up contacts when something you ask it needs someone's address or number.</string>
+    <string>Hench looks up contacts when something you ask it needs someone's address or number.</string>
 </dict>
 </plist>

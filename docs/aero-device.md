@@ -1,7 +1,7 @@
-# Aero on the iPhone: what Aero can do there
+# Hench on the iPhone: what Hench can do there
 
-Aero can use the person's iPhone the way it uses their Mac: as something it has access to. iOS doesn't let an app
-control other apps, so this is what Apple's frameworks let the Aero iPhone app do itself, with the person's
+Hench can use the person's iPhone the way it uses their Mac: as something it has access to. iOS doesn't let an app
+control other apps, so this is what Apple's frameworks let the Hench iPhone app do itself, with the person's
 permission, plus what the Mac can do for the iPhone through iCloud.
 
 | Tool (planner) | Runs on | Through | Notes |
@@ -50,7 +50,7 @@ with `unavailable`. An action id is done once, whichever way it came.
 
 ## The Mac asking the iPhone
 
-The planner's iPhone tools are Aero SDK operations on the Mac that ask a phone to do the work and wait for its
+The planner's iPhone tools are Hench SDK operations on the Mac that ask a phone to do the work and wait for its
 answer (20 seconds).
 
 **On the local network**, the Mac sends a push and the phone answers with a request:
@@ -76,7 +76,7 @@ record's `seenAt` every minute while connected through iCloud.
 network, or seen through iCloud in the last 2 minutes: a command from it, or its `Device` record's `seenAt`). A phone
 connected on the local network is asked there, on its newest connection. If none is reachable, the tool fails with
 `unavailable` and a sentence the planner can act on ("Their iPhone isn't reachable right now; it may be locked with
-Aero closed"). For a reminder that must ring, the planner uses `reminders_create` instead, which always works.
+Hench closed"). For a reminder that must ring, the planner uses `reminders_create` instead, which always works.
 
 **Errors** (`code`): `permission_denied` (the person hasn't allowed it; the message says where to allow it),
 `unsupported` (iOS too old, e.g. AlarmKit before iOS 26), `unavailable`, `invalid`, `timeout`, `failed`. The phone's
@@ -85,15 +85,15 @@ code and message reach the planner as they are (any other code reads `failed`); 
 
 ## Permissions on the iPhone
 
-Each capability asks the first time Aero uses it, with Apple's own prompt and a usage description in Aero's voice
-(e.g. "Aero sets timers and alarms when you ask it to."). If the app isn't in front when a first use needs the
+Each capability asks the first time Hench uses it, with Apple's own prompt and a usage description in Hench's voice
+(e.g. "Hench sets timers and alarms when you ask it to."). If the app isn't in front when a first use needs the
 prompt, the tool fails with `permission_denied` and the phone shows a one-tap "Allow" for it next time it opens.
-The Aero details screen lists what Aero can use on this iPhone (Timers & Alarms, Location) with each one's state.
+The Hench details screen lists what Hench can use on this iPhone (Timers & Alarms, Location) with each one's state.
 
 ## In the chat
 
 Setting a timer, an alarm or a reminder, opening something, looking up places or directions, and reading the
-location or weather are not shown as work: Aero's reply says what it did ("Timer set, 10 minutes"). Their steps'
+location or weather are not shown as work: Hench's reply says what it did ("Timer set, 10 minutes"). Their steps'
 `tool`s are `iphone_timer`, `iphone_alarm`, `iphone_location`, `iphone_open`, `reminders_create`, `maps_search`,
 `maps_directions` and `weather`, and `tasks.list` leaves them out. A running timer may show as a Live Activity
 (AlarmKit's countdown UI) on the Lock Screen.

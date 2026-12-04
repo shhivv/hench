@@ -249,12 +249,12 @@ public enum MailFailure {
 
     public static let notAllowed = HostError(
         .permissionDenied,
-        "Aero isn't allowed to control Mail. On the computer, open System Settings › Privacy & Security › Automation and turn on Mail under Aero.",
+        "Hench isn't allowed to control Mail. On the computer, open System Settings › Privacy & Security › Automation and turn on Mail under Hench.",
         details: ["consent": "denied"])
 
     public static let notAsked = HostError(
         .consentRequired,
-        "Aero hasn't been allowed to control Mail yet. On the computer, click Allow next to Mail in Aero's settings (macOS asks once), or turn on Mail under Aero in System Settings › Privacy & Security › Automation.",
+        "Hench hasn't been allowed to control Mail yet. On the computer, click Allow next to Mail in Hench's settings (macOS asks once), or turn on Mail under Hench in System Settings › Privacy & Security › Automation.",
         details: ["consent": "would_prompt"])
 
     public static let noAccounts = HostError(

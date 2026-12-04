@@ -17,7 +17,7 @@ struct WorkView: View {
                 if record.isLive {
                     Button(work.stopping.contains(record.id) ? "Stopping…" : "Stop") { work.stop(record) }
                         .buttonStyle(PillButtonStyle()).disabled(work.stopping.contains(record.id))
-                        .help("Stops what Aero is doing on this computer")
+                        .help("Stops what Hench is doing on this computer")
                         .transition(.opacity)
                 }
             }
@@ -61,11 +61,11 @@ struct WorkView: View {
     private var asked: some View {
         VStack(alignment: .leading, spacing: 8) {
             label("You asked")
-            Text(record.request).font(.system(size: 15)).lineSpacing(2).textSelection(.enabled)
+            Text(record.request).font(.display(19)).lineSpacing(3).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             if let opening = record.opening {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Aero").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                    Text("Hench").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
                     Text(opening).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineSpacing(2).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -95,7 +95,7 @@ struct WorkView: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.tertiary)
+        Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(Theme.tertiary)
     }
 }
 

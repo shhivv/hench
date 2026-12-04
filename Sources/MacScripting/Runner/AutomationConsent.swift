@@ -64,7 +64,7 @@ public enum AutomationConsent {
         case .granted, .unknown: return nil
         case .wouldPrompt where allowPrompt: return nil
         case .wouldPrompt:
-            return HostError(.consentRequired, "Aero has not been allowed to control \(target) yet; allow it in onboarding or System Settings > Privacy & Security > Automation", details: details)
+            return HostError(.consentRequired, "Hench has not been allowed to control \(target) yet; allow it in onboarding or System Settings > Privacy & Security > Automation", details: details)
         case .denied:
             return HostError(.consentRequired, "Controlling \(target) is turned off in System Settings > Privacy & Security > Automation", details: details)
         case .notRunning:

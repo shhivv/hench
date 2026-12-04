@@ -114,7 +114,7 @@ public enum WeatherEntitlement {
     static func check() -> String? {
         guard let task = SecTaskCreateFromSelf(nil) else { return "the app's entitlements could not be read" }
         guard (SecTaskCopyValueForEntitlement(task, key as CFString, nil) as? Bool) == true else {
-            return "this copy of Aero is not signed with the WeatherKit entitlement"
+            return "this copy of Hench is not signed with the WeatherKit entitlement"
         }
         return nil
     }

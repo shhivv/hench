@@ -257,7 +257,7 @@ final class PlacesOperationsTests: XCTestCase {
     }
 
     func testWithoutWeatherKitTheWeatherSaysSoAndSuggestsTheWeb() async throws {
-        weather.missing = "this copy of Aero is not signed with the WeatherKit entitlement"
+        weather.missing = "this copy of Hench is not signed with the WeatherKit entitlement"
         maps.places["Chennai"] = [chennai]
         do {
             _ = try await run("weather", ["place": "Chennai"])

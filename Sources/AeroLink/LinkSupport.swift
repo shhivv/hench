@@ -16,7 +16,7 @@ public struct LinkError: Error, CustomStringConvertible, Sendable {
     static func identity(_ message: String) -> LinkError { LinkError("internal", message) }
     static func invalid(_ message: String) -> LinkError { LinkError("invalid_request", message) }
     static func notFound(_ message: String) -> LinkError { LinkError("not_found", message) }
-    static let unauthorized = LinkError("unauthorized", "This iPhone isn't set up with Aero on this computer any more. Set it up again.")
+    static let unauthorized = LinkError("unauthorized", "This iPhone isn't set up with Hench on this computer any more. Set it up again.")
 }
 
 enum Base64URL {

@@ -13,7 +13,7 @@ final class AppLifecycleTests: XCTestCase {
         XCTAssertEqual(byName.path, "/System/Applications/Calculator.app")
         XCTAssertEqual(try AppLifecycle.installedApp("com.apple.calculator").path, byName.path)
         XCTAssertEqual(try AppLifecycle.installedApp("/System/Applications/Calculator.app").path, byName.path)
-        XCTAssertHostError(.notFound) { try AppLifecycle.installedApp("Aero No Such App") }
+        XCTAssertHostError(.notFound) { try AppLifecycle.installedApp("Hench No Such App") }
         XCTAssertHostError(.notFound) { try AppLifecycle.installedApp("/tmp") }
     }
 

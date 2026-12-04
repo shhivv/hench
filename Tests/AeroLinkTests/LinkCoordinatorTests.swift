@@ -12,14 +12,16 @@ final class LinkCoordinatorTests: XCTestCase {
     private var link: LinkCoordinator!
     private var client: PinnedClient!
 
-    /// Replays a planner run: reads the request, prints Claude Code's stream-json, records its arguments and request.
-    /// A request that says hello is answered in words only; any other checks the Mac's apps (one step). While a file
-    /// named `slow` exists beside it, it waits before finishing.
+    /// Replays a planner run: reads the request (the first line of Claude Code's stream-json input), prints Claude
+    /// Code's stream-json, records its arguments and request. A request that says hello is answered in words only; any
+    /// other checks the Mac's apps (one step). While a file named `slow` exists beside it, it waits before finishing,
+    /// and records each message sent to it meanwhile in steers.txt.
     private static let fakeClaude = #"""
     #!/bin/bash
     here="$(cd "$(dirname "$0")" && pwd)"
     printf '%s\n' "$@" >> "$here/args.txt"
-    request="$(cat)"
+    IFS= read -r first
+    request="$(printf '%s' "$first" | plutil -extract message.content raw -o - -)"
     printf '%s' "$request" > "$here/request.txt"
     printf '%s\n---\n' "$request" >> "$here/requests.txt"
     echo '{"type":"system","subtype":"init","mcp_servers":[{"name":"aero","status":"connected"}]}'
@@ -45,7 +47,14 @@ final class LinkCoordinatorTests: XCTestCase {
     echo '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}'
     echo '{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"mcp__aero__apps","input":{}}]}}'
     echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"apps\":[]}"}]}}'
-    for _ in $(seq 1 100); do [ -e "$here/slow" ] || break; sleep 0.1; done
+    for _ in $(seq 1 10); do
+      [ -e "$here/slow" ] || break
+      if IFS= read -r -t 1 more; then
+        printf '%s\n' "$(printf '%s' "$more" | plutil -extract message.content raw -o - -)" >> "$here/steers.txt"
+      elif [ $? -le 128 ]; then
+        sleep 1
+      fi
+    done
     echo '{"type":"result","subtype":"success","is_error":false,"result":"Nothing is open."}'
     """#
 
@@ -133,7 +142,7 @@ final class LinkCoordinatorTests: XCTestCase {
         XCTAssertNotNil(data["event_id"] as? String)
 
         let done = try await push(where: taskEvent("done"))
-        XCTAssertEqual(event(done)["summary"] as? String, "Checking the Mac.", "the summary is Aero's own words")
+        XCTAssertEqual(event(done)["summary"] as? String, "Checking the Mac.", "the summary is Hench's own words")
         XCTAssertEqual(done["thread_id"] as? String, "main")
         let events = pushes.filter { $0["type"] as? String == "event" }.map(event)
         let user = events.last { $0["kind"] as? String == "user" }
@@ -167,7 +176,7 @@ final class LinkCoordinatorTests: XCTestCase {
         // The arguments were written one per line, so the many-line instructions are read from the whole record.
         let recorded = arguments.joined(separator: "\n")
         XCTAssertTrue(arguments.contains("--system-prompt"))
-        XCTAssertTrue(recorded.contains("personal agent"), "Aero's instructions go in the system prompt")
+        XCTAssertTrue(recorded.contains("personal agent"), "Hench's instructions go in the system prompt")
         XCTAssertFalse(recorded.contains("[Now: "), "which stay the same from turn to turn")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("home/memory/MEMORY.md").path), "the memory folder is made")
 
@@ -221,39 +230,38 @@ final class LinkCoordinatorTests: XCTestCase {
         XCTAssertEqual(tasks.first?["thread_id"] as? String, "main")
     }
 
-    func testMessagesSentWhileBusyWaitAndAreAnsweredTogether() async throws {
+    func testTextsSentWhileHenchWorksSteerTheRunningTask() async throws {
         FileManager.default.createFile(atPath: bin.appendingPathComponent("slow").path, contents: nil)
-        _ = try await request(["type": "message.send", "text": "Check my apps"])
+        let first = try await request(["type": "message.send", "text": "Check my apps"])
+        let taskID = try XCTUnwrap((first["data"] as? [String: Any])?["task_id"] as? String)
         _ = try await push(where: taskEvent("running"))
         let second = try await request(["type": "message.send", "text": "also my calendar"])
-        let secondData = try XCTUnwrap(second["data"] as? [String: Any])
-        XCTAssertNil(secondData["task_id"] as? String, "it waits: no task yet")
-        let third = try await request(["type": "message.send", "text": "and reminders"])
-        let waiting = try await push { message in
+        XCTAssertEqual((second["data"] as? [String: Any])?["task_id"] as? String, taskID, "it joins the task at work, not a queue")
+        let third = try await request(["type": "message.send", "text": "actually, just reminders"])
+        let joined = try await push { message in
             let event = message["event"] as? [String: Any] ?? [:]
-            return event["kind"] as? String == "user" && event["text"] as? String == "and reminders" && event["queued"] as? Bool == true
+            return event["kind"] as? String == "user" && event["text"] as? String == "actually, just reminders"
         }
-        XCTAssertEqual(event(waiting)["id"] as? String, (third["data"] as? [String: Any])?["event_id"] as? String)
+        XCTAssertNil(event(joined)["queued"], "nothing waits")
+        XCTAssertEqual(event(joined)["task_id"] as? String, taskID)
+        XCTAssertEqual(event(joined)["id"] as? String, (third["data"] as? [String: Any])?["event_id"] as? String)
         let status = try await request(["type": "status"])
-        XCTAssertEqual((status["data"] as? [String: Any])?["queued"] as? Int, 2)
+        XCTAssertEqual((status["data"] as? [String: Any])?["queued"] as? Int, 0)
 
-        pushes.removeAll()
+        // Claude has them mid-task, in the order sent.
+        let steers = bin.appendingPathComponent("steers.txt")
+        for _ in 0..<100 {
+            if let text = try? String(contentsOf: steers, encoding: .utf8), text.contains("just reminders") { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(try String(contentsOf: steers, encoding: .utf8), "also my calendar\nactually, just reminders\n")
+
         try FileManager.default.removeItem(at: bin.appendingPathComponent("slow"))
         _ = try await push(where: taskEvent("done"))
-        let started = try await push { message in
-            let event = message["event"] as? [String: Any] ?? [:]
-            return event["kind"] as? String == "user" && event["text"] as? String == "and reminders" && event["queued"] == nil
-                && event["task_id"] != nil
-        }
-        _ = try await push { message in
-            let event = message["event"] as? [String: Any] ?? [:]
-            return event["kind"] as? String == "task" && event["status"] as? String == "done" && event["task_id"] as? String == self.event(started)["task_id"] as? String
-        }
         let requests = try String(contentsOf: bin.appendingPathComponent("requests.txt"), encoding: .utf8).components(separatedBy: "\n---\n")
-        let sent = requests.filter { !$0.isEmpty }
-        XCTAssertEqual(sent.count, 2)
-        XCTAssertTrue(sent[0].hasSuffix("\n\nCheck my apps"))
-        XCTAssertTrue(sent[1].hasSuffix("\n\nalso my calendar\n\nand reminders"), "waiting messages go together: \(sent[1])")
+        XCTAssertEqual(requests.filter { !$0.isEmpty }.count, 1, "one run took all three")
+        let arguments = try String(contentsOf: bin.appendingPathComponent("args.txt"), encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertTrue(arguments.contains("--input-format"), "the input stays open as a stream of messages")
     }
 
     func testASideThreadStartsFromAMessageAndCarriesItsContext() async throws {

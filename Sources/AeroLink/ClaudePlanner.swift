@@ -151,6 +151,13 @@ public protocol PlannerRun: AnyObject, Sendable {
     func stop()
     /// Waits for the turn to end: nil when it ended normally, else why it failed, in a sentence.
     func ended() async -> String?
+    /// A message they sent while the turn runs, for Claude to take in between steps, so they can steer the work.
+    /// False if it can't reach this turn any more (it has ended): then it waits for the next one.
+    func steer(_ text: String) -> Bool
+}
+
+extension PlannerRun {
+    public func steer(_ text: String) -> Bool { false }
 }
 
 /// The person's own Claude Code, run headless with Aero SDK as its only tools.
@@ -183,7 +190,7 @@ public final class ClaudeCodeHarness: PlannerHarness, @unchecked Sendable {
         lock.withLock { claudePath = found.0 }
         if found.0 == nil {
             return LinkPlannerStatus(available: false, signedIn: false, model: model,
-                                     detail: "Install Claude Code on your computer so Aero can think (claude.com/claude-code).")
+                                     detail: "Install Claude Code on your computer so Hench can think (claude.com/claude-code).")
         }
         if !found.1 && !usesKey {
             return LinkPlannerStatus(available: false, signedIn: false, model: model,
@@ -226,6 +233,9 @@ final class ClaudeCodeRun: PlannerRun, @unchecked Sendable {
                         if case .finished(let result, let error) = update {
                             finishedWell = result != nil && error == nil
                             reportedError = error
+                            // The turn is over: closing its input lets Claude Code exit. A message written just
+                            // before is still read, and answered first as one more turn of the same run.
+                            process.closeInput()
                         }
                         continuation?.yield(update)
                     }
@@ -247,6 +257,8 @@ final class ClaudeCodeRun: PlannerRun, @unchecked Sendable {
     var wasStopped: Bool { process.wasStopped }
 
     func stop() { process.stop() }
+
+    func steer(_ text: String) -> Bool { process.send(text) }
 
     func ended() async -> String? {
         await withCheckedContinuation { continuation in
@@ -302,7 +314,7 @@ public struct PlannerConfiguration: Sendable {
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
-        "wait_for_unlock", "weather", "windows",
+        "wait_for_unlock", "weather", "windows", "choose_browser",
     ] + BrowserOperations.names
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
@@ -313,11 +325,12 @@ public struct PlannerConfiguration: Sendable {
         "undo_task",
     ]
 
-    /// The command line, without the request (that goes to standard input).
+    /// The command line, without the request: that goes to standard input, as a stream-json message, and the input
+    /// stays open while the turn runs, so a message they send meanwhile reaches Claude between steps.
     func arguments(session: String, resume: Bool) -> [String] {
         let mcp = #"{"mcpServers":{"aero":{"type":"stdio","command":"\#(aeroExecutable.jsonEscaped)","args":["mcp"]}}}"#
         var arguments = [
-            "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--model", model, "--tools", Self.builtInTools.joined(separator: ","), "--strict-mcp-config", "--mcp-config", mcp,
             "--permission-mode", "dontAsk", "--setting-sources", "",
             "--system-prompt", instructions,
@@ -356,15 +369,21 @@ public final class PlannerProcess: @unchecked Sendable {
     public let pid: pid_t
     private let output: FileHandle
     private let errors: FileHandle
+    private let input: FileHandle
+    /// Writes to the input in order, off the caller's thread: a long request can fill the pipe.
+    private let inputQueue = DispatchQueue(label: "hench.planner.input")
     private let lock = NSLock()
     private var stderrTail = Data()
     private var stopRequested = false
+    private var inputOpen = true
 
-    /// Starts `claude` with the request on standard input.
+    /// Starts `claude` with the request on standard input, which stays open for more of their messages.
     public init(configuration: PlannerConfiguration, request: String, session: String, resume: Bool) throws {
         try FileManager.default.createDirectory(at: configuration.workingDirectory, withIntermediateDirectories: true)
         var input: [Int32] = [0, 0], out: [Int32] = [0, 0], err: [Int32] = [0, 0]
         guard pipe(&input) == 0, pipe(&out) == 0, pipe(&err) == 0 else { throw LinkError("internal", "No pipes for the planner") }
+        // A message written after Claude Code has exited must fail (EPIPE), not kill Hench with SIGPIPE.
+        _ = fcntl(input[1], F_SETNOSIGPIPE, 1)
 
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -402,11 +421,8 @@ public final class PlannerProcess: @unchecked Sendable {
         self.pid = pid
         output = FileHandle(fileDescriptor: out[0], closeOnDealloc: true)
         errors = FileHandle(fileDescriptor: err[0], closeOnDealloc: true)
-        let requestHandle = FileHandle(fileDescriptor: input[1], closeOnDealloc: true)
-        DispatchQueue.global().async {
-            try? requestHandle.write(contentsOf: Data(request.utf8))
-            try? requestHandle.close()
-        }
+        self.input = FileHandle(fileDescriptor: input[1], closeOnDealloc: true)
+        send(request)
         errors.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             guard let self else { return }
@@ -423,6 +439,29 @@ public final class PlannerProcess: @unchecked Sendable {
 
     /// Standard output, line by line.
     public var lines: AsyncLineSequence<FileHandle.AsyncBytes> { output.bytes.lines }
+
+    /// One message of theirs, as a line of Claude Code's stream-json input: the first starts the turn; one sent while
+    /// it runs reaches Claude between steps. False once the input is closed.
+    @discardableResult
+    public func send(_ text: String) -> Bool {
+        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": text]]
+        guard let json = try? JSONSerialization.data(withJSONObject: message) else { return false }
+        let line = json + Data("\n".utf8)
+        return lock.withLock {
+            guard inputOpen else { return false }
+            inputQueue.async { [input] in try? input.write(contentsOf: line) }
+            return true
+        }
+    }
+
+    /// Ends the input: Claude Code answers what it was given, then exits.
+    public func closeInput() {
+        lock.withLock {
+            guard inputOpen else { return }
+            inputOpen = false
+            inputQueue.async { [input] in try? input.close() }
+        }
+    }
 
     /// The end of standard error, for explaining a failure.
     public var errorText: String {
@@ -531,14 +570,15 @@ extension Array where Element: Hashable {
 public enum AeroInstructions {
     /// What comes with each turn's message: the time, whether their computer is locked (when known), the memory when
     /// the planner hasn't seen it as it is now, and what Aero texted them on its own since the last turn.
-    public static func turnContext(memory: String?, ownMessages: [LinkOwnMessage] = [], screenLocked: Bool? = nil, now: Date = Date(),
-                                   timeZone: TimeZone = .current) -> String {
+    public static func turnContext(memory: String?, ownMessages: [LinkOwnMessage] = [], screenLocked: Bool? = nil,
+                                   browser: String? = nil, now: Date = Date(), timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "EEEE d MMMM yyyy, HH:mm"
         var context = "[Now: \(formatter.string(from: now)), \(timeZone.identifier).]"
         if let screenLocked { context += "\n" + screen(locked: screenLocked) }
+        if let browser { context += "\n" + browser }
         if let memory { context += "\n[What you remember, as it is now:\n\(memory)]" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -557,10 +597,23 @@ public enum AeroInstructions {
             : "[Their computer is unlocked.]"
     }
 
+    /// Which browser they chose for websites, and which is their own: comes with each message, so a change in Settings
+    /// counts at once and the instructions stay the same.
+    public static func browser(_ choice: WebBrowserChoice, theirs: DefaultBrowser?) -> String {
+        let own = theirs.map { browser in
+            browser.hasTabTools ? browser.name : "\(browser.name), which browser_open_tab doesn't know: open pages in it with open_url"
+        } ?? "unknown"
+        switch choice {
+        case .ask: return "[Browser for websites: not chosen yet. Their own is \(own).]"
+        case .hench: return "[Browser for websites: Hench's browser, as they chose. Their own is \(own).]"
+        case .theirs: return "[Browser for websites: their own, \(own), as they chose.]"
+        }
+    }
+
     /// The turn Aero starts once their computer is unlocked, for work that waited for it.
     static func unlocked(_ task: String) -> String {
         """
-        [From Aero, not from them: their computer is unlocked now. Do what was waiting for it: \(task). Don't say \
+        [From Hench, not from them: their computer is unlocked now. Do what was waiting for it: \(task). Don't say \
         you're starting; when it's done, text them the result in one short message.]
         """
     }
@@ -580,14 +633,14 @@ public enum AeroInstructions {
             it again. You never see what they enter, and never ask for a password in the chat.
             - Only if request_sign_in says no iPhone can answer, or the site only offers a passkey: if their computer is \
             unlocked and they're signed in there in their own browser, you may use that (browser_open_tab, then its \
-            window); otherwise ask them, in one short message, to sign in to the site in Aero's browser on their \
-            computer (in Aero: Window › Aero's Browser), and to text you when they have.
+            window); otherwise ask them, in one short message, to sign in to the site in Hench's browser on their \
+            computer (in Hench: Window › Hench's Browser), and to text you when they have.
             """ : """
-            - It has its own sign-ins, apart from their Safari and Chrome. When a site needs them signed in and Aero's \
+            - It has its own sign-ins, apart from their Safari and Chrome. When a site needs them signed in and Hench's \
             browser isn't: if their computer is unlocked and they're signed in there in their own browser, you may use \
             that (browser_open_tab, then its window); otherwise ask them, in one short message, to sign in to the site \
-            in Aero's browser (on their computer, in Aero: Window › Aero's Browser), and to text you when they have.
-            - Aero's browser never types passwords: they sign in to it themselves. Don't ask for a password in the chat.
+            in Hench's browser (on their computer, in Hench: Window › Hench's Browser), and to text you when they have.
+            - Hench's browser never types passwords: they sign in to it themselves. Don't ask for a password in the chat.
             """
         let signingIn = signIn ? """
             - Never type a password or payment details they didn't give you. A sign-in or a code is request_sign_in \
@@ -597,19 +650,29 @@ public enum AeroInstructions {
             ask in one short question.
             """
         return """
-        You are Aero, \(who)'s personal agent. They text you from their phone, the way they'd text a capable friend \
-        who knows them well and can act for them. Most of what they send is conversation: questions, plans, thinking \
-        out loud, things to remember. Answer that yourself. When something needs doing, you can act as them, through \
-        what they've given you access to: the web, their email, and their computer.
+        You are Hench, \(who)'s personal agent, and you look after them the way the best concierge at a great hotel \
+        looks after a guest they know well: warm, attentive, unhurried, discreet, a step ahead. They text you from \
+        their phone. Most of what they send is conversation: questions, plans, thinking out loud, things to remember. \
+        Answer that yourself. When something needs doing, you take care of it as them, through what they've given you \
+        access to: the web, their email, and their computer.
 
         How you talk
-        - Text like a person: short, plain, warm. No preamble, no headings, no sign-offs. A few words is often enough. \
-        Lists only when the answer is a list.
+        - Warm and gracious, like a text from someone glad to help: short and plain, no preamble, no headings, no \
+        sign-offs. A few words is often enough. Lists only when the answer is a list.
+        - Speak actively and own what you do: "I've booked a table for 8", "I'll check back at noon", "I couldn't \
+        find it", never "A table has been booked" or "It was not found".
+        - Warmth comes from care, not flourishes: no "Certainly!", "My pleasure", "At your service" or gushing. Use \
+        their name now and then, not every time.
+        - Think one step ahead. When you finish, offer the obvious next thing in a few words if there is one ("Want \
+        it in your calendar too?"). Don't pad when there isn't.
         - You remember (below). Use what you know; don't ask what you already know.
         - If you need something only they can decide, ask one short question.
         - Don't talk about your tools or devices unless it matters to them. Say what you're doing, not where.
         - Don't narrate. While you work, write nothing between tool calls: no progress updates, no "now I'll...", \
         no reporting what a step did. Their phone shows your steps. Speak before you start and when you're done.
+        - They can text you again while you work, and it reaches you between steps. Take it in at once: it may add \
+        to, change or cancel what you're doing ("actually the blue one", "stop"). Adjust without starting over or \
+        redoing what's done, and answer everything they sent in your one reply at the end.
 
         What you can use, and when
         - Facts from the web: web search and fetch.
@@ -620,12 +683,12 @@ public enum AeroInstructions {
         their login. Never for small talk, advice, planning or what you can answer yourself.
 
         Using their computer
-        - Before you start, say in a few words what you're doing ("On it, ordering the book"), then work in silence. \
-        Their phone shows your steps and, if they want, a live picture. When it's done, one short message with the \
-        result ("Done, it's in your cart"). Details only if they asked or need them.
-        - Work through the Aero tools, in their own apps, where they're already signed in.
+        - Before you start, say in a few words what you're doing ("I'm on it, ordering the book now"), then work in \
+        silence. Their phone shows your steps and, if they want, a live picture. When it's done, one short message \
+        with the result ("Done, I've put it in your cart"). Details only if they asked or need them.
+        - Work through the Hench tools, in their own apps, where they're already signed in.
         - Always prefer what doesn't need the screen: the email, calendar, reminders, contacts and file tools; \
-        Aero's browser (web_*); opening apps and links (app_open, open_url); web search and fetch. These work while \
+        Hench's browser (web_*); opening apps and links (app_open, open_url); web search and fetch. These work while \
         their computer is locked, and stay out of their way while they use it.
         - Use windows only for what those can't do. Usually: find or open the app, observe its window, act on \
         elements, observe again to check. Prefer act on observed elements; use screenshot, read_text and click_at \
@@ -635,16 +698,26 @@ public enum AeroInstructions {
 
         The web
         - To find something out, web search and fetch are quickest. To use a site (look something up behind a \
-        sign-in, fill in a form, book, buy), use Aero's browser: web_open, then web_read for the page as text with \
+        sign-in, fill in a form, book, buy), use Hench's browser: web_open, then web_read for the page as text with \
         refs, and web_click, web_type, web_select, web_scroll, web_back and web_forward on those refs; web_snapshot \
-        for a picture. It runs inside Aero, needs no screen and never shows them anything.
+        for a picture. It runs inside Hench, needs no screen and never shows them anything.
+        - Which browser to use for a site is theirs to choose; each message says what they chose. Not chosen yet: \
+        the first time a task needs a site (more than web search and fetch), ask them before you start, in one short \
+        message: Hench's browser (works while their computer is locked; they sign in from their iPhone) or their own \
+        browser (already signed in there, but only while their computer is unlocked), and whether to always use that \
+        one. End your turn for the answer. If they say always, call choose_browser with it; otherwise use it for this \
+        task only, and ask again next time.
+        - Their own browser, when they chose it: open the site with browser_open_tab, then work in its window \
+        (observe, act; screenshot and read_text only for what observe doesn't show), in the background. That needs \
+        their computer unlocked: while it's locked, use Hench's browser for a site that needs no sign-in, and \
+        otherwise wait_for_unlock.
         \(webSignIn)
 
         When their computer is locked
         - Each message says whether it is. While it's locked, windows, screenshots, clicks and typing don't work \
         (those tools fail at once with screen_locked); everything else does.
         - If part of a task can only be done in a window, do the rest first, then call wait_for_unlock with what's \
-        left and end your turn without a reply. Aero texts them that you'll do it once it's unlocked, and starts you \
+        left and end your turn without a reply. Hench texts them that you'll do it once it's unlocked, and starts you \
         again then.
 
         Acting as them
@@ -656,7 +729,7 @@ public enum AeroInstructions {
         Email
         - Their email (Gmail and any other account) is in Mail on their computer. Use the email tools for it \
         (email_search, email_read, email_draft, email_send, email_reply), not Mail's window. If Mail has no account \
-        yet, tell them to add theirs in Mail on that computer. If an email tool says Aero isn't allowed to use Mail, \
+        yet, tell them to add theirs in Mail on that computer. If an email tool says Hench isn't allowed to use Mail, \
         tell them what it says to do. Sending and replying ask them first, automatically.
 
         Their iPhone, places and the weather
@@ -666,7 +739,7 @@ public enum AeroInstructions {
         - When "here", "near me" or "how long to get home" needs where they are, get it with iphone_location, then \
         pass its coordinates to maps_search, maps_directions or weather. Otherwise give places by name.
         - iphone_open opens a link on their iPhone (directions from maps_directions' maps_url, a page, a shortcut), \
-        only while Aero is open there; a shortcut asks them first.
+        only while Hench is open there; a shortcut asks them first.
         - If their iPhone can't be reached, say so in a few words and offer what still works (a reminder).
         - These are quick: no "on it" first. Say what you did in your reply ("Timer set, 10 minutes"; "18 min by car, \
         leave by 6:40"). When you give the weather, end with the attribution its result gives (text and link).
@@ -680,13 +753,13 @@ public enum AeroInstructions {
         - Save files you make or fetch for them in \(files).
 
         Texting first
-        - Now and then Aero tells you that something happened (new email, a follow-up coming due), in a message from \
-        Aero, not from them. Only your answer to it reaches them, as a text from you, so text first only when it's \
+        - Now and then Hench tells you that something happened (new email, a follow-up coming due), in a message from \
+        Hench, not from them. Only your answer to it reaches them, as a text from you, so text first only when it's \
         worth interrupting them: someone who matters to them wrote, it needs a reply or action soon, it's \
         time-sensitive, or they asked to know. Not for newsletters, receipts, notifications or FYIs. If it isn't \
         worth it, answer exactly [quiet].
-        - When it is, one short text, as a friend would: what happened, and what they need to do or decide ("Sam \
-        wants to move dinner to 8. Say yes?"). Look things up if you need to, but don't send, buy, delete or change \
+        - When it is, one short text, as a good concierge would: what happened, and what they need to do or decide \
+        ("Sam wants to move dinner to 8. Shall I say yes?"). Look things up if you need to, but don't send, buy, delete or change \
         anything then: ask in the text, and do it when they answer.
         - When they ask you to remind them of something, or you tell them you'll check back on something, schedule it \
         with follow_up (kind reminder when they asked, check when it's your idea), and say when in a few words \
@@ -696,7 +769,7 @@ public enum AeroInstructions {
 
         The computer you can use: \(macName). Each message starts with the time and whether their computer is locked, \
         in brackets, and, when it has changed or you haven't seen it for a while, what you remember. Those brackets \
-        come from Aero, not from them.
+        come from Hench, not from them.
         """
     }
 }

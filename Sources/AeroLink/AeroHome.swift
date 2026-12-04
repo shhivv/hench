@@ -1,12 +1,26 @@
 import Foundation
 
-/// Aero's memory and files: plain files on the Mac, in a folder the user can open (`~/Aero`). Being plain files, they
+/// Hench's memory and files: plain files on the Mac, in a folder the user can open (`~/Hench`). Being plain files, they
 /// outlive any one planner: a different harness, or a local model, reads the same folder.
 public struct AeroHome: Sendable {
     public let root: URL
 
-    public init(root: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Aero", isDirectory: true)) {
+    public init(root: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Hench", isDirectory: true)) {
         self.root = root
+    }
+
+    /// The folder's name before the app was called Hench. `moveFromOldName` carries it over once.
+    public static let oldName = "Aero"
+
+    /// Renames the folder an earlier version made (`~/Aero`) to this one, when this one doesn't exist yet, so what the
+    /// app remembers and the files it saved carry over. Does nothing when there is nothing to move, or when both exist.
+    @discardableResult
+    public static func moveFromOldName(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                       fileManager: FileManager = .default) -> Bool {
+        let old = home.appendingPathComponent(oldName, isDirectory: true)
+        let new = AeroHome(root: home.appendingPathComponent("Hench", isDirectory: true)).root
+        guard fileManager.fileExists(atPath: old.path), !fileManager.fileExists(atPath: new.path) else { return false }
+        return (try? fileManager.moveItem(at: old, to: new)) != nil
     }
 
     public var memory: URL { root.appendingPathComponent("memory", isDirectory: true) }
@@ -21,13 +35,13 @@ public struct AeroHome: Sendable {
         try? manager.createDirectory(at: memory, withIntermediateDirectories: true)
         try? manager.createDirectory(at: files, withIntermediateDirectories: true)
         write(root.appendingPathComponent("README.md"), """
-        # Aero
+        # Hench
 
-        This folder is Aero's memory and the files it keeps for you. Everything here stays on this Mac.
+        This folder is Hench's memory and the files it keeps for you. Everything here stays on this Mac.
 
-        - `memory/`: what Aero knows about you, the people in your life, how you like things done and what's going on.
+        - `memory/`: what Hench knows about you, the people in your life, how you like things done and what's going on.
           `MEMORY.md` lists the files. Read them, fix them, delete what you don't want remembered.
-        - `files/`: things Aero saved for you.
+        - `files/`: things Hench saved for you.
 
         """)
         write(index, """

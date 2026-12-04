@@ -187,7 +187,7 @@ function SheetContent({
     } catch (failure) {
       setBusy(null);
       if (failure instanceof LinkError && failure.code === 'not_found') return;
-      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Aero. Try again.');
+      setError(failure instanceof Error ? failure.message : 'Couldn’t reach Hench. Try again.');
     }
   };
 
@@ -261,7 +261,7 @@ function SheetContent({
         {error ? <Text style={[type.footnote, styles.error, { color: colors.red }]}>{error}</Text> : null}
         {expired ? (
           <Text style={[type.footnote, styles.error, { color: colors.secondaryLabel }]}>
-            This waited too long, so Aero didn’t do it.
+            This waited too long, so Hench didn’t do it.
           </Text>
         ) : null}
 

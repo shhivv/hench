@@ -127,8 +127,8 @@ export function ChatView({
 
   const waitingNote =
     runningThread && runningThread !== threadId
-      ? `Waiting · Aero’s busy in ${runningThread === MAIN_THREAD_ID ? 'the conversation' : 'another thread'}`
-      : 'Waiting for Aero';
+      ? `Waiting · Hench’s busy in ${runningThread === MAIN_THREAD_ID ? 'the conversation' : 'another thread'}`
+      : 'Waiting for Hench';
 
   // The greeting is Aero's first message: it stays at the top once the conversation starts, under its first time.
   const showGreeting = !!greeting && (items.length > 0 || loaded || (phase !== 'online' && phase !== 'connecting'));

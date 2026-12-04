@@ -1,22 +1,22 @@
-# Aero Link: the iPhone app and the Mac
+# Hench Link: the iPhone app and the Mac
 
-Aero Link is how the Aero iPhone app talks to the Mac that hosts Aero. Aero is the user's personal agent: they text
+Hench Link is how the Hench iPhone app talks to the Mac that hosts Hench. Hench is the user's personal agent: they text
 it, as they would a person, in one ongoing conversation. It answers, remembers and acts for them with what it has
-access to: the web, their email, and their computer. When a message needs something done on the computer, Aero does it
-through Aero SDK, in the user's own apps and browser, where the user is already signed in; the phone can show that work
-(each step, and a live picture), and asks the user to allow anything risky. The Mac is also Aero's host: it holds
-the conversation, the memory and the files, because it has the room. In the app, the computer is something Aero can
-use, not where Aero is.
+access to: the web, their email, and their computer. When a message needs something done on the computer, Hench does it
+through Hench SDK, in the user's own apps and browser, where the user is already signed in; the phone can show that work
+(each step, and a live picture), and asks the user to allow anything risky. The Mac is also Hench's host: it holds
+the conversation, the memory and the files, because it has the room. In the app, the computer is something Hench can
+use, not where Hench is.
 
 ```
-iPhone (Expo app)  ── TLS, pinned ──►  Aero.app on the Mac
+iPhone (Expo app)  ── TLS, pinned ──►  Hench.app on the Mac
                                         ├─ Link server (this protocol)
                                         ├─ Planner: Claude, through a harness (Claude Code, or the Claude API)
-                                        │     └─ MCP ──► Aero SDK (the actions, policy, approvals, ledger)
+                                        │     └─ MCP ──► Hench SDK (the actions, policy, approvals, ledger)
                                         └─ Live view: ScreenCaptureKit frames of the target window
 ```
 
-This document is the contract between the Mac (`Sources/AeroLink`, started by the Aero app) and the iPhone app
+This document is the contract between the Mac (`Sources/AeroLink`, started by the Hench app) and the iPhone app
 (`Mobile/`).
 Both sides follow it exactly; a change to it changes both.
 
@@ -39,7 +39,7 @@ Both sides follow it exactly; a change to it changes both.
 
 ## Pairing
 
-1. On the Mac, **Aero › Pair iPhone…** shows a QR code (and Copy Link, for the Simulator) for
+1. On the Mac, **Hench › Pair iPhone…** shows a QR code (and Copy Link, for the Simulator) for
 
    ```
    aero://pair?v=1&id=<mac id>&n=<mac name>&h=<host>,<host>…&p=<port>&fp=<fingerprint>&c=<pairing code>
@@ -48,7 +48,7 @@ Both sides follow it exactly; a change to it changes both.
    Values are percent-encoded. `h` lists every address worth trying, best first: the Bonjour host name
    (`name.local`), the LAN IPv4 addresses, then any Tailscale (`100.64.0.0/10`) address. The **pairing code** is
    128 random bits, base64url, valid for **5 minutes** and **one use**. The Mac ID is a UUID made once per Mac.
-   The phone ignores any other parameter (a code from an older Mac may carry `k` and `r`, for a relay Aero no
+   The phone ignores any other parameter (a code from an older Mac may carry `k` and `r`, for a relay Hench no
    longer has).
 2. The phone scans it, connects to the first host that completes TLS with the pinned fingerprint, and sends
    `pair` (below). The Mac checks the code, makes a **device token** (256 random bits, base64url), stores only its
@@ -89,11 +89,11 @@ answers each with a `result` carrying the same `id`. Messages the Mac sends on i
 
 ```jsonc
 {"type": "result", "id": "7", "ok": true, "data": { … }}
-{"type": "result", "id": "7", "ok": false, "error": {"code": "busy", "message": "Aero is already working on a task"}}
+{"type": "result", "id": "7", "ok": false, "error": {"code": "busy", "message": "Hench is already working on a task"}}
 ```
 
 Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, `busy`, `planner_unavailable`
-(the `claude` CLI is missing or signed out), `permission_missing` (the Mac lacks a macOS permission Aero needs),
+(the `claude` CLI is missing or signed out), `permission_missing` (the Mac lacks a macOS permission Hench needs),
 `internal`. `message` is a sentence fit to show the user.
 
 ### Requests (phone → Mac)
@@ -106,7 +106,7 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `thread.get` | `thread_id` | `Thread` |
 | `thread.branch` | `thread_id`, `event_id` (a `user` or `assistant` event) | `{"thread": ThreadSummary}`: a new side thread from that message |
 | `thread.delete` | `thread_id` (a side thread; the main thread can't be deleted) | `{}` |
-| `tasks.list` | `limit?` (default 50) | `{"tasks": [TaskSummary]}`: Aero's work on the Mac, across threads, newest first |
+| `tasks.list` | `limit?` (default 50) | `{"tasks": [TaskSummary]}`: Hench's work on the Mac, across threads, newest first |
 | `task.stop` | `task_id` | `{}` |
 | `approval.respond` | `approval_id`, `decision`: `"approve"` or `"deny"` | `{}`; `not_found` when it was already decided or expired |
 | `sign_in.respond` | `sign_in_id`, `attempt` (the event's), and the fields it asks for: `username?`, `password?`, `code?` | `{}`; `not_found` when it isn't waiting for that answer (over, expired, already sent), `invalid_request` when a field is missing. See Signing in from the iPhone |
@@ -119,50 +119,62 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 
 ### Conversation
 
-There is one **main thread** (`id: "main"`, always there): the conversation with Aero. A **side thread** starts from
+There is one **main thread** (`id: "main"`, always there): the conversation with Hench. A **side thread** starts from
 one message of another thread (`thread.branch`) and carries that message as its first event (`kind: "branch"`); it
 is for following one thing up without crowding the main thread.
 
-`message.send` adds the user's message to a thread at once (a `user` event) and returns its `event_id`. Aero answers
-every message with a **task**: one turn of Aero's, marked by a `task` event (`running`, then `done`, `failed`,
+`message.send` adds the user's message to a thread at once (a `user` event) and returns its `event_id`. Hench answers
+every message with a **task**: one turn of Hench's, marked by a `task` event (`running`, then `done`, `failed`,
 `stopped` or `waiting`), with the `assistant` text it writes and the `step`s it takes on the Mac, all carrying the task's
 `task_id`. Most tasks are only words: no steps. A task with steps is **work on the Mac**, which the phone shows as
 such and `tasks.list` lists. Searching the web (steps with `tool` `web_search` or `web_fetch`), setting follow-ups
 (`follow_up`: "Reminder set for Friday 9:00") and remembering (`memory` events) are not work on the Mac. Work in
-Aero's own browser (`web_open`, `web_click` and the other `web_*` tools) is: its steps have the app "Aero’s browser".
+Hench's own browser (`web_open`, `web_click` and the other `web_*` tools) is: its steps have the app "Hench’s browser".
 
-Aero also texts first: an `assistant` event with no `task_id` in the main thread is a message Aero sent on its own
-(an email that needs them, a reminder they asked for), and through iCloud it also comes as a notification. Aero
+Hench also texts first: an `assistant` event with no `task_id` in the main thread is a message Hench sent on its own
+(an email that needs them, a reminder they asked for), and through iCloud it also comes as a notification. Hench
 decides what to send in turns of its own, in a hidden thread that phones never see: it is not in `threads.list` or
 `tasks.list`, `thread.get` answers `not_found`, and none of its events are sent. See `aero-proactive.md`.
 
-The Mac does one task at a time. A message sent while Aero is busy waits: its `user` event has `queued: true` until
+The Mac does one task at a time. A message sent while Hench is busy waits: its `user` event has `queued: true` until
 its task starts, when it is sent again with `queued: false` and the `task_id` (the result of `message.send` then has
 no `task_id`). Messages waiting in the same thread are answered together, in one task, in the order they were sent.
-`task.stop` stops the running task; messages still waiting are answered after it. A turn of Aero's own never makes
-the person wait: `status` shows Aero free while it runs, and a message sent then stops it and is answered as soon as
+`task.stop` stops the running task; messages still waiting are answered after it. A turn of Hench's own never makes
+the person wait: `status` shows Hench free while it runs, and a message sent then stops it and is answered as soon as
 it has (the result has no `task_id`).
 
 ### When the computer is locked
 
 Each turn tells Claude whether the computer is locked (`[Their computer is locked right now: …]` or `[Their computer is
 unlocked.]`, after the time), and Claude is told to prefer what needs no screen, always: email, calendars, reminders,
-contacts, files, Aero's browser (`web_*`), opening apps and links, web search and fetch. While the screen is locked,
-tools that need it (windows, observe, act, screenshot, clicks, typing: `needsScreen` in Aero SDK) fail at once with
+contacts, files, Hench's browser (`web_*`), opening apps and links, web search and fetch. While the screen is locked,
+tools that need it (windows, observe, act, screenshot, clicks, typing: `needsScreen` in Hench SDK) fail at once with
 `screen_locked`, and those calls are kept out of the steps.
 
 When part of a task can only be done in a window, Claude does the rest, then calls `wait_for_unlock` with what's left
-(`task`, in its own words) and ends its turn. The task's event becomes `waiting` (no `ended_at`), and Aero texts the
+(`task`, in its own words) and ends its turn. The task's event becomes `waiting` (no `ended_at`), and Hench texts the
 person once, in the main thread, as its own message (no `task_id`, so through iCloud it also comes as a notification):
-"Your computer's locked, so I'll do this as soon as it's unlocked." No Claude call is made while it waits, and Aero is
+"Your computer's locked, so I'll do this as soon as it's unlocked." No Claude call is made while it waits, and Hench is
 free: other messages are answered as usual. When the screen unlocks (`com.apple.screenIsUnlocked`, with the session's
-`CGSSessionScreenIsLocked` read again) and has stayed unlocked for 2 seconds, Aero starts a turn in the same thread and
+`CGSSessionScreenIsLocked` read again) and has stayed unlocked for 2 seconds, Hench starts a turn in the same thread and
 Claude session, as the **same task** (back to `running`), telling Claude it's unlocked and what was waiting; the
 result is the task's last words, as for any task. If the screen locks again before that turn is done, the work waits
 again without another text. `task.stop` on a waiting task stops it (`stopped`), and the phone's Stop shows for it.
 
+### Which browser
+
+Which browser Hench uses for websites is the person's choice, kept in the app's preference `WebBrowserChoice`: `hench`
+(Hench's browser: works while the computer is locked, and they sign in from their iPhone), `theirs` (their default
+browser, in its window: already signed in, but only while the computer is unlocked), or nothing yet. Each message says
+which, with their default browser's name: `[Browser for websites: not chosen yet. Their own is Google Chrome.]`.
+Until they choose, the first task that needs a site (more than web search and fetch) starts with Claude asking which
+browser, and whether to always use it. An "always" answer is kept with `choose_browser`; a one-time answer counts for
+that task, and Claude asks again next time. Settings › Websites shows the choice and changes it, back to asking too.
+With `theirs` while the computer is locked, Claude uses Hench's browser for a site that needs no sign-in, and waits for
+an unlock otherwise.
+
 A wait is kept with its thread (`unlock_waits` in the thread's file, never sent to phones), so it outlives a restart:
-if the screen is unlocked when Aero starts, the work starts once the planner is available; if it's locked, it keeps
+if the screen is unlocked when Hench starts, the work starts once the planner is available; if it's locked, it keeps
 waiting. Work that has waited a day is let go (`failed`: "Your computer stayed locked for a day, so I let this go.").
 
 ### Pushes (Mac → phone)
@@ -172,7 +184,7 @@ waiting. Work that has waited a day is let go (`failed`: "Your computer stayed l
 {"type": "frame", "task_id": "…", "app": "Mail", "window": "New Message", "width": 900, "height": 640,
  "format": "jpeg", "data": "<base64>", "seq": 12, "at": 1764671234000}
 {"type": "status", "status": Status}                   // whenever a field of Status changes
-{"type": "action", "id": "<uuid>", "name": "iphone_timer", "args": {…}}  // Aero asks this phone something (aero-device.md)
+{"type": "action", "id": "<uuid>", "name": "iphone_timer", "args": {…}}  // Hench asks this phone something (aero-device.md)
 ```
 
 ### Types
@@ -180,7 +192,7 @@ waiting. Work that has waited a day is let go (`failed`: "Your computer stayed l
 ```ts
 type Status = {
   mac: {id: string, name: string},
-  version: string,                       // Aero's version
+  version: string,                       // Hench's version
   permissions: {accessibility: boolean, screen_recording: boolean, input_monitoring: boolean},
   planner: {kind: "claude_code" | "claude_api", available: boolean, signed_in: boolean, model: string,
             detail?: string},              // why it is unavailable, in a sentence
@@ -203,20 +215,20 @@ type TaskSummary = {task_id: string, thread_id: string, title: string,   // the 
 // An event with an `id` already seen replaces the earlier one (steps, approvals, tasks and streamed text are
 // sent again as they change). `seq` increases with every send within a thread, updates included.
 type Event = {id: string, seq: number, at: number, task_id?: string} & (
-  | {kind: "user", text: string, queued?: boolean}               // queued: waiting for Aero to be free
+  | {kind: "user", text: string, queued?: boolean}               // queued: waiting for Hench to be free
   | {kind: "branch", from: {thread_id: string, event_id: string},  // a side thread's first event:
      role: "user" | "assistant", text: string}                    //   the message it branched from
   | {kind: "assistant", text: string, streaming: boolean}      // the planner's words to the user; text so far
   | {kind: "step", tool: string, title: string, detail?: string,
      app?: {name: string, bundle_id?: string, pid?: number}, window_id?: number,
      status: "running" | "done" | "changed" | "failed", error?: string, elapsed_ms?: number}
-  | {kind: "memory", tool: string, title: string,               // Aero saved to its memory: a quiet line,
+  | {kind: "memory", tool: string, title: string,               // Hench saved to its memory: a quiet line,
      detail?: string, status: "running" | "done" | "failed"}    //   not Mac work; detail is the file's name
   | {kind: "approval", approval_id: string, title: string, detail?: string,
      risks: ("send" | "purchase" | "delete" | "close")[], app?: {name: string, bundle_id?: string},
      status: "pending" | "approved" | "denied" | "expired", expires_at: number,
      image?: string}                                             // small JPEG of the window, base64
-  | {kind: "sign_in", sign_in_id: string, site: string,          // Aero asks them to sign in to a site
+  | {kind: "sign_in", sign_in_id: string, site: string,          // Hench asks them to sign in to a site
      title: string, detail?: string,                             //   "Sign in to github.com"; detail: why
      fields: ("username" | "password" | "code")[], attempt: number,
      status: "pending" | "signing_in" | "signed_in" | "sent" | "failed" | "cancelled" | "expired",
@@ -228,7 +240,7 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
 )
 ```
 
-A step that failed in a task that still ended `done` was worked around: Aero found another way. The phone shows it
+A step that failed in a task that still ended `done` was worked around: Hench found another way. The phone shows it
 as such, not as a failure.
 
 Notices about the Mac (Accessibility missing) are sent only when a task first does work on the Mac that needs it,
@@ -240,8 +252,8 @@ in a row are folded into one "Looking at Mail" step.
 
 ## Signing in from the iPhone
 
-When a page in Aero's browser (aero-sdk.md) needs the person to sign in, `web_read` says so (`sign_in`) and the
-planner calls `request_sign_in` with a reason ("To check your GitHub notifications"). Aero reads the sign-in form on
+When a page in Hench's browser (aero-sdk.md) needs the person to sign in, `web_read` says so (`sign_in`) and the
+planner calls `request_sign_in` with a reason ("To check your GitHub notifications"). Hench reads the sign-in form on
 the page (its host, and whether it has a username, a password or a one-time code field, through `BrowserSignIn`, the
 `SignInFilling` over `AeroBrowser`) and asks in the conversation with a `sign_in` event: "Sign in to
 github.com", the reason, and the fields. The planner's call waits for the answer, as an approval does, costing no
@@ -259,10 +271,10 @@ The phone shows a card with native fields that iOS AutoFill fills from Apple Pas
 | the same form again | `pending`, `note` "Didn't work, try again", `attempt` + 1 | nothing yet: the person tries again, up to 3 times (`failed` after) |
 
 The planner never sees what the person enters, only how it ended (`{signed_in, site, message}`). A site that offers
-only a passkey has no form to fill: the call says so, and Aero tells them it can't be done from the phone. Signing in
+only a passkey has no form to fill: the call says so, and Hench tells them it can't be done from the phone. Signing in
 is offered only while a task of the person's runs (the card needs a conversation), and only when this Mac has a
-browser to sign in to: without one the tool isn't offered. Aero's browser needs no screen, so it works while the
-computer is locked. Signing in on the computer itself (Window › Aero's Browser) is the fallback, only when no phone
+browser to sign in to: without one the tool isn't offered. Hench's browser needs no screen, so it works while the
+computer is locked. Signing in on the computer itself (Window › Hench's Browser) is the fallback, only when no phone
 can answer or the site needs a passkey.
 
 What the person enters is never kept. It travels only in `sign_in.respond`: on the local network inside the TLS
@@ -278,23 +290,23 @@ After `live.watch`, while a task runs, the Mac sends `frame`s of the window the 
 (behind other windows, or parked out of sight): JPEG, at most **900 points** on the long side, quality 0.6, at most
 **3 per second**, and only when the picture changed. One frame is sent at once on `live.watch`. When no task runs,
 nothing is sent. Frames need Screen Recording; without it the Mac sends a `notice` instead. While the task works in
-Aero's own browser, the frames are its page (`app` "Aero’s browser", `window` the page's title), which needs neither
-Screen Recording nor an unlocked screen; the Mac's "What Aero did" window shows the same picture.
+Hench's own browser, the frames are its page (`app` "Hench’s browser", `window` the page's title), which needs neither
+Screen Recording nor an unlocked screen; the Mac's "What Hench did" window shows the same picture.
 
 ## The planner
 
 The Mac thinks with Claude through a **harness** (`PlannerHarness`): the coordinator gives it a turn (the message,
-Aero's instructions, the thread's planner session) and reads back updates (text, tool calls and results). There are
-two, and the phone sees which in `status.planner.kind`. Both give Claude the same Aero SDK tools, through the same
+Hench's instructions, the thread's planner session) and reads back updates (text, tool calls and results). There are
+two, and the phone sees which in `status.planner.kind`. Both give Claude the same Hench SDK tools, through the same
 socket, so every action passes the same policy, approvals and ledger.
 
 ### Claude API (`claude_api`): the shipping harness
 
-Aero's own agent loop on the Messages API (`ClaudeAPIHarness`). Each turn streams one or more requests: the model
-(`claude-opus-5-5`, effort `medium`), Aero's instructions as the system prompt, Aero SDK's tools (listed from the
+Hench's own agent loop on the Messages API (`ClaudeAPIHarness`). Each turn streams one or more requests: the model
+(`claude-opus-5-5`, effort `medium`), Hench's instructions as the system prompt, Hench SDK's tools (listed from the
 host's MCP socket, the same allowed set as below) plus Anthropic's web search and web fetch, adaptive thinking with
 `display: "updates"` (Claude's progress notes between tool calls stream to the phone as its words), and a top-level
-`cache_control`, so each request caches the conversation for the next. Aero runs the tool calls on the Mac and sends
+`cache_control`, so each request caches the conversation for the next. Hench runs the tool calls on the Mac and sends
 the results back until Claude ends its turn; web search and fetch run on Anthropic's side and show as steps.
 
 The conversation is kept on the Mac (`<Link directory>/planner-api/sessions/<session>.json`) and only appended to:
@@ -302,38 +314,38 @@ Claude's thinking blocks go back unchanged, a turn stopped mid-tool still answer
 is left out. When a conversation's last request read more than 160K tokens, Claude summarizes it (as one more turn of
 the same conversation, read from the cache) and the next turn starts from that summary. Failures before anything
 was shown (overloaded, rate limits, network) are retried with backoff. Where the requests go and how they are signed
-is the endpoint's: the person's own Anthropic API key, sent straight to Anthropic. Aero has no backend, so no server
+is the endpoint's: the person's own Anthropic API key, sent straight to Anthropic. Hench has no backend, so no server
 of ours ever sees a request. The app uses this harness when a key is saved
-(`Aero.app/Contents/MacOS/Aero claude-key set`, the key on standard input, kept in the Keychain for Aero alone;
-restart Aero after), and Claude Code otherwise.
+(`Hench.app/Contents/MacOS/Hench claude-key set`, the key on standard input, kept in the Keychain for Hench alone;
+restart Hench after), and Claude Code otherwise.
 
 ### Claude Code (`claude_code`): for development
 
-The user's own **Claude Code** (`claude` CLI), signed in by the user through Claude Code's own login; Aero never
+The user's own **Claude Code** (`claude` CLI), signed in by the user through Claude Code's own login; Hench never
 sees or stores Claude credentials. Anthropic's terms keep a Claude subscription to the person's own use, so this is
 for development and personal use, not the shipping app. Each task runs it headless:
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \
   --model claude-opus-5-5 --tools "" --strict-mcp-config --mcp-config '<aero server>' \
-  --permission-mode dontAsk --setting-sources "" --system-prompt '<Aero instructions>' \
-  --allowedTools <the Aero tools it may use> --disallowedTools <the rest> \
+  --permission-mode dontAsk --setting-sources "" --system-prompt '<Hench instructions>' \
+  --allowedTools <the Hench tools it may use> --disallowedTools <the rest> \
   (--session-id | --resume) <the thread's Claude session>
 ```
 
 with the request on standard input and a private working directory (`~/Library/Application Support/Aero/Link/planner`).
-Its only tools are Aero SDK's (`mcp__aero__*`, served by `Aero.app/Contents/MacOS/Aero mcp`), so every action passes
-Aero's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
+Its only tools are Hench SDK's (`mcp__aero__*`, served by `Hench.app/Contents/MacOS/Hench mcp`), so every action passes
+Hench's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
 and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks
 (`session_allow_risks`). Follow-ups in a thread resume the same Claude session. Stopping a task ends its process
-group; Aero's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
+group; Hench's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
 own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs (see "Staying
 awake"). Claude Code's own login (the user's Claude subscription) pays for it, or an Anthropic API key the user saved
-in Aero, passed as `ANTHROPIC_API_KEY`.
+in Hench, passed as `ANTHROPIC_API_KEY`.
 
 ### Staying awake
 
-`StayAwake` holds a power assertion that prevents idle system sleep (`PreventUserIdleSystemSleep`, named "Aero is
+`StayAwake` holds a power assertion that prevents idle system sleep (`PreventUserIdleSystemSleep`, named "Hench is
 ready for your texts" in `pmset -g assertions`): while the Mac is plugged in (AC or a UPS), always, unless Settings ›
 Power › "Stay awake while plugged in" (`StayAwakeWhilePluggedIn`, on by default) is off; on battery, only while a task
 runs. It follows the power source (IOKit's power source notification) and lets go as soon as none of that holds. It
@@ -342,37 +354,38 @@ usual. While it's in use, a task's own process activity only keeps App Nap away 
 
 ### Memory and files
 
-Aero's memory and files are plain files on the Mac, in a folder the user can open: `~/Aero/`.
+Hench's memory and files are plain files on the Mac, in a folder the user can open: `~/Hench/`.
 
 ```
-~/Aero/
+~/Hench/
   README.md          what this folder is
   memory/
     MEMORY.md        the index: one line per memory file, what it holds
     me.md            who the user is: name, work, people, how they write, what they like
-    …                one file per topic, as Aero sees fit (people/sam.md, travel.md, ongoing.md)
-  files/             anything Aero saves for the user
+    …                one file per topic, as Hench sees fit (people/sam.md, travel.md, ongoing.md)
+  files/             anything Hench saves for the user
 ```
 
-Aero's instructions (the system prompt) are the same from turn to turn, so the conversation stays cached. What
+Hench's instructions (the system prompt) are the same from turn to turn, so the conversation stays cached. What
 changes comes with each message, in brackets ahead of it: the time, and `MEMORY.md` and `me.md` when the session
-hasn't seen them as they are now (its first turn, after they change, and every 20 turns). Aero reads the other files
+hasn't seen them as they are now (its first turn, after they change, and every 20 turns). Hench reads the other files
 when a message touches them, and writes what it learns that will matter later (a fact, a preference, how something
-is done, what is ongoing), with Aero SDK's file tools. Those calls are not steps: a write is one `memory` event, a
+is done, what is ongoing), with Hench SDK's file tools. Those calls are not steps: a write is one `memory` event, a
 read is nothing. Being plain files, the memory outlives any one planner: a different harness, or a local model,
 reads the same folder.
 
-Aero writes like the user texting a capable friend who is them: short, plain, no preamble. It works on the Mac only
-when a message needs it, says in a few words what it is about to do, and reports the result. When it acts for the
+Hench writes like a good concierge texting a guest it knows well: warm, short, plain, in the active voice ("I've booked
+it"), with no preamble and no butler talk, and it offers the obvious next step when there is one. It works on the Mac
+only when a message needs it, says in a few words what it is about to do, and reports the result. When it acts for the
 user (a reply, a booking), it does it as the user would, in their voice.
 
 ## Approvals
 
 An action that would send, purchase, delete or close (judged by what it triggers: the control's label, the menu
-item, the key chord) is not refused in the Aero app: it waits for the user. Aero asks on the Mac and on every
-connected phone (an `approval` event), and the first answer wins. On the Mac it asks once: in Aero's window, with the
+item, the key chord) is not refused in the Hench app: it waits for the user. Hench asks on the Mac and on every
+connected phone (an `approval` event), and the first answer wins. On the Mac it asks once: in Hench's window, with the
 work that asks, while that window is in front showing it, and otherwise in a floating panel that takes no focus (the
-panel asks for every Aero SDK caller, too). The planner can never answer. An approval unanswered after **5 minutes**
+panel asks for every Hench SDK caller, too). The planner can never answer. An approval unanswered after **5 minutes**
 expires and the action is refused.
 
 On the phone the `approval` event reads as a question about what will happen, not about the mechanism:

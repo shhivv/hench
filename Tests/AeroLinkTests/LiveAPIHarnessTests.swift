@@ -32,14 +32,14 @@ final class LiveAPIHarnessTests: XCTestCase {
         await server.shutdown()
         XCTAssertFalse(apps.isError, apps.text)
         XCTAssertTrue(apps.text.contains("Finder"), apps.text)
-        XCTAssertTrue(refused.isError, "a tool Aero doesn't offer the planner can't be called")
+        XCTAssertTrue(refused.isError, "a tool Hench doesn't offer the planner can't be called")
         XCTAssertTrue(wrong.isError, "a call without its required input fails as the tool's error: \(wrong.text)")
     }
 
     func testATurnOnTheClaudeAPIWithTheMacsTools() async throws {
         let key = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
         try XCTSkipUnless(key?.isEmpty == false && ProcessInfo.processInfo.environment["AERO_LIVE_HOST"] == "1",
-                          "set ANTHROPIC_API_KEY and AERO_LIVE_HOST=1 with Aero running")
+                          "set ANTHROPIC_API_KEY and AERO_LIVE_HOST=1 with Hench running")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-live-api-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { key }), directory: directory)

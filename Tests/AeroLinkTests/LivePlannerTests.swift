@@ -11,7 +11,7 @@ final class LivePlannerTests: XCTestCase {
         let claude = try XCTUnwrap(ClaudeCode.locate(), "Claude Code is not installed")
         XCTAssertTrue(ClaudeCode.signedIn(claude).signedIn, "Claude Code is not signed in")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let aero = root.appendingPathComponent("Aero.app/Contents/MacOS/Aero").path
+        let aero = root.appendingPathComponent("Hench.app/Contents/MacOS/Hench").path
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aero-planner-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aero, workingDirectory: directory)
@@ -23,7 +23,7 @@ final class LivePlannerTests: XCTestCase {
         for try await line in process.lines { updates += parser.consume(line) }
         let exit = await process.waitForExit()
         XCTAssertEqual(exit, 0, process.errorText)
-        XCTAssertEqual(updates.first, .started(aeroConnected: true), "Aero SDK must connect through the bridge")
+        XCTAssertEqual(updates.first, .started(aeroConnected: true), "Hench SDK must connect through the bridge")
         let tools = updates.compactMap { update -> String? in
             if case .toolStarted(_, let name, _) = update { return name }
             return nil

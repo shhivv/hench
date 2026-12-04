@@ -139,7 +139,7 @@ final class UnlockWaitTests: XCTestCase {
     func testWorkThatNeedsAWindowWaitsAndPicksUpWhenTheScreenUnlocks() async throws {
         let taskID = try await startWaiting()
         var texts = await ownTexts()
-        XCTAssertEqual(texts, [LinkCoordinator.waitingText], "Aero texts once that it'll do it once it's unlocked")
+        XCTAssertEqual(texts, [LinkCoordinator.waitingText], "Hench texts once that it'll do it once it's unlocked")
         var thread = await main()
         XCTAssertFalse(thread?.events.contains { $0.kind == "step" } ?? true, "the window it couldn't read while locked, and the wait, aren't steps")
         XCTAssertEqual(thread?.unlockWaits.map(\.task), ["Export the Q3 deck from Keynote as a PDF"])

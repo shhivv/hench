@@ -1,9 +1,9 @@
-# Aero Cloud: the iPhone and the Mac through the person's own iCloud
+# Hench Cloud: the iPhone and the Mac through the person's own iCloud
 
-Aero has no backend. Away from the Mac's network, the iPhone app and the Mac talk through **CloudKit, in the
+Hench has no backend. Away from the Mac's network, the iPhone app and the Mac talk through **CloudKit, in the
 person's own private iCloud database**. Every field that carries content is saved in `encryptedValues`, so it is
 encrypted on the device with keys in the person's iCloud Keychain: Apple can't read it, and neither can we. Apple
-also delivers the pushes, so the phone hears about a message from Aero even when the app is closed, with no push
+also delivers the pushes, so the phone hears about a message from Hench even when the app is closed, with no push
 server and no push key of ours.
 
 On the same network the phone still connects straight to the Mac (`aero-link.md`), which is instant and carries
@@ -15,7 +15,7 @@ This document is the contract between the Mac (`Sources/AeroLink/Cloud/`) and th
 ## Trust: the Apple ID is the pairing
 
 Only devices signed in to the person's Apple ID can read or write their private database. So every iPhone signed
-in to the same Apple ID, with the Aero app, can talk to every Mac signed in to it with Aero: no QR code, no
+in to the same Apple ID, with the Hench app, can talk to every Mac signed in to it with Hench: no QR code, no
 pairing code. The phone lists the Macs it finds (`Mac` records); with one Mac, it picks it.
 
 A Mac can turn this off (Settings › iPhone › "Allow iPhones on my Apple ID"): it then ignores commands and stops
@@ -43,7 +43,7 @@ Record names are given; `<mac>` is the Mac's id (`LinkIdentity`'s id, the same a
 
 | Type | Name | Written by | Plain | Encrypted | Meaning |
 |---|---|---|---|---|---|
-| `Mac` | `mac.<mac>` | Mac | `seenAt` (Date) | `info` (JSON) | The Mac: `{id, name, version, status: Status, allowsPhones, lan: {hosts, port, fingerprint}}`. `status` is the `status` push's object. `seenAt` is renewed every 5 minutes while Aero runs; older than 12 minutes means the Mac is offline. |
+| `Mac` | `mac.<mac>` | Mac | `seenAt` (Date) | `info` (JSON) | The Mac: `{id, name, version, status: Status, allowsPhones, lan: {hosts, port, fingerprint}}`. `status` is the `status` push's object. `seenAt` is renewed every 5 minutes while Hench runs; older than 12 minutes means the Mac is offline. |
 | `Thread` | `thread.<mac>.<thread id>` | Mac | `mac`, `updatedAt` (Date) | `json` | A thread's summary, as `threads.list` gives it. Deleted with the thread. |
 | `Event` | `event.<mac>.<thread id>.<event id>` | Mac | `mac`, `thread`, `seq` (Int64) | `json` | One event: the `Event` object the `event` push carries in its `event` field. Saved again whenever it changes (same name), so streaming text and step status coalesce. |
 | `Command` | `command.<mac>.<uuid>` | iPhone | `mac`, `device`, `at` (Date) | `json` | One request: exactly the JSON the phone sends on the local network (`{"type": "message.send", "id": "...", ...}`). The Mac handles each once, in `at` order, then deletes it. A `sign_in.respond` (what the person entered to sign in, below) is one too: the phone keeps it only in memory, never in its outbox on disk, and takes it back when no `Reply` comes in 30 seconds; the Mac deletes it as soon as it reads it, before it uses it, and refuses it if its `at` is more than 2 minutes old. |
@@ -51,7 +51,7 @@ Record names are given; `<mac>` is the Mac's id (`LinkIdentity`'s id, the same a
 | `Frame` | `frame.<mac>.<task id>` | Mac | `seq` (Int64), `at` (Date) | `meta` (JSON) | The screenshot while a phone watches a task: the `frame` push without `data` (`type`, `task_id`, `app`, `window`, `width`, `height`, `format`, `seq`, `at`); the JPEG is the asset `image` (CKAsset, encrypted by CloudKit). At most one every 3 seconds; deleted when the task ends. |
 | `Alert` | `alert.<mac>.<uuid>` | Mac | `mac`, `thread`, `event` | `title`, `body` | Something the person should be told now (see Notifications). Deleted after a day. |
 | `Device` | `device.<device id>` | iPhone | `seenAt` (Date) | `info` (JSON) | The phone: `{id, name, model, os, app}`. Lets the Mac list the iPhones that reach it. |
-| `Action` | `action.<mac>.<uuid>` | Mac | `mac`, `device`, `at` (Date) | `json` | Something Aero asks of that iPhone: exactly the local network's `action` push (aero-device.md). The phone answers with an `action.result` command; the Mac deletes the record once answered, or after 2 minutes. |
+| `Action` | `action.<mac>.<uuid>` | Mac | `mac`, `device`, `at` (Date) | `json` | Something Hench asks of that iPhone: exactly the local network's `action` push (aero-device.md). The phone answers with an `action.result` command; the Mac deletes the record once answered, or after 2 minutes. |
 
 `<uuid>` is lowercase. A phone's `device` id is the one it uses on the local network (from `vault.ts`).
 
@@ -81,7 +81,7 @@ replaces any the phone had from pairing, and the Mac lists the phone among its p
 ## Timing
 
 - The Mac saves changes to CloudKit within a second (debounced 300 ms), and right away for a new message from
-  Aero, an approval, or a `Reply`.
+  Hench, an approval, or a `Reply`.
 - Both sides fetch on push. The phone also fetches every 2 seconds while it is in front and a task runs, and every
   30 seconds otherwise while in front; the Mac fetches every 10 seconds as a fallback for missed pushes.
 - `live.watch` lasts 45 seconds: the phone renews it every 30 while the picture is on screen.
@@ -90,18 +90,18 @@ replaces any the phone had from pairing, and the Mac lists the phone among its p
 
 The Mac writes an `Alert` for:
 
-- Aero's reply when a task ends (its last message), and every message Aero sends on its own (proactive);
+- Hench's reply when a task ends (its last message), and every message Hench sends on its own (proactive);
 - an approval waiting for the person;
 - a task that failed.
 
-Its `title` is "Aero" (or the approval's title) and its `body` the message, trimmed to 300 characters: for an
-approval its `detail`, for a failed task "Aero couldn't finish: " and the error. `thread` and `event` say where it
-leads: the message, the approval, or the failed task's `task` event. A message Aero sends on its own is an
-`assistant` event with no `task_id`. The turns in which Aero decides what to send on its own run in a hidden thread
+Its `title` is "Hench" (or the approval's title) and its `body` the message, trimmed to 300 characters: for an
+approval its `detail`, for a failed task "Hench couldn't finish: " and the error. `thread` and `event` say where it
+leads: the message, the approval, or the failed task's `task` event. A message Hench sends on its own is an
+`assistant` event with no `task_id`. The turns in which Hench decides what to send on its own run in a hidden thread
 that is never mirrored (see aero-proactive.md), so they bring no `Thread`, `Event` or `Alert` records.
 
 The phone subscribes (`CKQuerySubscription` on `Alert`, fires on creation) with a notification that has no
-content of its own, only `title` "Aero", `alertBody` "New message", `shouldSendMutableContent` and the record id.
+content of its own, only `title` "Hench", `alertBody` "New message", `shouldSendMutableContent` and the record id.
 Its notification service extension fetches the `Alert`, decrypts it and shows the real title and body (or leaves
 "New message" if it can't in time). When the app is in front and showing the conversation, it shows none.
 
@@ -121,7 +121,7 @@ reconnects; the Mac recreates the zone, empty, when it starts again.
 ## Setting up
 
 Once, in the Apple developer account of team `DSQ9H5MXFZ` (developer.apple.com › Certificates, Identifiers &
-Profiles), and on the Mac that builds Aero.
+Profiles), and on the Mac that builds Hench.
 
 1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.getaero.app`.
 2. **The App IDs.** Identifiers › App IDs: `com.getaero.app` (macOS; register it if it isn't there), and turn on
@@ -139,13 +139,13 @@ Profiles), and on the Mac that builds Aero.
    the repository's root:
 
    ```sh
-   echo "$HOME/Library/Developer/Aero/Aero_Developer_ID.provisionprofile" > .aero-provisioning-profile
+   echo "$HOME/Library/Developer/Hench/Aero_Developer_ID.provisionprofile" > .aero-provisioning-profile
    ```
 
    `Scripts/build.sh` then embeds it (`Contents/embedded.provisionprofile`) and signs with
    `Resources/Aero.cloud.entitlements`, after checking that it is for `DSQ9H5MXFZ.com.getaero.app`, has not expired,
    includes the pinned certificate and grants every entitlement in that file; it stops if not, because macOS won't
-   launch an app its profile doesn't cover. Without `.aero-provisioning-profile`, Aero is signed as before and Aero
+   launch an app its profile doesn't cover. Without `.aero-provisioning-profile`, Hench is signed as before and Hench
    Cloud stays off. A profile lasts a year or so: download a new one when the build says it expired.
 4. **The schema.** Save a CloudKit management token (made in the CloudKit Console, icloud.developer.apple.com, in
    your account's Settings; `save-token` opens it and asks for the token), then import:
@@ -160,9 +160,9 @@ Profiles), and on the Mac that builds Aero.
    Schema…** with the same file. Then in the Console, container `iCloud.com.getaero.app` › **Deploy Schema Changes…** to Production
    (cktool imports only to Development). Do the same after any change to the schema; Production only ever adds.
 5. **Build and install** with `bash Scripts/build.sh --install`; it says "Embedding the Developer ID provisioning
-   profile". The Mac must be signed in to iCloud with the same Apple ID as the iPhone. Aero's log
-   (`~/Library/Logs/Aero/aero.log`) says "Aero Cloud is on", or why it is off; the setting is in Aero's Settings ›
+   profile". The Mac must be signed in to iCloud with the same Apple ID as the iPhone. Hench's log
+   (`~/Library/Logs/Aero/aero.log`) says "Hench Cloud is on", or why it is off; the setting is in Hench's Settings ›
    iPhone.
 
-On the Mac, Aero Cloud runs only in the app's own process, never in `Aero mcp` or the other commands, and only when
+On the Mac, Hench Cloud runs only in the app's own process, never in `Hench mcp` or the other commands, and only when
 the running app has the iCloud entitlement for the container: CloudKit ends a process that uses it without one.

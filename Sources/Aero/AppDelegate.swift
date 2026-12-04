@@ -38,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Log.info("applicationWillFinishLaunching")
+        // Dark only, like the iPhone app: every window, sheet and alert, not just the main one.
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         // Started by the bridge: no Dock icon and no windows until the user opens the app.
         if HostLaunch.headless { NSApp.setActivationPolicy(.accessory) }
     }
@@ -109,8 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     var staysAwakeLine: String {
-        staysAwake ? "So Aero can answer while you're away. On battery, only while it's working"
-            : "Off: it stays awake only while Aero is working"
+        staysAwake ? "So Hench can answer while you're away. On battery, only while it's working"
+            : "Off: it stays awake only while Hench is working"
     }
 
     /// Aero is erasing what it keeps; the app relaunches when it's done.
@@ -120,8 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// nothing is erased; the rest is erased by the launch that follows straight away.
     func confirmErase() {
         let alert = NSAlert()
-        alert.messageText = "Erase everything Aero keeps?"
-        alert.informativeText = "Your conversation with Aero, what it remembers about you, the files it saved, your paired iPhones and Aero's settings are deleted from this Mac and from your iCloud. Aero then starts again as new. This can't be undone."
+        alert.messageText = "Erase everything Hench keeps?"
+        alert.informativeText = "Your conversation with Hench, what it remembers about you, the files it saved, your paired iPhones and Hench's settings are deleted from this Mac and from your iCloud. Hench then starts again as new. This can't be undone."
         alert.alertStyle = .critical
         let erase = alert.addButton(withTitle: "Erase Everything")
         erase.hasDestructiveAction = true
@@ -134,10 +136,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 relaunch()
             } catch {
                 erasing = false
-                work.problem = "Aero couldn't erase its copy in iCloud, so nothing was erased. Check that this Mac is online and signed in to iCloud, then try again."
+                work.problem = "Hench couldn't erase its copy in iCloud, so nothing was erased. Check that this Mac is online and signed in to iCloud, then try again."
                 Log.info("Erase failed: \(error)")
             }
         }
+    }
+
+    /// Whether Hench thinks with the person's own Anthropic API key instead of their Claude Code. Chosen at launch, so
+    /// a change restarts Hench.
+    let hasClaudeKey = KeychainHelper.claudeKey() != nil
+
+    /// Asks for an Anthropic API key, keeps it in the Keychain and restarts Hench to think with it.
+    func addClaudeKey() {
+        let alert = NSAlert()
+        alert.messageText = "Use your Anthropic API key?"
+        alert.informativeText = "Hench thinks with Claude through your key instead of Claude Code. What it uses is billed to your Anthropic account (console.anthropic.com). The key stays in your Keychain on this Mac. Hench restarts to switch."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "sk-ant-…"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save and Restart")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.looksLikeClaudeKey(key) else {
+            tell("That isn’t an Anthropic API key", "Keys start with sk-ant-. Make one at console.anthropic.com, under API Keys.")
+            return
+        }
+        do {
+            try KeychainHelper.saveClaudeKey(key)
+        } catch {
+            tell("Hench couldn’t save the key", "\(error.localizedDescription)")
+            return
+        }
+        Log.info("Saved a Claude API key; restarting to think with it")
+        relaunch()
+    }
+
+    /// Forgets the key and restarts Hench to think with the person's Claude Code again.
+    func removeClaudeKey() {
+        let alert = NSAlert()
+        alert.messageText = "Stop using your API key?"
+        alert.informativeText = "Hench goes back to thinking with your own Claude Code on this Mac, signed in with your Claude account. The key is deleted from your Keychain. Hench restarts to switch."
+        alert.addButton(withTitle: "Remove and Restart")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        KeychainHelper.deleteClaudeKey()
+        Log.info("Removed the Claude API key; restarting to think with Claude Code")
+        relaunch()
+    }
+
+    nonisolated static func looksLikeClaudeKey(_ key: String) -> Bool {
+        key.hasPrefix("sk-ant-") && key.count > 20 && !key.contains(where: \.isWhitespace)
+    }
+
+    private func tell(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
     }
 
     /// Opens this copy of Aero again once this one has quit.
@@ -146,18 +203,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
         reopen.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"",
                             Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
-        do { try reopen.run() } catch { Log.info("Could not reopen Aero: \(error)") }
+        do { try reopen.run() } catch { Log.info("Could not reopen Hench: \(error)") }
         NSApp.terminate(nil)
     }
 
     var textsFirstLine: String {
-        textsFirst ? "Aero texts you when something needs you, like an email" : "Off: Aero texts first only for reminders you ask for"
+        textsFirst ? "Hench texts you when something needs you, like an email" : "Off: Hench texts first only for reminders you ask for"
     }
 
     /// What the setting means now, in a line.
     var cloudPhonesLine: String {
-        if HostRuntime.shared.cloudOff != nil { return "Not available: this copy of Aero isn't signed for iCloud" }
-        return allowsCloudPhones ? "Your iPhone reaches Aero through your iCloud, from anywhere" : "Off: your iPhone reaches Aero only on this network"
+        if HostRuntime.shared.cloudOff != nil { return "Not available: this copy of Hench isn't signed for iCloud" }
+        return allowsCloudPhones ? "Your iPhone reaches Hench through your iCloud, from anywhere" : "Off: your iPhone reaches Hench only on this network"
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -174,11 +231,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "Aero"
+            window.title = "Hench"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            // An empty toolbar gives the window a modern Mac title bar's height, so the traffic lights sit inset from
+            // the corner instead of tight against it.
+            window.toolbar = NSToolbar(identifier: "HenchMain")
+            window.toolbarStyle = .unified
+            window.titlebarSeparatorStyle = .none
             window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = .black
+            window.backgroundColor = NSColor(Theme.background)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: MainView(work: work, setup: self))
             window.setFrameAutosaveName("AeroMain")

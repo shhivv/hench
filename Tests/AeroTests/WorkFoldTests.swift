@@ -55,7 +55,7 @@ final class WorkFoldTests: XCTestCase {
     }
 
     private func thread(_ events: [LinkEvent], id: String = LinkThread.mainID) -> LinkThread {
-        var thread = LinkThread(id: id, title: "Aero", kind: id == LinkThread.mainID ? "main" : "side", now: t0)
+        var thread = LinkThread(id: id, title: "Hench", kind: id == LinkThread.mainID ? "main" : "side", now: t0)
         thread.events = events
         return thread
     }
@@ -88,7 +88,7 @@ final class WorkFoldTests: XCTestCase {
         XCTAssertEqual(work.state, .done)
         XCTAssertEqual(work.apps.map(\.name), ["Mail"])
         XCTAssertEqual(work.durationMs, 41_000)
-        XCTAssertEqual(work.opening, "Writing it now.", "Aero's words before its first step")
+        XCTAssertEqual(work.opening, "Writing it now.", "Hench's words before its first step")
         XCTAssertEqual(work.reply, "Sent.", "and after its last, once it ended")
         XCTAssertNil(work.note)
         XCTAssertNil(work.pending)
@@ -165,7 +165,7 @@ final class WorkFoldTests: XCTestCase {
         let work = try XCTUnwrap(records([step("s", "T3", "running")]).first)
         XCTAssertEqual(work.state, .working)
         XCTAssertNil(work.durationMs)
-        XCTAssertEqual(work.request, "Aero", "with no message, the thread's title")
+        XCTAssertEqual(work.request, "Hench", "with no message, the thread's title")
     }
 
     func testStepsWhoseResultAeroSaysInWordsAreNotWork() {
@@ -176,13 +176,13 @@ final class WorkFoldTests: XCTestCase {
             XCTAssertTrue(records([
                 user("u1", "Set a timer for 10 minutes", task: "T1"),
                 task("T1", "done", endedAt: t0 + 2000),
-                step("q1", "T1", "done", app: "Aero", title: "Doing it", tool: tool),
+                step("q1", "T1", "done", app: "Hench", title: "Doing it", tool: tool),
                 said("a1", "T1", "Done, 10 minutes."),
             ]).isEmpty, "\(tool) is not work on this computer")
         }
         let mixed = records([
             task("T1", "done", endedAt: t0 + 2000),
-            step("q1", "T1", "done", app: "Aero", tool: "weather"),
+            step("q1", "T1", "done", app: "Hench", tool: "weather"),
             step("s1", "T1", "done", app: "Calendar"),
         ])
         XCTAssertEqual(mixed.first?.entries.map(\.id), ["s1"], "a quiet step doesn't show inside work either")

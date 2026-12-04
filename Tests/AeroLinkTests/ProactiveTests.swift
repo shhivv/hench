@@ -142,7 +142,7 @@ final class ProactiveTests: XCTestCase {
 
     /// Waits until Aero is done with the person.
     private func free() async throws {
-        try await eventually("Aero to be free") { await !link.activity().busy }
+        try await eventually("Hench to be free") { await !link.activity().busy }
     }
 
     // MARK: New mail
@@ -297,7 +297,7 @@ final class ProactiveTests: XCTestCase {
         try await free()
         let next = harness.started[1]
         XCTAssertNil(next.tools)
-        XCTAssertNotEqual(next.session, harness.started[0].session, "Aero's own turns keep a conversation of their own")
+        XCTAssertNotEqual(next.session, harness.started[0].session, "Hench's own turns keep a conversation of their own")
         XCTAssertTrue(next.request.contains("[You texted them on your own, at "), next.request)
         XCTAssertTrue(next.request.contains("Kim sent the lease. Want me to look it over?]"))
         XCTAssertTrue(next.request.hasSuffix("\n\nyes please"))
@@ -314,12 +314,12 @@ final class ProactiveTests: XCTestCase {
         await source.deliver([mail("Flight moved", from: "Qantas <qantas@example.com>")])
         clock.advance(121)
         let looking = Task { await engine.look() }
-        try await eventually("Aero's own turn") { harness.started.count == 1 }
+        try await eventually("Hench's own turn") { harness.started.count == 1 }
 
         let status = try await link.handleCloud("status", ["type": "status"], device: phone)
-        XCTAssertEqual(status["busy"], false, "phones see Aero free: their message comes first")
+        XCTAssertEqual(status["busy"], false, "phones see Hench free: their message comes first")
         let sent = try await send("what's for dinner?")
-        XCTAssertNil(sent["task_id"], "it starts once Aero's own turn has stopped")
+        XCTAssertNil(sent["task_id"], "it starts once Hench's own turn has stopped")
         await looking.value
         try await eventually("their turn") { harness.started.count == 2 }
         XCTAssertTrue(harness.started[1].request.hasSuffix("what's for dinner?"))
@@ -328,7 +328,7 @@ final class ProactiveTests: XCTestCase {
         await assertTexts([], "the stopped turn sends nothing")
 
         await engine.look()
-        XCTAssertEqual(harness.started.count, 2, "not right after their turn: Aero waits until it has been free a minute")
+        XCTAssertEqual(harness.started.count, 2, "not right after their turn: Hench waits until it has been free a minute")
         clock.advance(61)
         answer("Your flight moved to 7am.")
         await engine.look()
@@ -337,7 +337,7 @@ final class ProactiveTests: XCTestCase {
         XCTAssertTrue(again.contains("Subject: Flight moved"), "the same mail, again")
         XCTAssertTrue(again.contains("Them: what's for dinner?"), "with what they talked about since: \(again)")
         XCTAssertEqual(harness.started[2].session, harness.started[0].session)
-        XCTAssertTrue(harness.started[2].resume, "Aero's own conversation goes on")
+        XCTAssertTrue(harness.started[2].resume, "Hench's own conversation goes on")
         await assertTexts(["Your flight moved to 7am."])
     }
 
@@ -345,7 +345,7 @@ final class ProactiveTests: XCTestCase {
         harness.then(.init(updates: [], waits: true))
         _ = try await store.schedule(at: clock.now, about: "call Mum", kind: .reminder, now: clock.now)
         let looking = Task { await engine.look() }
-        try await eventually("Aero's own turn") { harness.started.count == 1 }
+        try await eventually("Hench's own turn") { harness.started.count == 1 }
         let approval = await host.approvals.request(taskID: nil, actionHash: "hash-1", summary: "Actions that send need approval",
                                                     op: "email_send", target: "Mail", risks: [.send])
         try await eventually("the approval to be denied") { await host.approvals.decision(for: approval.id) == .denied }
@@ -357,11 +357,11 @@ final class ProactiveTests: XCTestCase {
 
     func testATurnOfItsOwnThatTakesTooLongIsStoppedAndAReminderStillGoesOut() async throws {
         harness.then(.init(updates: [], waits: true))
-        let end = await link.proactiveTurn("[From Aero, not from them: test]", tools: [], limit: 0.2)
+        let end = await link.proactiveTurn("[From Hench, not from them: test]", tools: [], limit: 0.2)
         XCTAssertEqual(end, .failed("It took too long."))
         let activity = await link.activity()
         XCTAssertFalse(activity.busy)
-        XCTAssertEqual(activity.turns, 0, "Aero's own turns aren't the person's")
+        XCTAssertEqual(activity.turns, 0, "Hench's own turns aren't the person's")
 
         harness.then(.init(updates: [], failure: "Claude Code isn't signed in."))
         _ = try await store.schedule(at: clock.now, about: "pick up the dry cleaning", kind: .reminder, now: clock.now)
@@ -445,7 +445,7 @@ final class ProactiveTests: XCTestCase {
         let request = harness.started[0].request
         XCTAssertTrue(request.contains("dentist at 3"))
         XCTAssertFalse(request.contains("whether Sam answered") || request.contains("Dinner Friday?"))
-        await assertNoFollowUps("Aero's own check was dropped")
+        await assertNoFollowUps("Hench's own check was dropped")
         await assertTexts(["Dentist at 3."])
 
         let reopened = makeEngine()
@@ -498,7 +498,7 @@ final class ProactiveTests: XCTestCase {
     }
 
     func testAeroOwnTurnsGetOnlyTheToolsThatRead() {
-        var configuration = PlannerConfiguration(claudePath: "/bin/claude", aeroExecutable: "/Apps/Aero.app/Aero", workingDirectory: URL(fileURLWithPath: "/tmp"))
+        var configuration = PlannerConfiguration(claudePath: "/bin/claude", aeroExecutable: "/Apps/Hench.app/Hench", workingDirectory: URL(fileURLWithPath: "/tmp"))
         XCTAssertTrue(configuration.arguments(session: "s", resume: false).contains("mcp__aero__follow_up"), "every turn may set follow-ups")
         configuration.tools = ProactiveEngine.tools
         let arguments = configuration.arguments(session: "s", resume: false)

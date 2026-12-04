@@ -67,10 +67,10 @@ export function BubbleBody({
       style={[
         styles.bubble,
         corners(side, position),
-        { backgroundColor: mine ? (queued ? colors.queued : colors.accent) : colors.incoming },
+        { backgroundColor: mine ? (queued ? colors.queued : colors.myBubble) : colors.incoming },
       ]}
     >
-      <Text style={[type.body, { color: mine ? colors.onAccent : colors.label }]}>{text}</Text>
+      <Text style={[type.body, { color: mine ? colors.onMyBubble : colors.label }]}>{text}</Text>
     </View>
   );
 }
@@ -127,7 +127,7 @@ export const MineBubble = memo(function MineBubble({
   const state = failed
     ? ', not delivered'
     : queued
-      ? ', waiting for Aero'
+      ? ', waiting for Hench'
       : item.receipt === 'read'
         ? ', read'
         : item.receipt === 'delivered'
@@ -220,7 +220,7 @@ export const AeroBubble = memo(function AeroBubble({
         delayLongPress={280}
         style={styles.aeroBubble}
         accessible
-        accessibilityLabel={`Aero: ${event.text}`}
+        accessibilityLabel={`Hench: ${event.text}`}
         accessibilityActions={event.streaming ? COPY_ONLY : MESSAGE_ACTIONS}
         onAccessibilityAction={onAccessibilityAction}
       >
@@ -235,7 +235,7 @@ export const AeroBubble = memo(function AeroBubble({
 export function LocalAeroBubble({ text, position }: { text: string; position: GroupPosition }) {
   const colors = usePalette();
   return (
-    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel={`Aero: ${text}`}>
+    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel={`Hench: ${text}`}>
       <View style={styles.aeroBubble}>
         <BubbleBody side="aero" text={text} position={position} colors={colors} />
       </View>
@@ -284,7 +284,7 @@ export function TypingBubble({ position, delayed }: { position: GroupPosition; d
   }, [visible, cycle]);
   if (!visible) return null;
   return (
-    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Aero is typing">
+    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Hench is typing">
       <Animated.View
         entering={entrance('pop', reduced)}
         style={[styles.typing, corners('aero', position), { backgroundColor: colors.incoming }, styles.fromBottomLeft]}
@@ -333,13 +333,13 @@ export function BranchQuote({
 }) {
   const colors = usePalette();
   const side: Side = event.role === 'user' ? 'me' : 'aero';
-  const who = side === 'me' ? 'You' : 'Aero';
+  const who = side === 'me' ? 'You' : 'Hench';
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Replies to ${who === 'You' ? 'you' : 'Aero'}, in ${from}: ${event.text}`}
+      accessibilityLabel={`Replies to ${who === 'You' ? 'you' : 'Hench'}, in ${from}: ${event.text}`}
       accessibilityHint={onPress ? 'Shows it where it was said' : undefined}
       style={({ pressed }) => [
         side === 'me' ? styles.mineRow : styles.aeroRow,
@@ -386,7 +386,7 @@ export const MemoryLine = memo(function MemoryLine({ item }: { item: MemoryItem 
   const explain = () =>
     Alert.alert(
       label,
-      `Aero keeps what it learns about you as plain files on your computer, in ~/Aero/memory${
+      `Hench keeps what it learns about you as plain files on your computer, in ~/Hench/memory${
         files ? ` (this time: ${files})` : ''
       }. You can open, change or delete them there.`,
     );
@@ -395,7 +395,7 @@ export const MemoryLine = memo(function MemoryLine({ item }: { item: MemoryItem 
       onPress={explain}
       accessibilityRole="button"
       accessibilityLabel={`${label}${files ? `: ${files}` : ''}`}
-      accessibilityHint="Explains where Aero keeps its memory"
+      accessibilityHint="Explains where Hench keeps its memory"
       hitSlop={6}
       style={({ pressed }) => [styles.quiet, { opacity: pressed ? 0.5 : 1 }]}
     >

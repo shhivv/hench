@@ -19,10 +19,10 @@ struct AeroApp: App {
             // Nothing to make: texting Aero happens on the iPhone.
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .windowList) {
-                Button("Aero") { appDelegate.showMain() }
+                Button("Hench") { appDelegate.showMain() }
                     .keyboardShortcut("0")
                 // Where the person signs in to sites for Aero.
-                Button("Aero’s Browser") { AeroBrowser.shared.show() }
+                Button("Hench’s Browser") { AeroBrowser.shared.show() }
             }
         }
     }

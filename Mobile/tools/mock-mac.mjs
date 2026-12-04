@@ -79,13 +79,13 @@ try {
 } catch {}
 if (!state.threads[MAIN]) {
   const now = Date.now();
-  state.threads[MAIN] = { id: MAIN, title: 'Aero', kind: 'main', created_at: now, updated_at: now, status: 'idle', preview: '', events: [], seq: 0 };
+  state.threads[MAIN] = { id: MAIN, title: 'Hench', kind: 'main', created_at: now, updated_at: now, status: 'idle', preview: '', events: [], seq: 0 };
 }
 // A restart ends whatever was running. Messages that were waiting still wait (below, `queue`).
 for (const thread of Object.values(state.threads)) {
   for (const event of thread.events) {
     if (event.kind === 'task' && event.status === 'running') {
-      Object.assign(event, { status: 'stopped', ended_at: Date.now(), error: 'Aero quit while it was running.' });
+      Object.assign(event, { status: 'stopped', ended_at: Date.now(), error: 'Hench quit while it was running.' });
     }
     if (event.kind === 'step' && event.status === 'running') Object.assign(event, { status: 'failed', error: 'Stopped.' });
     if (event.kind === 'memory' && event.status === 'running') event.status = 'failed';
@@ -268,7 +268,7 @@ function authenticate(conn, message) {
       return refuse('unauthorized', 'That pairing code isn’t right.');
     }
     if (pairing.used || Date.now() > pairing.expires) {
-      return refuse('pairing_expired', 'This pairing code has expired. Show a new one in Aero on the computer.');
+      return refuse('pairing_expired', 'This pairing code has expired. Show a new one in Hench on the computer.');
     }
     const device = message.device ?? {};
     if (!device.id) return refuse('invalid_request', 'The pair request has no device.');
@@ -407,7 +407,7 @@ async function handle(conn, message) {
       const thread = state.threads[message.thread_id];
       if (!thread) return fail(conn, rid, 'not_found', 'That thread no longer exists.');
       if (thread.id === MAIN) return fail(conn, rid, 'invalid_request', 'The main chat can’t be deleted.');
-      if (thread.status === 'running') return fail(conn, rid, 'busy', 'Stop what Aero is doing there first.');
+      if (thread.status === 'running') return fail(conn, rid, 'busy', 'Stop what Hench is doing there first.');
       for (let index = queue.length - 1; index >= 0; index -= 1) if (queue[index].threadId === thread.id) queue.splice(index, 1);
       delete state.threads[message.thread_id];
       save();
@@ -479,7 +479,7 @@ function askPhone(name, args) {
   if (!conn) {
     return Promise.resolve({
       ok: false,
-      error: { code: 'unavailable', message: 'Their iPhone isn’t reachable right now; it may be locked with Aero closed.' },
+      error: { code: 'unavailable', message: 'Their iPhone isn’t reachable right now; it may be locked with Hench closed.' },
     });
   }
   const actionId = crypto.randomUUID();
@@ -500,7 +500,7 @@ function askPhone(name, args) {
 function answered(conn, message) {
   const resolve = asked.get(message.id);
   console.log(`  ${conn.device.name} answered: ${JSON.stringify(message.ok ? message.data : message.error)}`);
-  if (!resolve) return fail(conn, message.id, 'not_found', 'Aero no longer waits for that.');
+  if (!resolve) return fail(conn, message.id, 'not_found', 'Hench no longer waits for that.');
   asked.delete(message.id);
   ok(conn, message.id, {});
   resolve(message);
@@ -564,10 +564,10 @@ function branch(conn, message) {
   if (!parent) return fail(conn, message.id, 'not_found', 'That thread no longer exists.');
   const from = parent.events.find((event) => event.id === message.event_id);
   if (!from || (from.kind !== 'user' && from.kind !== 'assistant')) {
-    return fail(conn, message.id, 'invalid_request', 'A thread starts from something you or Aero said.');
+    return fail(conn, message.id, 'invalid_request', 'A thread starts from something you or Hench said.');
   }
   if (from.kind === 'assistant' && from.streaming) {
-    return fail(conn, message.id, 'invalid_request', 'Wait for Aero to finish that message.');
+    return fail(conn, message.id, 'invalid_request', 'Wait for Hench to finish that message.');
   }
   const now = Date.now();
   const thread = {
@@ -653,10 +653,10 @@ async function run(thread, taskId, texts) {
         kind: 'notice',
         task_id: taskId,
         level: 'error',
-        text: 'Aero needs Accessibility on this Mac to work in your apps.',
+        text: 'Hench needs Accessibility on this Mac to work in your apps.',
         action: { kind: 'open_settings_on_mac', pane: 'accessibility' },
       });
-      throw new Failure('Aero needs Accessibility on your computer to do that.');
+      throw new Failure('Hench needs Accessibility on your computer to do that.');
     }
     if (!status.permissions.screen_recording) {
       emit(thread, {
@@ -664,7 +664,7 @@ async function run(thread, taskId, texts) {
         kind: 'notice',
         task_id: taskId,
         level: 'warning',
-        text: 'Aero can’t show you the window it’s working in until Screen Recording is allowed on the computer.',
+        text: 'Hench can’t show you the window it’s working in until Screen Recording is allowed on the computer.',
         action: { kind: 'open_settings_on_mac', pane: 'screen_recording' },
       });
     }
@@ -938,7 +938,7 @@ async function wordsScenario(s, text) {
     await s.say(oneOf(['👍', 'Nice.', 'Great.']));
     return;
   }
-  await s.say('I’m the mock Aero, so I only know a few tricks.');
+  await s.say('I’m the mock Hench, so I only know a few tricks.');
   await s.sleep(300);
   await s.say('Try “email Sam that I’m running late”, “order The Overstory”, “clean up my Downloads”, “what’s the weather?” or “remember that Sam is vegetarian”.');
 }
@@ -966,7 +966,7 @@ async function webScenario(s, text) {
   const query = titleFor(text.replace(/^(look up|search( for)?|google)\s+/i, '')).replace(/\?$/, '');
   await s.web('web_search', `Searching the web for “${query}”`);
   await s.think(300);
-  await s.say(`I looked up “${query}”, but I’m the mock Aero, so I can only pretend. The real one would tell you what it found.`);
+  await s.say(`I looked up “${query}”, but I’m the mock Hench, so I can only pretend. The real one would tell you what it found.`);
 }
 
 /** A site Aero's browser isn't signed in to: they sign in from the phone, then enter the code it asks for. */
@@ -1121,7 +1121,7 @@ async function finderScenario(s) {
 
 /** Aero texting first (the `say` command): a task in the main thread that is only words. */
 async function texting(words) {
-  if (running) return console.log('  Busy; try again when Aero is free.');
+  if (running) return console.log('  Busy; try again when Hench is free.');
   const thread = state.threads[MAIN];
   const taskId = id('tk');
   running = { taskId, thread, stopped: false, sleepers: new Set(), stop() {} };
@@ -1140,7 +1140,7 @@ function help() {
   console.log(`
   Commands:
     code           make a new pairing code and print its link
-    say <words>    Aero texts first, in the main chat
+    say <words>    Hench texts first, in the main chat
     action <name> [json]  ask the iPhone to do something, e.g. action iphone_timer {"seconds":60}
     planner        make the planner unavailable / available
     perm <name>    toggle a permission: accessibility, screen_recording, input_monitoring
@@ -1235,7 +1235,7 @@ server.on('error', (error) => {
 });
 server.once('listening', () => {
   console.log(`
-  Aero mock Mac · ${MAC_NAME}
+  Hench mock Mac · ${MAC_NAME}
   Listening     wss://0.0.0.0:${port}/v1
   Fingerprint   ${fingerprint}`);
   printPairing();

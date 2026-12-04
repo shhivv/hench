@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { CLOUD_HOST, isAway } from '@/link/cloud';
 
-import { foldThread, type ChatItem } from './fold';
+import { foldThread, holdDelivered, type ChatItem } from './fold';
 import { selectPendingApprovals, useLink, type OutboxMessage, type PendingApproval } from './store';
 
 const NO_EVENTS: readonly never[] = [];
@@ -16,7 +16,23 @@ export function useChatItems(threadId: string): ChatItem[] {
   const events = useLink((state) => state.events[threadId] ?? NO_EVENTS);
   const outbox = useLink((state) => state.outbox[threadId] ?? NO_MESSAGES);
   const [stabilize] = useState(stabilizer);
-  return useMemo(() => stabilize(foldThread(events, outbox)), [events, outbox, stabilize]);
+  const folded = useMemo(() => stabilize(foldThread(events, outbox)), [events, outbox, stabilize]);
+  return useDeliveredBeat(folded);
+}
+
+/** "Delivered", then "Read": holds a just-sent message's receipt at "Delivered" for a beat (`holdDelivered`). */
+function useDeliveredBeat(items: ChatItem[]): ChatItem[] {
+  const deliveredAt = useLink((state) => state.deliveredAt);
+  const [released, setReleased] = useState<ReadonlySet<string>>(() => new Set());
+  const shown = useMemo(() => holdDelivered(items, deliveredAt, released), [items, deliveredAt, released]);
+  const key = shown.held?.key;
+  const until = shown.held?.until;
+  useEffect(() => {
+    if (key === undefined || until === undefined) return;
+    const timer = setTimeout(() => setReleased((before) => new Set(before).add(key)), Math.max(0, until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [key, until]);
+  return shown.items;
 }
 
 /** Keeps the identity of items that didn't change since the last fold. */
@@ -88,14 +104,14 @@ export function useAttention(): Attention | null {
   if (phase === 'revoked') {
     return {
       kind: 'revoked',
-      message: `${macName} no longer accepts this iPhone. Set up Aero again to keep texting it.`,
+      message: `${macName} no longer accepts this iPhone. Set up Hench again to keep texting it.`,
     };
   }
   if (phase === 'offline') {
-    return { kind: 'offline', message: `${lastError ?? `Aero can’t reach ${macName}.`} ${OFFLINE_NOTE}` };
+    return { kind: 'offline', message: `${lastError ?? `Hench can’t reach ${macName}.`} ${OFFLINE_NOTE}` };
   }
   if (phase === 'online' && away) {
-    return { kind: 'offline', message: `${macName} seems to be asleep or offline. Aero gets your messages once it’s back.` };
+    return { kind: 'offline', message: `${macName} seems to be asleep or offline. Hench gets your messages once it’s back.` };
   }
   if (phase !== 'online' || !status) return null;
   if (!status.planner.available || !status.planner.signed_in) {
@@ -104,8 +120,8 @@ export function useAttention(): Attention | null {
       message:
         status.planner.detail ??
         (status.planner.available
-          ? 'Claude Code is signed out on your computer. Sign in to it there so Aero can answer.'
-          : 'Claude Code isn’t set up on your computer, so Aero can’t answer yet.'),
+          ? 'Claude Code is signed out on your computer. Sign in to it there so Hench can answer.'
+          : 'Claude Code isn’t set up on your computer, so Hench can’t answer yet.'),
     };
   }
   return null;

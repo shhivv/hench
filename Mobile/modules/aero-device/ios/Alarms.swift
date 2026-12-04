@@ -125,7 +125,7 @@ enum AlarmKitAlarms {
       throw DeviceException("limit", "This iPhone has as many alarms as it can hold.")
     } catch {
       if AlarmManager.shared.authorizationState != .authorized {
-        throw DeviceException("denied", "Aero isn't allowed to set timers and alarms.")
+        throw DeviceException("denied", "Hench isn't allowed to set timers and alarms.")
       }
       throw DeviceException("failed", error.localizedDescription)
     }

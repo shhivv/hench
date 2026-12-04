@@ -119,5 +119,5 @@ public class AeroCloudModule: Module {
 }
 
 final class CloudNotStartedException: Exception, @unchecked Sendable {
-  override var reason: String { "Aero Cloud hasn't started." }
+  override var reason: String { "Hench Cloud hasn't started." }
 }

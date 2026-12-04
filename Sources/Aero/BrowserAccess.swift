@@ -82,10 +82,10 @@ enum BrowserAccess {
         let allowed = all.filter { $0.status == .granted }.map(\.browser.name)
         let refused = all.filter { $0.status == .denied }.map(\.browser.name)
         if !refused.isEmpty {
-            return (false, "\(list(refused)) refused. Allow Aero in Privacy & Security › Automation")
+            return (false, "\(list(refused)) refused. Allow Hench in Privacy & Security › Automation")
         }
         if allowed.count == all.count { return (true, "\(list(allowed)) allowed") }
-        return (false, "So Aero can use your browser while you're away")
+        return (false, "So Hench can use your browser while you're away")
     }
 
     private static func list(_ names: [String]) -> String {

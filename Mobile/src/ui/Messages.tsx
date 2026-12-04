@@ -8,8 +8,8 @@ import { type, usePalette } from './theme';
 export function UserBubble({ event }: { event: UserEvent }) {
   const colors = usePalette();
   return (
-    <View style={[styles.bubble, { backgroundColor: colors.accent }]}>
-      <Text style={[type.body, { color: colors.onAccent }]} selectable>
+    <View style={[styles.bubble, { backgroundColor: colors.myBubble }]}>
+      <Text style={[type.body, { color: colors.onMyBubble }]} selectable>
         {event.text}
       </Text>
     </View>

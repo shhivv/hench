@@ -8,7 +8,7 @@ import XCTest
 /// A TextEdit instance of the test's own, on a temporary document, found by pid and document. Other tests on
 /// this Mac run their own TextEdit instances at the same time; this never touches theirs or the user's.
 final class LiveTextEdit {
-    static let text = "Aero parking probe 4821"
+    static let text = "Hench parking probe 4821"
 
     let pid: Int32
     let windowID: UInt32

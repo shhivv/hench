@@ -175,7 +175,7 @@ public struct LinkThread: Codable, Hashable, Sendable {
     }
 
     public static func main(now: Int64 = LinkClock.nowMs()) -> LinkThread {
-        LinkThread(id: mainID, title: "Aero", kind: "main", now: now)
+        LinkThread(id: mainID, title: "Hench", kind: "main", now: now)
     }
 
     public static func proactive(now: Int64 = LinkClock.nowMs()) -> LinkThread {

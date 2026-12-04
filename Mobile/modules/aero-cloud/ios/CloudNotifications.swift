@@ -66,7 +66,7 @@ final class CloudNotifications: NSObject, UNUserNotificationCenterDelegate, @unc
       options: [.firesOnRecordCreation])
     subscription.zoneID = CloudSync.zoneID
     let info = CKSubscription.NotificationInfo()
-    info.title = "Aero"
+    info.title = "Hench"
     info.alertBody = "New message"
     info.soundName = "default"
     info.shouldSendMutableContent = true

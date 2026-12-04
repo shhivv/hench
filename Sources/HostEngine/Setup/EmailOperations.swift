@@ -21,7 +21,7 @@ enum EmailOperations {
 
         registry.register(OperationSpec(
             name: "email_status", title: "Check email",
-            description: "Whether email works: Mail on this computer, whether Aero may use it, and its accounts with their addresses and mailbox names (for email_search). Call it when unsure, or after another email tool failed.",
+            description: "Whether email works: Mail on this computer, whether Hench may use it, and its accounts with their addresses and mailbox names (for email_search). Call it when unsure, or after another email tool failed.",
             inputSchema: Schema.object([:]), opClass: .data, group: .data, readOnly: true
         )) { args, context in
             try await context.authorize(PolicyRequest(op: "email_status", opClass: .data, args: args.values, target: mailTarget))

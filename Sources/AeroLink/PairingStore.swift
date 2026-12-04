@@ -68,11 +68,11 @@ public final class PairingStore: @unchecked Sendable {
             try checkNotBlocked(address)
             guard let open = code, open.expires > now() else {
                 recordFailure(address)
-                throw LinkError("pairing_expired", "This pairing code has expired. Show a new one in Aero on the computer.")
+                throw LinkError("pairing_expired", "This pairing code has expired. Show a new one in Hench on the computer.")
             }
             guard constantTimeEqual(open.value, presented) else {
                 recordFailure(address)
-                throw LinkError("pairing_expired", "This pairing code is not the one Aero is showing. Scan it again.")
+                throw LinkError("pairing_expired", "This pairing code is not the one Hench is showing. Scan it again.")
             }
             guard let id = device["id"] as? String, !id.isEmpty, id.count <= 100 else { throw LinkError.invalid("The device has no id") }
             code = nil

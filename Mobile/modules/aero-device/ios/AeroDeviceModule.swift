@@ -90,6 +90,6 @@ public class AeroDeviceModule: Module {
   }
 
   private static var unsupported: Exception {
-    DeviceException("unsupported", "Timers and alarms from Aero need iOS 26 or later.")
+    DeviceException("unsupported", "Timers and alarms from Hench need iOS 26 or later.")
   }
 }

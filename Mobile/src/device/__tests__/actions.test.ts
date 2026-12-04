@@ -178,7 +178,7 @@ describe('permission', () => {
     mockDevice.status.alarms = 'notDetermined';
     expect(failure(await run('iphone_timer', { seconds: 60 }, false))).toEqual({
       code: 'permission_denied',
-      message: expect.stringContaining('next time they open Aero'),
+      message: expect.stringContaining('next time they open Hench'),
     });
     expect(mockDevice.prompts).toEqual([]);
     expect(mockDevice.wanted).toEqual(['alarms']);
@@ -276,7 +276,7 @@ describe('anything else', () => {
     mockDevice.present = false;
     expect(failure(await run('iphone_timer', { seconds: 60 }))).toEqual({
       code: 'unsupported',
-      message: expect.stringContaining('updating Aero'),
+      message: expect.stringContaining('updating Hench'),
     });
   });
 });

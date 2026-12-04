@@ -22,7 +22,7 @@ extension OCR {
         context.fill(CGRect(x: 0, y: 0, width: 240, height: 48))
         let attributes = [kCTFontAttributeName: CTFontCreateWithName("Helvetica" as CFString, 24, nil),
                           kCTForegroundColorAttributeName: CGColor(gray: 0, alpha: 1)] as CFDictionary
-        guard let text = CFAttributedStringCreate(nil, "Aero 42" as CFString, attributes) else { return nil }
+        guard let text = CFAttributedStringCreate(nil, "Hench 42" as CFString, attributes) else { return nil }
         context.textPosition = CGPoint(x: 10, y: 15)
         CTLineDraw(CTLineCreateWithAttributedString(text), context)
         return context.makeImage()

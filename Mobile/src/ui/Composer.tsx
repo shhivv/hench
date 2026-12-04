@@ -67,7 +67,7 @@ export const Composer = forwardRef<
 
   const bottom = keyboardOpen ? 8 : Math.max(insets.bottom, 10);
   // The send button lights up as there's something to send.
-  const sendColor = canSend ? colors.accent : colors.fill;
+  const sendColor = canSend ? colors.myBubble : colors.fill;
   const sendLight = useAnimatedStyle(() => ({ backgroundColor: withTiming(sendColor, { duration: 150 }) }));
 
   return (
@@ -81,7 +81,7 @@ export const Composer = forwardRef<
           placeholderTextColor={colors.secondaryLabel}
           multiline
           style={[type.body, styles.input, { color: colors.label }]}
-          accessibilityHint={offline ? 'Aero is offline. You can type, and send once it’s back.' : undefined}
+          accessibilityHint={offline ? 'Hench is offline. You can type, and send once it’s back.' : undefined}
           submitBehavior="newline"
         />
         <Swap state={showStop ? 'stop' : 'send'}>
@@ -91,8 +91,8 @@ export const Composer = forwardRef<
               onPress={stop}
               disabled={stopping}
               accessibilityRole="button"
-              accessibilityLabel="Stop Aero"
-              accessibilityHint="Stops what Aero is doing in this conversation"
+              accessibilityLabel="Stop Hench"
+              accessibilityHint="Stops what Hench is doing in this conversation"
               hitSlop={8}
               style={[styles.button, { backgroundColor: colors.label, opacity: stopping ? 0.5 : 1 }]}
             >
@@ -109,7 +109,7 @@ export const Composer = forwardRef<
               hitSlop={8}
               style={[styles.button, sendLight]}
             >
-              <Icon name="arrow.up" size={16} weight="bold" color={canSend ? colors.onAccent : colors.background} />
+              <Icon name="arrow.up" size={16} weight="bold" color={canSend ? colors.onMyBubble : colors.background} />
             </PressableScale>
           )}
         </Swap>

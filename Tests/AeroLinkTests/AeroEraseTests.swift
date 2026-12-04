@@ -90,7 +90,7 @@ final class AeroEraseTests: XCTestCase {
 
         XCTAssertNil(CFPreferencesCopyValue("TextsFirst" as CFString, domain as CFString, user, host))
         XCTAssertEqual(CFPreferencesCopyValue("AskedMacOSForScreenRecording" as CFString, domain as CFString, user, host) as? String,
-                       "signature", "what Aero noted about macOS stays, as macOS's own records do")
+                       "signature", "what Hench noted about macOS stays, as macOS's own records do")
     }
 
     func testErasingTwiceIsFine() {

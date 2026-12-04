@@ -1,10 +1,10 @@
-# Aero SDK
+# Hench SDK
 
-Aero SDK is the action layer under Aero, and the way other apps act on the Mac through it: any planner or app
+Hench SDK is the action layer under Hench, and the way other apps act on the Mac through it: any planner or app
 (Claude, a phone app, later an on-device model) hands it bounded tasks. It does each step through
 the most semantic channel the Mac offers, checks the end state itself, and records what it changed so the run
-can be cleaned up and undone. It is not a planner and not a chat app: Aero, the personal assistant, is one of its
-clients. In these docs, "the host" means Aero SDK running in a process.
+can be cleaned up and undone. It is not a planner and not a chat app: Hench, the personal assistant, is one of its
+clients. In these docs, "the host" means Hench SDK running in a process.
 
 ## Modules
 
@@ -21,27 +21,27 @@ clients. In these docs, "the host" means Aero SDK running in a process.
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `AeroSDK` | The MCP server other apps connect to (`AeroServer`): every operation and the task tools, wired to the engine. |
 | `aero-sdk` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
-| `AeroBrowser` | Aero's own browser: one WebKit page in the app, off screen, with its own persistent sign-ins (a `WKWebsiteDataStore` of its own), read and driven by a page script in its own JavaScript world. The `web_*` operations. |
-| `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, Aero Cloud through the person's iCloud, Claude (through Claude Code or the Claude API), approvals relayed to the phone, the live view, texting first. |
-| `Aero` | The app: the personal assistant's Mac side. It runs Aero Link and hosts Aero SDK, so the SDK runs under the app's permissions; its window shows what Aero did on the Mac (following the conversation in-process); `Aero mcp` is the bridge other apps start. |
+| `AeroBrowser` | Hench's own browser: one WebKit page in the app, off screen, with its own persistent sign-ins (a `WKWebsiteDataStore` of its own), read and driven by a page script in its own JavaScript world. The `web_*` operations. |
+| `AeroLink` | The iPhone app's link to the Mac (docs/aero-link.md): pairing, WebSocket over pinned TLS, Hench Cloud through the person's iCloud, Claude (through Claude Code or the Claude API), approvals relayed to the phone, the live view, texting first. |
+| `Hench` | The app: the personal assistant's Mac side. It runs Hench Link and hosts Hench SDK, so the SDK runs under the app's permissions; its window shows what Hench did on the Mac (following the conversation in-process); `Hench mcp` is the bridge other apps start. |
 
-Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Aero`.
+Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `AeroSDK` ← `Hench`.
 `Mac*` modules never import each other; when one needs another's work (MacAX needs input for a click with no
 accessibility action), it takes a `HostKit` protocol (`InputDelivering`, `LedgerRecorder`) that the engine supplies.
 
 ## Running it
 
-Aero SDK always runs inside the signed Aero app, where macOS has granted Accessibility, Screen Recording and the rest
-to Aero. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
+Hench SDK always runs inside the signed Hench app, where macOS has granted Accessibility, Screen Recording and the rest
+to Hench. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
 standard input and output and the app's socket (`~/Library/Application Support/Aero/SDK/mcp.sock`, mode 0600), and
 starts the app with `--host` (no windows, no Dock icon) when it is not running. The socket accepts only processes
 of the same user signed by the app's own team.
 
 ```sh
 # Claude Code
-claude mcp add aero -- "/path/to/Aero.app/Contents/MacOS/Aero" mcp
+claude mcp add aero -- "/path/to/Hench.app/Contents/MacOS/Hench" mcp
 # Any MCP client: the command is the same
-"/path/to/Aero.app/Contents/MacOS/Aero" mcp
+"/path/to/Hench.app/Contents/MacOS/Hench" mcp
 ```
 
 For development, `swift build --product aero-sdk` and `.build/debug/aero-sdk mcp` run the host in the
@@ -66,25 +66,26 @@ direct call do the same thing under the same policy.
 Email goes through the Mail app on the Mac, with whatever accounts the person added there (Gmail, iCloud, work), so
 no hosted service is involved. The host runs fixed AppleScript against Mail's scripting dictionary in its own process,
 which holds the Automation permission for Mail, never Mail's window; Mail is started hidden when a call needs it.
-`email_status` says whether Mail is installed and running, whether Aero may control it, and lists its accounts and
+`email_status` says whether Mail is installed and running, whether Hench may control it, and lists its accounts and
 mailboxes. `email_search` filters in Mail with one `whose` clause per mailbox (every inbox by default; the last 30 days
 unless `since` says otherwise; sender, subject or body; unread only), returns the newest first with a short preview,
 and gives each message an id built from its mailbox and Message-ID header, which `email_read` (headers, plain-text
 body, attachment names), `email_reply` and `email_draft` take. `email_send` and `email_reply` carry the send risk and
 wait for the person's approval, which names the account it goes out from and shows the recipients, subject and first
-line; drafts send nothing. Nothing makes macOS ask for consent: when Aero isn't allowed to control Mail, or Mail has no
-account, calls fail saying what the person should do (allow Mail in Aero's settings or System Settings › Privacy &
+line; drafts send nothing. Nothing makes macOS ask for consent: when Hench isn't allowed to control Mail, or Mail has no
+account, calls fail saying what the person should do (allow Mail in Hench's settings or System Settings › Privacy &
 Security › Automation; add the account in Mail). `MailWatcher` looks for new mail in the inboxes every minute while
-Mail runs, for messages Aero starts itself, keeping its watermark in Aero's support folder.
+Mail runs, for messages Hench starts itself, keeping its watermark in Hench's support folder.
 
-The Aero app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
-`about`; `kind` `reminder` or `check`), `list` and `cancel` (`id`), kept in Aero's support folder. When one is due,
-Aero texts the person (see aero-proactive.md). The terminal host has no way to text anyone, so it doesn't offer it.
+The Hench app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
+`about`; `kind` `reminder` or `check`), `list` and `cancel` (`id`), kept in Hench's support folder. When one is due,
+Hench texts the person (see aero-proactive.md). The terminal host has no way to text anyone, so it doesn't offer it.
 It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
-that can only be done in a window; Aero texts the person and starts the planner again once it's unlocked (see
-aero-link.md, "When the computer is locked").
+that can only be done in a window; Hench texts the person and starts the planner again once it's unlocked (see
+aero-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench` or `theirs`), which a planner
+calls once the person says which browser to always use for websites (see aero-link.md, "Which browser").
 
-The Aero app also offers its own browser (module `AeroBrowser`), which needs no screen and never shows anything:
+The Hench app also offers its own browser (module `AeroBrowser`), which needs no screen and never shows anything:
 `web_open` (http or https), `web_read` (the page as compact text: words, headings, and each control as
 `[e12] button "Send"` with its value; long pages in parts, `from` the last `next`), `web_click`, `web_type` (`submit`
 presses Return), `web_select` (a list's option by label or value), `web_scroll` (screens, or a ref into view),
@@ -92,7 +93,7 @@ presses Return), `web_select` (a list's option by label or value), `web_scroll` 
 false. Refs last while the page does; a ref from a page that has gone fails `stale_state`. Password fields, fields
 marked `one-time-code` or `cc-number`/`cc-csc`/`cc-exp`, and fields a sign-in filled only ever read as `(filled)` or
 `(empty)`, and `web_type` refuses a password field (`policy_denied`): the person signs in from their iPhone
-(`request_sign_in`, aero-link.md), or else in the browser's window (Window › Aero's Browser, or Settings). Reading is `observe`; acting is `act` aimed at "Aero's browser", so the
+(`request_sign_in`, aero-link.md), or else in the browser's window (Window › Hench's Browser, or Settings). Reading is `observe`; acting is `act` aimed at "Hench's browser", so the
 usual policy and approvals apply: a click or Return that submits a form is judged by the control's label, the form's
 name and where it goes (`/checkout`, `/send`, `delete-account`), and the submit button's label, with "book", "book
 now", "reserve" and "confirm booking" counted as `purchase`; any other click by its label alone. Pages keep running
@@ -122,7 +123,7 @@ used the Mac since. `cleanup: restore` undoes what should not outlive the task; 
 `keep` leaves the changes; `undo_task` undoes chosen entries later. Whatever the mode, a parked window always goes
 back, the user's focus and clipboard are restored, and nothing is left on the virtual display. When a planner
 disconnects, its session is cleaned up as `keep`. Actions policy holds back wait for the person, in a panel on the Mac
-that takes no focus or on a paired iPhone; the planner that started a task can never approve it. In the Aero app, a
+that takes no focus or on a paired iPhone; the planner that started a task can never approve it. In the Hench app, a
 risky action the planner did not allow asks the person instead of failing (the terminal host, `aero-sdk`, refuses it).
 A click by coordinates is judged by the control under the point, as an act click is. Administrators configure all of this
 with managed preferences (see aero-sdk-config.md).
@@ -146,7 +147,7 @@ global screen points (`HostKit.Point`, top-left origin).
   unavoidable, bound it and say why.
 - Anything that changes the Mac reports a `LedgerEntry` with an `Undo` when it can be reversed.
 - Never log secrets or screen contents to the unified log (`HostLog`). The audit log and traces redact.
-- Never drive Terminal apps, Aero itself, or security prompts (SecurityAgent, loginwindow, TCC dialogs).
+- Never drive Terminal apps, Hench itself, or security prompts (SecurityAgent, loginwindow, TCC dialogs).
 - Comments say why, not what. Keep public APIs small and documented with one-line `///` comments.
 
 ## Tests

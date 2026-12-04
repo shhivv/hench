@@ -29,7 +29,7 @@ final class ClaudeAPIHarnessTests: XCTestCase {
     /// Runs one turn and gathers its updates.
     private func turn(_ harness: ClaudeAPIHarness, _ text: String, session: String = "s1", resume: Bool = false,
                       onUpdate: ((PlannerUpdate, PlannerRun) -> Void)? = nil) async throws -> (updates: [PlannerUpdate], failure: String?, run: PlannerRun) {
-        let run = try harness.start(text, instructions: "You are Aero.", session: session, resume: resume)
+        let run = try harness.start(text, instructions: "You are Hench.", session: session, resume: resume)
         var updates: [PlannerUpdate] = []
         for await update in run.updates {
             updates.append(update)
@@ -70,7 +70,7 @@ final class ClaudeAPIHarnessTests: XCTestCase {
         let body = requests[0].body
         XCTAssertEqual(body["model"], "claude-opus-5-5")
         XCTAssertEqual(body["stream"], true)
-        XCTAssertEqual(body["system"]?[0]?["text"], "You are Aero.")
+        XCTAssertEqual(body["system"]?[0]?["text"], "You are Hench.")
         XCTAssertEqual(body["thinking"], ["type": "adaptive", "display": "updates"])
         XCTAssertEqual(body["cache_control"], ["type": "ephemeral"])
         XCTAssertEqual(body["tools"]?.arrayValue?.compactMap { $0["name"]?.stringValue }, ["apps", "web_search", "web_fetch"])
@@ -119,7 +119,7 @@ final class ClaudeAPIHarnessTests: XCTestCase {
         StubAPI.reset()
         StubAPI.queue(.status(401, #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#))
         let refused = try await turn(harness(), "hello", session: "s2")
-        XCTAssertEqual(refused.failure, "Claude didn't accept Aero's key. Check it in Aero on your computer.")
+        XCTAssertEqual(refused.failure, "Claude didn't accept Hench's key. Check it in Hench on your computer.")
         XCTAssertEqual(StubAPI.requests.count, 1, "a refused key isn't retried")
 
         let none = harness(key: nil)
@@ -149,6 +149,32 @@ final class ClaudeAPIHarnessTests: XCTestCase {
         XCTAssertEqual(last.first?["type"], "tool_result", "the call that was stopped still has its result")
         XCTAssertEqual(last.first?["is_error"], true)
         XCTAssertEqual(last.last, ["type": "text", "text": "Never mind"], "and the next message joins it")
+    }
+
+    func testTextsSentDuringATurnReachClaudeBeforeItsNextStep() async throws {
+        // With a tool call: the text goes with its result.
+        StubAPI.queue(.stream(SSE.message("m1", [.tool("tu1", "apps", ["{}"])], stop: "tool_use")))
+        StubAPI.queue(.stream(SSE.message("m2", [.text(["Just reminders, then."])], stop: "end_turn")))
+        let harness = harness()
+        let run = try harness.start("Check my apps", instructions: "You are Hench.", session: "s1", resume: false)
+        XCTAssertTrue(run.steer("actually, just reminders"))
+        for await _ in run.updates {}
+        let failure = await run.ended()
+        XCTAssertNil(failure)
+        XCTAssertFalse(run.steer("too late"), "a turn that has ended takes no more: the message waits for the next")
+        let joined = StubAPI.requests[1].body["messages"]?.arrayValue?.last?["content"]?.arrayValue ?? []
+        XCTAssertEqual(joined.first?["type"], "tool_result")
+        XCTAssertEqual(joined.last, ["type": "text", "text": "actually, just reminders"])
+
+        // With none: one more round, rather than waiting for the next turn.
+        StubAPI.queue(.stream(SSE.message("m3", [.text(["Sure."])], stop: "end_turn")))
+        StubAPI.queue(.stream(SSE.message("m4", [.text(["You're welcome."])], stop: "end_turn")))
+        let next = try harness.start("hello", instructions: "You are Hench.", session: "s1", resume: true)
+        XCTAssertTrue(next.steer("and thanks"))
+        for await _ in next.updates {}
+        XCTAssertEqual(StubAPI.requests.count, 4)
+        XCTAssertEqual(StubAPI.requests[3].body["messages"]?.arrayValue?.last?["content"]?.arrayValue?.last,
+                       ["type": "text", "text": "and thanks"])
     }
 
     func testALongConversationIsSummarizedBeforeTheNextTurn() async throws {

@@ -22,7 +22,7 @@ public final class AeroServer: @unchecked Sendable {
         self.host = host
         self.asksForRisks = asksForRisks
         self.approvalTimeout = approvalTimeout
-        var configuration = MCPServer.Configuration(name: "aero-sdk", version: AeroServer.version, title: "Aero SDK",
+        var configuration = MCPServer.Configuration(name: "aero-sdk", version: AeroServer.version, title: "Hench SDK",
                                                     instructions: AeroServer.instructions)
         configuration.serialScope = .server
         server = MCPServer(configuration: configuration)
@@ -60,7 +60,7 @@ public final class AeroServer: @unchecked Sendable {
     }
 
     static let instructions = """
-    Aero SDK acts on this Mac for you, in the background: the user's pointer, front app and windows stay as they are.
+    Hench SDK acts on this Mac for you, in the background: the user's pointer, front app and windows stay as they are.
 
     Hand it whole tasks with run_task: a goal, the steps (each an operation below, with arguments), the checks that prove \
     the task is done, and the risks it may take (delete, send, purchase, close). The host runs each step through the most \

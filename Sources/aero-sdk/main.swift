@@ -77,7 +77,7 @@ case "serve":
 case "bridge":
     runWithMainLoop {
         let socket = option("--socket", in: arguments) ?? UnixSocketServer.defaultPath
-        await MCPBridge.run(socketPath: socket, startHost: MCPBridge.launchApp(option("--app", in: arguments) ?? "Aero"))
+        await MCPBridge.run(socketPath: socket, startHost: MCPBridge.launchApp(option("--app", in: arguments) ?? "Hench"))
         return 0
     }
 case "status":

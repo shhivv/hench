@@ -1,3 +1,4 @@
+import AeroLink
 import AppKit
 import Foundation
 import HostEngine
@@ -42,18 +43,18 @@ if launchArguments.first == "claude-key" {
         }
         do {
             try KeychainHelper.saveClaudeKey(key)
-            print("Saved. Restart Aero to think with the Claude API instead of Claude Code.")
+            print("Saved. Restart Hench to think with the Claude API instead of Claude Code.")
         } catch {
             FileHandle.standardError.write(Data("\(error)\n".utf8))
             exit(1)
         }
     case "clear":
         KeychainHelper.deleteClaudeKey()
-        print("Cleared. Restart Aero to think with Claude Code again.")
+        print("Cleared. Restart Hench to think with Claude Code again.")
     case "status":
-        print(KeychainHelper.claudeKey() == nil ? "No key: Aero thinks with Claude Code." : "A key is saved: Aero thinks with the Claude API.")
+        print(KeychainHelper.claudeKey() == nil ? "No key: Hench thinks with Claude Code." : "A key is saved: Hench thinks with the Claude API.")
     default:
-        FileHandle.standardError.write(Data("Usage: Aero claude-key set|clear|status (set reads the key from standard input)\n".utf8))
+        FileHandle.standardError.write(Data("Usage: Hench claude-key set|clear|status (set reads the key from standard input)\n".utf8))
         exit(2)
     }
     exit(0)
@@ -61,6 +62,7 @@ if launchArguments.first == "claude-key" {
 
 // "Erase everything" (Settings) erased Aero's copy in iCloud and left the rest to the app's next launch, before
 // anything opens a file. Only the app does it: the bridge and claude-key never touch Aero's data.
+if AeroHome.moveFromOldName() { Log.info("Moved ~/Aero to ~/Hench") }
 if HostRuntime.finishErase() { Log.info("Erased everything") }
 HostLaunch.headless = launchArguments.contains("--host")
 AeroApp.main()

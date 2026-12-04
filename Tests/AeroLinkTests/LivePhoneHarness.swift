@@ -20,7 +20,7 @@ final class LivePhoneHarness: XCTestCase {
         let host = ActionHost(options: .init(supportDirectory: directory.appendingPathComponent("support"), loadSettings: false,
                                              startKillSwitch: false, persistTasks: false))
         let link = LinkCoordinator(host: host, identity: try LinkTestSupport.ephemeralIdentity(), directory: directory.appendingPathComponent("link"),
-                                   aeroExecutable: root.appendingPathComponent("Aero.app/Contents/MacOS/Aero").path, version: "harness")
+                                   aeroExecutable: root.appendingPathComponent("Hench.app/Contents/MacOS/Hench").path, version: "harness")
         await link.start()
         for _ in 0..<300 where link.server.port == nil { try await Task.sleep(nanoseconds: 10_000_000) }
         let pairing = try XCTUnwrap(link.pairingLink(), "the link could not listen")

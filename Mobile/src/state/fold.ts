@@ -364,6 +364,33 @@ function withReceipt(items: ChatItem[], events: readonly Event[]): ChatItem[] {
   return items;
 }
 
+/** How long "Delivered" shows under a message you just sent before "Read" (and Hench's typing dots) take its place. */
+export const DELIVERED_BEAT_MS = 1_000;
+
+/**
+ * Messages' rhythm for a message you just sent: "Delivered" first, then "Read". Hench starts on a message at once, so
+ * without this "Delivered" would flash by. For a beat after the Mac's copy came back live (`deliveredAt`, this phone's
+ * clock), a "Read" receipt still says "Delivered" and the typing dots wait; `released` lists messages whose beat is
+ * over. Returns the message being held and when its beat ends, so the caller releases it then. A message loaded from
+ * history has no `deliveredAt`, and shows its receipt as it is.
+ */
+export function holdDelivered(
+  items: ChatItem[],
+  deliveredAt: Readonly<Record<string, number>>,
+  released: ReadonlySet<string>,
+): { items: ChatItem[]; held: { key: string; until: number } | null } {
+  let index = items.length - 1;
+  while (index >= 0 && !(items[index].type === 'mine' && (items[index] as MineItem).receipt)) index -= 1;
+  if (index < 0) return { items, held: null };
+  const mine = items[index] as MineItem;
+  const arrived = deliveredAt[mine.key];
+  if (mine.receipt !== 'read' || arrived === undefined || released.has(mine.key)) return { items, held: null };
+  const shown = items
+    .filter((item) => item.type !== 'typing')
+    .map((item): ChatItem => (item === mine ? { ...mine, receipt: 'delivered' } : item));
+  return { items: shown, held: { key: mine.key, until: arrived + DELIVERED_BEAT_MS } };
+}
+
 function mineItem(event: UserEvent): MineItem {
   return {
     type: 'mine',

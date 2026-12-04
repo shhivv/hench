@@ -88,8 +88,8 @@ export default function Computer() {
   const connection =
     phase === 'online'
       ? away
-        ? { word: 'Asleep or offline · Aero gets your messages once it’s back', color: colors.orange }
-        : { word: running ? `${connected} · Aero is working on it` : connected, color: colors.green }
+        ? { word: 'Asleep or offline · Hench gets your messages once it’s back', color: colors.orange }
+        : { word: running ? `${connected} · Hench is working on it` : connected, color: colors.green }
       : phase === 'connecting'
         ? { word: 'Connecting…', color: colors.orange }
         : { word: 'Offline', color: colors.tertiaryLabel };
@@ -125,7 +125,7 @@ export default function Computer() {
               ABOUT
             </Text>
             <View style={[styles.group, { backgroundColor: colors.card }]}>
-              <InfoRow label="Aero on the computer" value={status?.version ?? '—'} colors={colors} />
+              <InfoRow label="Hench on the computer" value={status?.version ?? '—'} colors={colors} />
               <InfoRow
                 label="Address"
                 value={address === CLOUD_HOST ? 'Through iCloud' : (address ?? '—')}
@@ -289,7 +289,7 @@ function Empty({ colors }: { colors: Palette }) {
       <Icon name="laptopcomputer" size={40} color={colors.tertiaryLabel} />
       <Text style={[type.headline, styles.center, { color: colors.label }]}>Nothing done on it yet</Text>
       <Text style={[type.subheadline, styles.center, { color: colors.secondaryLabel }]}>
-        When something you ask needs your computer (an email, an order, tidying files), Aero does it in your own apps,
+        When something you ask needs your computer (an email, an order, tidying files), Hench does it in your own apps,
         and it shows up here as it happens.
       </Text>
     </View>
@@ -352,8 +352,8 @@ function Permissions({
         style={[type.footnote, styles.footer, { color: missing.length > 0 ? colors.orange : colors.secondaryLabel }]}
       >
         {missing.length > 0
-          ? 'Aero can still talk, but needs these to use your computer. Allow them on the computer in System Settings › Privacy & Security.'
-          : 'Aero needs these to use your computer. Change them on the computer in System Settings › Privacy & Security.'}
+          ? 'Hench can still talk, but needs these to use your computer. Allow them on the computer in System Settings › Privacy & Security.'
+          : 'Hench needs these to use your computer. Change them on the computer in System Settings › Privacy & Security.'}
       </Text>
     </View>
   );

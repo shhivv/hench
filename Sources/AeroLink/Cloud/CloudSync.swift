@@ -131,7 +131,7 @@ public actor CloudSync: PhoneActionMailbox {
             repeating(every: timing.fetchEvery) { await $0.tick() },
             repeating(every: timing.renewEvery) { await $0.renew() },
         ]
-        let line = allows ? "Aero Cloud is on" : "Aero Cloud is on, with iPhones on this Apple ID not allowed"
+        let line = allows ? "Hench Cloud is on" : "Hench Cloud is on, with iPhones on this Apple ID not allowed"
         log.info("\(line, privacy: .public)")
     }
 
@@ -224,7 +224,7 @@ public actor CloudSync: PhoneActionMailbox {
 
     /// Tells the person something now: an `Alert` record, which their iPhone shows as a notification (title "Aero"
     /// unless given, body trimmed to 300 characters). `threadID` and `eventID` say where it leads in the conversation.
-    public func postAlert(title: String = "Aero", body: String, threadID: String = LinkThread.mainID, eventID: String = "") async {
+    public func postAlert(title: String = "Hench", body: String, threadID: String = LinkThread.mainID, eventID: String = "") async {
         guard allows, let record = alertRecord(title: title, body: body, threadID: threadID, eventID: eventID) else { return }
         enqueue(record)
         await flush()
@@ -246,7 +246,7 @@ public actor CloudSync: PhoneActionMailbox {
     private func alert(for event: LinkEvent, in threadID: String) -> CloudRecord? {
         let key = "\(threadID)/\(event.id)"
         guard state.alerted[key] == nil else { return nil }
-        var title = "Aero"
+        var title = "Hench"
         var body: String?
         var eventID = event.id
         switch (event.kind, event.status) {
@@ -258,7 +258,7 @@ public actor CloudSync: PhoneActionMailbox {
         case ("sign_in", "pending"?):
             // "Sign in to github.com", and why: never a value.
             title = event.title ?? title
-            body = event.detail ?? "Aero needs you to sign in."
+            body = event.detail ?? "Hench needs you to sign in."
         case ("task", "done"?):
             if let last = event.taskID.flatMap({ lastMessage[$0] }) {
                 body = last.text
@@ -267,7 +267,7 @@ public actor CloudSync: PhoneActionMailbox {
                 body = event.summary
             }
         case ("task", "failed"?):
-            body = event.error.map { "Aero couldn't finish: \($0)" } ?? "Aero couldn't finish that."
+            body = event.error.map { "Hench couldn't finish: \($0)" } ?? "Hench couldn't finish that."
         default:
             return nil
         }

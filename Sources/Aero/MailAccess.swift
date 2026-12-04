@@ -53,8 +53,8 @@ enum MailAccess {
         guard installedURL != nil else { return (true, "Mail isn't installed") }
         switch status() {
         case .granted: return (true, "Allowed")
-        case .denied: return (false, "Refused. Allow Aero in Privacy & Security › Automation")
-        default: return (false, "So Aero can read and send your email")
+        case .denied: return (false, "Refused. Allow Hench in Privacy & Security › Automation")
+        default: return (false, "So Hench can read and send your email")
         }
     }
 }

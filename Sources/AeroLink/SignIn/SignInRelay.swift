@@ -131,7 +131,7 @@ public actor SignInRelay {
             throw HostError("unavailable", "Signing in from their iPhone isn't set up on this computer.")
         }
         guard current == nil else {
-            throw HostError(.invalidArguments, "Aero is already waiting for them to sign in. Wait for that to end first.")
+            throw HostError(.invalidArguments, "Hench is already waiting for them to sign in. Wait for that to end first.")
         }
         let found = await filling.signInFields()
         let fields = found.map { form in SignInField.allCases.filter { field in
@@ -148,7 +148,7 @@ public actor SignInRelay {
                 """)
         }
         guard current == nil else {
-            throw HostError(.invalidArguments, "Aero is already waiting for them to sign in. Wait for that to end first.")
+            throw HostError(.invalidArguments, "Hench is already waiting for them to sign in. Wait for that to end first.")
         }
         let request = SignInRequest(id: UUID().uuidString.lowercased(), site: site, reason: Self.reason(reason), fields: fields,
                                     status: .pending, attempt: 1, note: nil,

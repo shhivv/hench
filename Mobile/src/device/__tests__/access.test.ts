@@ -15,7 +15,7 @@ beforeEach(() => {
   useAccess.setState({ alarms: 'notDetermined', location: 'notDetermined', wanted: [], loaded: false });
 });
 
-describe('the rows under Access in Aero’s details', () => {
+describe('the rows under Access in Hench’s details', () => {
   it('say how each is on this iPhone, with Allow or Settings when there’s something to do', () => {
     expect(accessRows({ alarms: 'authorized', location: 'notDetermined' }, true)).toEqual([
       { capability: 'alarms', label: 'Timers & Alarms', detail: 'Allowed on this iPhone', tone: 'ok' },
@@ -42,27 +42,27 @@ describe('the rows under Access in Aero’s details', () => {
   it('say an older build can’t, without buttons', () => {
     const rows = accessRows({ alarms: 'authorized', location: 'authorized' }, false);
     expect(rows.map((row) => [row.detail, row.action])).toEqual([
-      ['Needs a newer Aero', undefined],
-      ['Needs a newer Aero', undefined],
+      ['Needs a newer Hench', undefined],
+      ['Needs a newer Hench', undefined],
     ]);
   });
 });
 
-describe('the offer to allow what Aero needed while the app was closed', () => {
+describe('the offer to allow what Hench needed while the app was closed', () => {
   it('is there only for what’s still unanswered', () => {
     expect(allowOffer({ alarms: 'notDetermined', location: 'notDetermined', wanted: [] })).toBeNull();
     expect(allowOffer({ alarms: 'notDetermined', location: 'notDetermined', wanted: ['alarms'] })).toEqual({
       capabilities: ['alarms'],
-      title: 'Let Aero set timers and alarms?',
+      title: 'Let Hench set timers and alarms?',
       message: expect.stringContaining('while the app was closed'),
     });
     expect(allowOffer({ alarms: 'denied', location: 'notDetermined', wanted: ['alarms', 'location'] })).toMatchObject({
       capabilities: ['location'],
-      title: 'Let Aero use your location?',
+      title: 'Let Hench use your location?',
     });
     expect(
       allowOffer({ alarms: 'notDetermined', location: 'notDetermined', wanted: ['location', 'alarms'] }),
-    ).toMatchObject({ title: 'Let Aero set timers and use your location?' });
+    ).toMatchObject({ title: 'Let Hench set timers and use your location?' });
   });
 
   it('is kept across launches, and dropped once answered in Settings', async () => {

@@ -20,7 +20,7 @@ final class LiveClipboardTests: XCTestCase {
         print("[live] clipboard held \(original.items.count) items, \(original.byteCount) bytes, types \(original.items.map { $0.representations.map(\.type) })")
 
         let ledger = RecordingLedger()
-        let text = "Aero live clipboard test \(UUID().uuidString)"
+        let text = "Hench live clipboard test \(UUID().uuidString)"
         try clipboard.writeText(text, ledger: ledger)
         XCTAssertEqual(try clipboard.readText(), text)
 

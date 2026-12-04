@@ -9,7 +9,7 @@ final class LiveMemoryTests: XCTestCase {
     private func run(_ text: String, home: AeroHome, session: String, resume: Bool) async throws -> (tools: [String], answer: String) {
         let claude = try XCTUnwrap(ClaudeCode.locate(), "Claude Code is not installed")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let harness = ClaudeCodeHarness(aeroExecutable: root.appendingPathComponent("Aero.app/Contents/MacOS/Aero").path,
+        let harness = ClaudeCodeHarness(aeroExecutable: root.appendingPathComponent("Hench.app/Contents/MacOS/Hench").path,
                                         workingDirectory: home.root.appendingPathComponent(".planner"), override: claude)
         _ = await harness.check()
         let run = try harness.start(text, instructions: AeroInstructions.make(home: home), session: session, resume: resume)

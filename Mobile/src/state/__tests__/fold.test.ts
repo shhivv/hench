@@ -3,7 +3,9 @@ import type { Event, SignInEvent, StepEvent, TaskEvent } from '@/link/protocol';
 import {
   foldThread,
   formatClock,
+  DELIVERED_BEAT_MS,
   formatDuration,
+  holdDelivered,
   outcomeTitle,
   runningTaskId,
   runningWork,
@@ -272,7 +274,7 @@ describe('memory and the web', () => {
     app: undefined,
   });
 
-  it('puts what Aero remembered in one quiet line under its reply, and never makes it work on the Mac', () => {
+  it('puts what Hench remembered in one quiet line under its reply, and never makes it work on the Mac', () => {
     const items = foldThread([
       user('u1', 'Remember that Sam is vegetarian', { task_id: 'T1' }),
       task('T1', 'done', { ended_at: T0 + 2000 }),
@@ -335,11 +337,11 @@ describe('memory and the web', () => {
     ]);
   });
 
-  it('shows no work for a reminder being set, only what Aero says about it', () => {
+  it('shows no work for a reminder being set, only what Hench says about it', () => {
     const items = foldThread([
       user('u1', 'Remind me Friday at 9 to call Sam', { task_id: 'T1' }),
       task('T1', 'done', { ended_at: T0 + 2000 }),
-      { ...step('f1', 'T1', 'done', 'Aero', 'Reminder set for Friday 9:00'), tool: 'follow_up' },
+      { ...step('f1', 'T1', 'done', 'Hench', 'Reminder set for Friday 9:00'), tool: 'follow_up' },
       said('a1', 'T1', 'Will do, Friday at 9.'),
     ]);
     expect(shape(items)).toEqual(['mine', 'aero']);
@@ -355,19 +357,19 @@ describe('memory and the web', () => {
     'maps_directions',
     'weather',
   ])(
-    'shows no work for %s, only what Aero says about it',
+    'shows no work for %s, only what Hench says about it',
     (tool) => {
       const items = foldThread([
         user('u1', 'Set a timer for 10 minutes', { task_id: 'T1' }),
         task('T1', 'done', { ended_at: T0 + 2000 }),
-        { ...step('q1', 'T1', 'done', 'Aero', 'Doing it'), tool },
+        { ...step('q1', 'T1', 'done', 'Hench', 'Doing it'), tool },
         said('a1', 'T1', 'Timer set, 10 minutes.'),
       ]);
       expect(shape(items)).toEqual(['mine', 'aero']);
     },
   );
 
-  it('shows the dots again after a search finishes, until Aero answers', () => {
+  it('shows the dots again after a search finishes, until Hench answers', () => {
     const items = foldThread([
       user('u1', 'Weather in SF?', { task_id: 'T1' }),
       task('T1', 'running'),
@@ -390,7 +392,7 @@ describe('memory and the web', () => {
 });
 
 describe('queued messages', () => {
-  it('wait at the bottom, under the rest of Aero’s reply to what came before, with one line under the last', () => {
+  it('wait at the bottom, under the rest of Hench’s reply to what came before, with one line under the last', () => {
     const items = foldThread([
       user('u1', 'Email Sam', { task_id: 'T1' }),
       task('T1', 'running'),
@@ -405,7 +407,7 @@ describe('queued messages', () => {
     expect(third).toMatchObject({ state: 'queued', showStatus: true, position: 'last' });
   });
 
-  it('stay under Aero’s typing for the message before', () => {
+  it('stay under Hench’s typing for the message before', () => {
     const items = foldThread([
       user('u1', 'hey', { task_id: 'T1' }),
       task('T1', 'running'),
@@ -483,13 +485,13 @@ describe('receipts', () => {
     expect(receipts(foldThread([user('u1', 'hey')]))).toEqual(['delivered']);
   });
 
-  it('say Read once Aero has started on it, over its typing dots', () => {
+  it('say Read once Hench has started on it, over its typing dots', () => {
     const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running')]);
     expect(shape(items)).toEqual(['mine', 'typing']);
     expect(receipts(items)).toEqual(['read']);
   });
 
-  it('go away once Aero’s reply shows, in words or work', () => {
+  it('go away once Hench’s reply shows, in words or work', () => {
     const words = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', 'Hi')]);
     expect(receipts(words)).toEqual(['-']);
     const work = foldThread([
@@ -521,6 +523,41 @@ describe('receipts', () => {
     expect(receipts(queued)).toEqual(['-', '-']);
     const sending = foldThread([], [{ localId: 'l1', threadId: 'main', text: 'hi', at: T0, state: 'sending' }]);
     expect(receipts(sending)).toEqual(['-']);
+  });
+});
+
+describe('a just-sent message', () => {
+  const receipts = (items: ChatItem[]) =>
+    (items.filter((item) => item.type === 'mine') as MineItem[]).map((item) => item.receipt ?? '-');
+  const read = () => foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running')]);
+
+  it('says Delivered for a beat, with no typing dots, before Read', () => {
+    const { items, held } = holdDelivered(read(), { u1: T0 }, new Set());
+    expect(receipts(items)).toEqual(['delivered']);
+    expect(shape(items)).toEqual(['mine']);
+    expect(held).toEqual({ key: 'u1', until: T0 + DELIVERED_BEAT_MS });
+  });
+
+  it('says Read, over the typing dots, once its beat is over', () => {
+    const { items, held } = holdDelivered(read(), { u1: T0 }, new Set(['u1']));
+    expect(receipts(items)).toEqual(['read']);
+    expect(shape(items)).toEqual(['mine', 'typing']);
+    expect(held).toBeNull();
+  });
+
+  it('holds nothing while it is only Delivered, or for a message from history', () => {
+    const delivered = foldThread([user('u1', 'hey', { task_id: 'T1' })]);
+    expect(holdDelivered(delivered, { u1: T0 }, new Set()).held).toBeNull();
+    const history = holdDelivered(read(), {}, new Set());
+    expect(receipts(history.items)).toEqual(['read']);
+    expect(history.held).toBeNull();
+  });
+
+  it('leaves the list as it is once Hench replies', () => {
+    const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', 'Hi')]);
+    const shown = holdDelivered(items, { u1: T0 }, new Set());
+    expect(shown.items).toBe(items);
+    expect(shown.held).toBeNull();
   });
 });
 
@@ -615,7 +652,7 @@ describe('signing in', () => {
     title: 'Waiting for you to sign in',
   });
 
-  it('asks with a card where Aero asked, not as a step, and shows no typing dots while it waits', () => {
+  it('asks with a card where Hench asked, not as a step, and shows no typing dots while it waits', () => {
     const items = foldThread([
       user('u1', 'Check my GitHub notifications', { task_id: 'T1' }),
       task('T1', 'running'),
@@ -637,7 +674,7 @@ describe('signing in', () => {
     expect(shape(items)).toEqual(['mine', 'aero', 'sign_in', 'typing']);
   });
 
-  it('counts as Aero’s reply, so the message above shows no receipt', () => {
+  it('counts as Hench’s reply, so the message above shows no receipt', () => {
     const items = foldThread([user('u1', 'Check GitHub', { task_id: 'T1' }), task('T1', 'running'), signIn('pending')]);
     expect(find(items, 'mine').receipt).toBeUndefined();
   });

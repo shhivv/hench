@@ -274,7 +274,7 @@ public actor ProactiveEngine {
             try await coordinator.post(text)
             return true
         } catch {
-            log.error("Could not post a text of Aero's own: \(String(describing: error), privacy: .public)")
+            log.error("Could not post a text of Hench's own: \(String(describing: error), privacy: .public)")
             return false
         }
     }
@@ -327,7 +327,7 @@ public actor ProactiveEngine {
         switch work {
         case .mail(let all, _):
             let shown = all.suffix(Self.mailPerTurn)
-            var lines = ["[From Aero, not from them: new email came in, oldest first."]
+            var lines = ["[From Hench, not from them: new email came in, oldest first."]
             if all.count > shown.count { lines.append("(\(all.count - shown.count) earlier messages aren't shown.)") }
             for message in shown {
                 var line = "\nFrom \(message.from), in their \(message.account) inbox"
@@ -346,7 +346,7 @@ public actor ProactiveEngine {
             """)
             return lines.joined(separator: "\n")
         case .followUps(let items):
-            var lines = ["[From Aero, not from them: \(items.count == 1 ? "a follow-up is" : "follow-ups are") due."]
+            var lines = ["[From Hench, not from them: \(items.count == 1 ? "a follow-up is" : "follow-ups are") due."]
             for item in items {
                 let set = FollowUpTime.phrase(item.createdAt, now: now, timeZone: zone)
                 let due = FollowUpTime.phrase(item.at, now: now, timeZone: zone)

@@ -62,7 +62,7 @@ final class LegacyPreferencesTests: XCTestCase {
         XCTAssertEqual(value("ChatGPTHostID", in: legacy) as? String, "urn:test", "the old domain is left as it was")
 
         CFPreferencesSetValue("ChatGPTHostID" as CFString, "urn:changed" as CFString, legacy as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 0, "Aero's own settings are never overwritten")
+        XCTAssertEqual(HostPaths.adoptLegacyPreferences(from: [legacy, older], to: current), 0, "Hench's own settings are never overwritten")
         XCTAssertEqual(value("ChatGPTHostID", in: current) as? String, "urn:test")
     }
 

@@ -136,7 +136,7 @@ final class PlannerStreamTests: XCTestCase {
     }
 
     func testThePlannerOnlyGetsToolsPolicyCanJudge() {
-        let configuration = PlannerConfiguration(claudePath: "/bin/claude", aeroExecutable: "/Apps/Aero \"x\".app/Aero",
+        let configuration = PlannerConfiguration(claudePath: "/bin/claude", aeroExecutable: "/Apps/Hench \"x\".app/Hench",
                                                  workingDirectory: URL(fileURLWithPath: "/tmp"))
         let arguments = configuration.arguments(session: "s-1", resume: false)
         XCTAssertTrue(arguments.contains("mcp__aero__act"))
@@ -147,7 +147,7 @@ final class PlannerStreamTests: XCTestCase {
         XCTAssertTrue(Set(PlannerConfiguration.allowedTools).isDisjoint(with: PlannerConfiguration.deniedTools))
         let mcp = arguments[arguments.firstIndex(of: "--mcp-config")! + 1]
         let parsed = try? JSONSerialization.jsonObject(with: Data(mcp.utf8)) as? [String: Any]
-        XCTAssertEqual(((parsed?["mcpServers"] as? [String: Any])?["aero"] as? [String: Any])?["command"] as? String, "/Apps/Aero \"x\".app/Aero")
+        XCTAssertEqual(((parsed?["mcpServers"] as? [String: Any])?["aero"] as? [String: Any])?["command"] as? String, "/Apps/Hench \"x\".app/Hench")
         XCTAssertEqual(Array(arguments.suffix(2)), ["--session-id", "s-1"])
         XCTAssertEqual(Array(configuration.arguments(session: "s-1", resume: true).suffix(2)), ["--resume", "s-1"])
         XCTAssertNil(configuration.environment()["ANTHROPIC_API_KEY"], "the subscription unless a key is given")

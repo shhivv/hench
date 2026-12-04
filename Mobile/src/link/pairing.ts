@@ -32,7 +32,7 @@ export function isPairingLink(text: string): boolean {
 export function parsePairingLink(text: string): PairingParseResult {
   const trimmed = text.trim();
   if (!isPairingLink(trimmed)) {
-    return { ok: false, reason: 'not_pairing', message: 'That isn’t a code from Aero.' };
+    return { ok: false, reason: 'not_pairing', message: 'That isn’t a code from Hench.' };
   }
   const queryStart = trimmed.indexOf('?');
   const params = parseQuery(queryStart >= 0 ? trimmed.slice(queryStart + 1) : '');
@@ -44,7 +44,7 @@ export function parsePairingLink(text: string): PairingParseResult {
     return {
       ok: false,
       reason: 'unsupported_version',
-      message: 'This code needs a newer version of Aero on this iPhone.',
+      message: 'This code needs a newer version of Hench on this iPhone.',
     };
   }
 
@@ -114,6 +114,6 @@ function invalid(): PairingParseResult {
   return {
     ok: false,
     reason: 'invalid',
-    message: 'This code is incomplete. Show a new one in Aero on your computer and scan it again.',
+    message: 'This code is incomplete. Show a new one in Hench on your computer and scan it again.',
   };
 }

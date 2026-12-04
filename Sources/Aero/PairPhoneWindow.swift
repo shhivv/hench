@@ -4,7 +4,8 @@ import CoreImage.CIFilterBuiltins
 import ServiceManagement
 import SwiftUI
 
-/// What the Pair iPhone window shows: the pairing code, the phones paired, and whether Claude is ready to think.
+/// What the Pair iPhone window shows: how the iPhone finds Hench (iCloud, or a code for an iPhone on another Apple ID),
+/// the phones paired, and whether Claude is ready to think.
 @MainActor
 final class PairPhoneModel: ObservableObject {
     @Published var link: String?
@@ -76,24 +77,46 @@ final class PairPhoneModel: ObservableObject {
 
 struct PairPhoneView: View {
     @ObservedObject var model: PairPhoneModel
+    /// With iCloud, the code is only for an iPhone on another Apple ID, so it waits behind a button.
+    @State private var showsCode = false
 
     var body: some View {
         VStack(spacing: 18) {
-            VStack(spacing: 6) {
-                Text("Pair your iPhone").font(.title2.weight(.semibold))
-                Text(intro)
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if model.throughICloud {
+                VStack(spacing: 8) {
+                    Image(systemName: "icloud").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
+                    Text("Your iPhone finds Hench").font(.display(22))
+                    Text("Open Hench on an iPhone signed in to your Apple ID. It connects to this computer through iCloud by itself, with nothing to scan.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                if showsCode {
+                    VStack(spacing: 10) {
+                        Text("For an iPhone on another Apple ID, open Hench on it and scan this code.")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        code.animation(Motion.fade, value: model.link)
+                    }
+                    .transition(.opacity)
+                } else {
+                    Button("iPhone on another Apple ID?") { withAnimation(Motion.fade) { showsCode = true } }
+                        .buttonStyle(.link).font(.callout)
+                }
+            } else {
+                VStack(spacing: 6) {
+                    Text("Pair your iPhone").font(.display(22))
+                    Text("Open Hench on your iPhone and scan this code. Then you text Hench from your iPhone, and Hench can use this computer for you.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                code
+                    .animation(Motion.fade, value: model.link)
             }
-            code
-                .animation(Motion.fade, value: model.link)
             Divider()
             devices
             Divider()
             plannerRow
             Toggle(isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Open Aero when you log in").font(.callout)
-                    Text(model.loginItemError ?? "Aero answers your texts only while it’s open on this computer.")
+                    Text("Open Hench when you log in").font(.callout)
+                    Text(model.loginItemError ?? "Hench answers your texts only while it’s open on this computer.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -101,6 +124,7 @@ struct PairPhoneView: View {
         }
         .padding(24)
         .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
     }
@@ -126,16 +150,11 @@ struct PairPhoneView: View {
         } else {
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(model.failure.map { "Aero can’t hear from your iPhone right now: \($0)" } ?? "Getting ready…")
+                Text(model.failure.map { "Hench can’t hear from your iPhone right now: \($0)" } ?? "Getting ready…")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(height: 244)
         }
-    }
-
-    private var intro: String {
-        let code = "Open Aero on your iPhone and scan this code. Then you text Aero from your iPhone, and Aero can use this computer for you."
-        return model.throughICloud ? code + " An iPhone on your Apple ID needs no code: it finds Aero through iCloud." : code
     }
 
     private var expiry: String {
@@ -220,11 +239,14 @@ final class PairPhoneWindow {
 
     func show() {
         if window == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 560), styleMask: [.titled, .closable],
-                                  backing: .buffered, defer: false)
+            // The window takes the view's height and follows it, so showing the code grows the window instead of
+            // pushing the text under the title bar and the paired iPhones off the bottom.
+            let controller = NSHostingController(rootView: PairPhoneView(model: model))
+            controller.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
             window.title = "Pair iPhone"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: PairPhoneView(model: model))
             window.center()
             self.window = window
         }

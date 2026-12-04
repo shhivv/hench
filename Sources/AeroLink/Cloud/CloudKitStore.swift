@@ -16,10 +16,10 @@ public enum CloudEntitlement {
             (SecTaskCopyValueForEntitlement(task, key as CFString, nil) as? [String]) ?? []
         }
         guard strings("com.apple.developer.icloud-services").contains("CloudKit") else {
-            return "this copy of Aero is not signed with the iCloud (CloudKit) entitlement"
+            return "this copy of Hench is not signed with the iCloud (CloudKit) entitlement"
         }
         guard strings("com.apple.developer.icloud-container-identifiers").contains(CloudSchema.containerID) else {
-            return "this copy of Aero is not signed for the iCloud container \(CloudSchema.containerID)"
+            return "this copy of Hench is not signed for the iCloud container \(CloudSchema.containerID)"
         }
         return nil
     }
@@ -182,7 +182,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
             if sent.savedZones.contains(where: { $0.zoneID == zoneID }) {
                 FileManager.default.createFile(atPath: zoneMarker.path, contents: nil)
             }
-            for failure in sent.failedZoneSaves { logOnce("zone-\(failure.error.code.rawValue)", "saving zone Aero failed: \(failure.error)") }
+            for failure in sent.failedZoneSaves { logOnce("zone-\(failure.error.code.rawValue)", "saving zone Hench failed: \(failure.error)") }
         case .sentRecordZoneChanges(let sent):
             await sentChanges(sent, syncEngine)
         default:
@@ -407,7 +407,7 @@ public actor CloudKitStore: CloudStore, CKSyncEngineDelegate {
     private static func describe(_ status: CKAccountStatus) -> String {
         switch status {
         case .available: return "available"
-        case .noAccount: return "no account (Aero Cloud waits for one)"
+        case .noAccount: return "no account (Hench Cloud waits for one)"
         case .restricted: return "restricted"
         case .temporarilyUnavailable: return "temporarily unavailable"
         case .couldNotDetermine: return "could not determine"

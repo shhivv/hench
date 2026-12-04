@@ -89,7 +89,7 @@ public final class AeroBrowser: NSObject {
         bar.browser = self
         window.delegate = self
         window.isReleasedWhenClosed = false
-        window.title = "Aero’s Browser"
+        window.title = "Hench’s Browser"
         window.isExcludedFromWindowsMenu = true
         hide()
     }
@@ -177,7 +177,7 @@ public final class AeroBrowser: NSObject {
     /// The page as compact text with refs, from line `from`, about `limit` characters.
     public func read(from: Int = 0, limit: Int = 8000) async throws -> Page {
         let result = try await run("return __aero.read(from, limit)", ["from": from, "limit": limit])
-        guard let object = result as? [String: Any] else { throw HostError(.commandFailed, "Aero's browser could not read the page") }
+        guard let object = result as? [String: Any] else { throw HostError(.commandFailed, "Hench's browser could not read the page") }
         let scroll = object["scroll"] as? [String: Any]
         return Page(text: object["text"] as? String ?? "", next: (object["next"] as? NSNumber)?.intValue, title: object["title"] as? String ?? "",
                     url: object["url"] as? String ?? url, scrollY: (scroll?["y"] as? NSNumber)?.intValue ?? 0,
@@ -261,7 +261,7 @@ public final class AeroBrowser: NSObject {
     /// to the page as arguments, never as script text, and the fields they fill read as "(filled)" from then on.
     /// Returns the page's host and title after it settles, so the caller can tell Claude "Signed in" without any secret.
     public func fillSignIn(username: String?, password: String?, code: String?) async throws -> (host: String, title: String) {
-        guard let fields = await signInFields() else { throw HostError(.notFound, "There's no sign-in form on the page in Aero's browser.") }
+        guard let fields = await signInFields() else { throw HostError(.notFound, "There's no sign-in form on the page in Hench's browser.") }
         let refs: [String: Any] = ["username": fields.username ?? NSNull(), "password": fields.password ?? NSNull(), "code": fields.code ?? NSNull()]
         let values: [String: Any] = ["username": username ?? NSNull(), "password": password ?? NSNull(), "code": code ?? NSNull()]
         let before = navigations
@@ -282,7 +282,7 @@ public final class AeroBrowser: NSObject {
     /// Calls the page script and fails as a host error when it says so (a stale ref, not a field).
     private func call(_ body: String, _ arguments: [String: Any]) async throws -> [String: Any] {
         guard let object = try await run(body, arguments) as? [String: Any] else {
-            throw HostError(.commandFailed, "Aero's browser could not reach the page")
+            throw HostError(.commandFailed, "Hench's browser could not reach the page")
         }
         if let error = object["error"] as? String {
             let message = object["message"] as? String ?? error
@@ -296,7 +296,7 @@ public final class AeroBrowser: NSObject {
             return try await webView.callAsyncJavaScript(PageScript.call(body), arguments: arguments, in: nil, contentWorld: Self.world)
         } catch {
             // The script's own text and arguments are never repeated: a sign-in's values are among them.
-            throw HostError(.commandFailed, "The page in Aero's browser didn't answer (\((error as NSError).localizedDescription.prefix(120)))")
+            throw HostError(.commandFailed, "The page in Hench's browser didn't answer (\((error as NSError).localizedDescription.prefix(120)))")
         }
     }
 
@@ -368,13 +368,13 @@ extension AeroBrowser: WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
             alert.addButton(withTitle: "Cancel")
             return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
         }
-        dialogs.append("The page asked “\(message.prefix(300))”, and Aero answered Cancel.")
+        dialogs.append("The page asked “\(message.prefix(300))”, and Hench answered Cancel.")
         return false
     }
 
     public func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                         initiatedByFrame frame: WKFrameInfo) async -> String? {
-        dialogs.append("The page asked for text (“\(prompt.prefix(200))”), and Aero answered Cancel.")
+        dialogs.append("The page asked for text (“\(prompt.prefix(200))”), and Hench answered Cancel.")
         return nil
     }
 

@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { StyleSheet } from 'react-native';
 
-const ICON = require('../../assets/images/icon.png');
+/** The icon's middle, without the glass rim (Scripts/make-icon.sh). */
+const ICON = require('../../assets/images/avatar.png');
 
-/** Aero's picture, as a contact's in Messages: the app icon in a circle. */
+/** Hench's picture, as a contact's in Messages: its icon in a circle. */
 export function Avatar({ size }: { size: number }) {
   return (
     <Image

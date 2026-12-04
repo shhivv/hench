@@ -65,14 +65,14 @@ public enum MCPBridge {
     /// The reply to a request the host stopped owing when its connection closed.
     static func disconnected(_ id: RequestID) -> JSONRPCMessage {
         .error(id, .internalError(
-            "The Aero SDK closed the connection before answering; the request may have partly run. "
+            "The Hench SDK closed the connection before answering; the request may have partly run. "
                 + "If this keeps happening, the host may be refusing this process's code signature.",
             data: ["reason": "host_disconnected"]))
     }
 
     /// The reply to a request when the host is not running and could not be started.
     static func unavailable(_ id: RequestID, _ detail: String) -> JSONRPCMessage {
-        .error(id, .internalError("The Aero SDK is not running and could not be started: \(detail)",
+        .error(id, .internalError("The Hench SDK is not running and could not be started: \(detail)",
                                   data: ["reason": "host_unavailable"]))
     }
 }

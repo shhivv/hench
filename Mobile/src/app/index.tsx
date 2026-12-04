@@ -13,8 +13,8 @@ import { fadeIn, fadeOut } from '@/ui/motion';
 import { type, usePalette } from '@/ui/theme';
 
 const GREETING = [
-  'Hey, it’s Aero. Text me anything, like you’d text a friend.',
-  'I can look things up, remember what matters to you, handle your email, and use your computer when something needs doing. I’ll check with you before anything gets sent, bought or deleted.',
+  'Hi, I’m Hench. Whatever you need, just text me.',
+  'I’ll look things up, keep track of what matters to you, handle your email, and take care of things on your computer. I’ll always check with you before I send, buy or delete anything.',
 ];
 
 /** The conversation with Aero: one ongoing thread, like texting a person in Messages. */
@@ -59,15 +59,15 @@ function AeroHeader() {
       <Pressable
         onPress={() => router.push('/aero')}
         accessibilityRole="button"
-        accessibilityLabel={status ? `Aero, ${status}` : 'Aero'}
-        accessibilityHint="Shows Aero’s details"
+        accessibilityLabel={status ? `Hench, ${status}` : 'Hench'}
+        accessibilityHint="Shows Hench’s details"
         hitSlop={{ left: 40, right: 40, top: 4, bottom: 4 }}
         style={({ pressed }) => [styles.who, { opacity: pressed ? 0.6 : 1 }]}
       >
         <Avatar size={44} />
         <View style={styles.name}>
           <Text style={[type.caption, styles.nameText, { color: colors.label }]} maxFontSizeMultiplier={1.4}>
-            Aero
+            Hench
           </Text>
           <Icon name="chevron.right" size={8} weight="bold" color={colors.tertiaryLabel} />
         </View>

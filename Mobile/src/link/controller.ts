@@ -219,7 +219,7 @@ class LinkController {
   async request<K extends RequestType>(type: K, fields: Requests[K]['fields']): Promise<Requests[K]['data']> {
     const connection = this.connection;
     if (!connection?.isOpen || get().phase !== 'online') {
-      throw new LinkError(CLIENT_ERRORS.disconnected, 'Aero is offline.');
+      throw new LinkError(CLIENT_ERRORS.disconnected, 'Hench is offline.');
     }
     return connection.request(type, fields);
   }
@@ -778,6 +778,8 @@ class LinkController {
         event.kind === 'user'
           ? withoutArrived(previous ? state.outbox : withoutDelivered(state.outbox, thread_id, event.text), thread_id, after)
           : state.outbox,
+      deliveredAt:
+        event.kind === 'user' && !previous ? { ...state.deliveredAt, [event.id]: Date.now() } : state.deliveredAt,
       threads: summary
         ? sortThreads(state.threads.map((thread) => (thread.id === thread_id ? summarize(thread, event) : thread)))
         : state.threads,
@@ -856,9 +858,9 @@ function explainPairingError(error: unknown, macName: string): LinkError {
   if (!(error instanceof LinkError)) return new LinkError('internal', 'Something went wrong. Try again.');
   switch (error.code) {
     case 'pairing_expired':
-      return new LinkError(error.code, 'This code has expired. Show a new one in Aero on your computer and scan it again.');
+      return new LinkError(error.code, 'This code has expired. Show a new one in Hench on your computer and scan it again.');
     case 'unauthorized':
-      return new LinkError(error.code, 'This code was already used. Show a new one in Aero on your computer and scan it again.');
+      return new LinkError(error.code, 'This code was already used. Show a new one in Hench on your computer and scan it again.');
     case CLIENT_ERRORS.pinMismatch:
       return new LinkError(
         error.code,
@@ -869,7 +871,7 @@ function explainPairingError(error: unknown, macName: string): LinkError {
     case CLIENT_ERRORS.disconnected:
       return new LinkError(
         error.code,
-        `Couldn’t reach ${macName}. Check that this iPhone is on the same network, and that Aero is open on it.`,
+        `Couldn’t reach ${macName}. Check that this iPhone is on the same network, and that Hench is open on it.`,
       );
     default:
       return error;
@@ -885,10 +887,10 @@ function explainCloudError(error: unknown, macName: string): LinkError {
 
 function explainConnectionError(error: unknown, macName: string): string {
   if (error instanceof LinkError && error.code === CLIENT_ERRORS.pinMismatch) {
-    return `Something answered at ${macName}’s address with another identity, so Aero didn’t connect.`;
+    return `Something answered at ${macName}’s address with another identity, so Hench didn’t connect.`;
   }
   if (error instanceof LinkError && error.code === 'icloud_off') return error.message;
-  return `${macName} may be asleep or offline, or Aero isn’t open on it.`;
+  return `${macName} may be asleep or offline, or Hench isn’t open on it.`;
 }
 
 export const link = new LinkController();

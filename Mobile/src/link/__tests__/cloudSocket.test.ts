@@ -306,7 +306,7 @@ describe('openCloudConnection', () => {
     ]);
   });
 
-  it('fetches every 30 seconds, and every 2 while Aero works or a command waits', async () => {
+  it('fetches every 30 seconds, and every 2 while Hench works or a command waits', async () => {
     const { connection } = await open();
     await jest.advanceTimersByTimeAsync(0);
     const start = mockNative.fetches;

@@ -94,7 +94,7 @@ final class ApprovalPrompter {
         let width: CGFloat = 380
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: 10),
                             styleMask: [.titled, .nonactivatingPanel, .utilityWindow, .hudWindow], backing: .buffered, defer: false)
-        panel.title = "Aero needs your OK"
+        panel.title = "Hench needs your OK"
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false

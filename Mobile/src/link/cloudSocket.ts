@@ -58,14 +58,14 @@ export async function openCloudConnection(target: CloudTarget, isCancelled: () =
     throw new LinkError(CLIENT_ERRORS.unreachable, 'This iPhone isn’t signed in to iCloud.');
   }
   if (account === 'unsupported' || !(await cloud.start())) {
-    throw new LinkError(CLIENT_ERRORS.unreachable, 'iCloud isn’t available in this version of Aero.');
+    throw new LinkError(CLIENT_ERRORS.unreachable, 'iCloud isn’t available in this version of Hench.');
   }
   if (!cloud.mac(target.macId)) await withTimeout(cloud.fetchNow(), FIRST_FETCH_MS).catch(() => undefined);
   if (isCancelled()) throw new LinkError('cancelled', 'Cancelled.');
   const mac = cloud.mac(target.macId);
   if (!mac) throw new LinkError(CLIENT_ERRORS.unreachable, 'Your computer isn’t in your iCloud.');
   if (!mac.allowsPhones) {
-    throw new LinkError('icloud_off', `${mac.name} doesn’t allow iPhones on your Apple ID. Turn it on in Aero’s settings there.`);
+    throw new LinkError('icloud_off', `${mac.name} doesn’t allow iPhones on your Apple ID. Turn it on in Hench’s settings there.`);
   }
   let connection: Connection | null = null;
   const socket = new CloudSocket(target, {
@@ -122,7 +122,7 @@ export class CloudSocket {
       case 'hello':
         return success(request.id, { mac: { id: macId, name: mac?.name ?? 'Mac' }, protocol: PROTOCOL_VERSION });
       case 'status':
-        return mac?.status ? success(request.id, mac.status) : failure(request.id, 'not_found', 'Aero hasn’t said how it is yet.');
+        return mac?.status ? success(request.id, mac.status) : failure(request.id, 'not_found', 'Hench hasn’t said how it is yet.');
       case 'ping':
         // The Mac's clock isn't measured through iCloud; `seenAt` says whether it's there.
         return success(request.id, { at: Date.now() });
@@ -221,7 +221,7 @@ export class CloudSocket {
     this.deliver(
       result && result.type === 'result'
         ? { ...result, id: entry.requestId }
-        : failure(entry.requestId, 'internal', 'Aero’s answer couldn’t be read.'),
+        : failure(entry.requestId, 'internal', 'Hench’s answer couldn’t be read.'),
     );
   }
 

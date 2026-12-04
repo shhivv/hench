@@ -28,21 +28,21 @@ const CHECKED = ['http', 'https', 'maps', 'shortcuts', 'workflow'];
 
 const NOT_ASKED: Record<Capability, string> = {
   alarms:
-    'Aero isn’t allowed to set timers and alarms on their iPhone yet, and can’t ask while Aero is closed there. It asks the next time they open Aero; a reminder works meanwhile.',
+    'Hench isn’t allowed to set timers and alarms on their iPhone yet, and can’t ask while Hench is closed there. It asks the next time they open Hench; a reminder works meanwhile.',
   location:
-    'Aero isn’t allowed to use their iPhone’s location yet, and can’t ask while Aero is closed there. It asks the next time they open Aero.',
+    'Hench isn’t allowed to use their iPhone’s location yet, and can’t ask while Hench is closed there. It asks the next time they open Hench.',
 };
 const DENIED: Record<Capability, string> = {
   alarms:
-    'Timers and alarms are off for Aero on their iPhone. They can turn them on in Settings › Apps › Aero, or with Allow under Access in Aero’s details there.',
+    'Timers and alarms are off for Hench on their iPhone. They can turn them on in Settings › Apps › Hench, or with Allow under Access in Hench’s details there.',
   location:
-    'Location is off for Aero on their iPhone. They can turn it on in Settings › Privacy & Security › Location Services › Aero.',
+    'Location is off for Hench on their iPhone. They can turn it on in Settings › Privacy & Security › Location Services › Hench.',
 };
 const UNSUPPORTED: Record<Capability, string> = {
-  alarms: 'Their iPhone needs iOS 26 or later for timers and alarms from Aero; a reminder works instead.',
-  location: 'Aero can’t use the location on their iPhone.',
+  alarms: 'Their iPhone needs iOS 26 or later for timers and alarms from Hench; a reminder works instead.',
+  location: 'Hench can’t use the location on their iPhone.',
 };
-const OUTDATED = 'This version of Aero on their iPhone can’t do that; updating Aero there fixes it.';
+const OUTDATED = 'This version of Hench on their iPhone can’t do that; updating Hench there fixes it.';
 
 class ActionError extends Error {
   constructor(
@@ -178,7 +178,7 @@ async function location(inFront: boolean): Promise<Record<string, unknown>> {
   const device = native();
   await ensure('location', inFront);
   // "While using the app": iOS gives the location only while Aero is open.
-  if (!inFront) throw new ActionError('unavailable', 'Their iPhone shares its location only while Aero is open there.');
+  if (!inFront) throw new ActionError('unavailable', 'Their iPhone shares its location only while Hench is open there.');
   const fix = await call(() => device.currentLocation(LOCATION_TIMEOUT_MS), 'location');
   return compact({
     latitude: fix.latitude,
@@ -194,9 +194,9 @@ async function open(args: Record<string, unknown>, inFront: boolean): Promise<Do
   const url = typeof args.url === 'string' ? args.url.trim() : '';
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();
   if (!scheme) throw new ActionError('invalid', '`url` is a link with its scheme, like https://… or maps://….');
-  if (REFUSED.includes(scheme)) throw new ActionError('invalid', `Aero doesn’t open ${scheme}: links on the iPhone.`);
+  if (REFUSED.includes(scheme)) throw new ActionError('invalid', `Hench doesn’t open ${scheme}: links on the iPhone.`);
   if (!inFront) {
-    throw new ActionError('unavailable', 'Aero can open things on their iPhone only while it’s open there.');
+    throw new ActionError('unavailable', 'Hench can open things on their iPhone only while it’s open there.');
   }
   if (CHECKED.includes(scheme) && !(await call(() => device.canOpenURL(url)))) {
     throw new ActionError('failed', 'Nothing on their iPhone opens that link.');

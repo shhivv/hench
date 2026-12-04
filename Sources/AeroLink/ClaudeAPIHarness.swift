@@ -24,7 +24,7 @@ public struct ClaudeAPIEndpoint: Sendable {
     /// The Claude API itself, with an Anthropic API key.
     public static func anthropic(apiKey: @escaping @Sendable () -> String?) -> ClaudeAPIEndpoint {
         ClaudeAPIEndpoint(url: URL(string: "https://api.anthropic.com/v1/messages")!,
-                          missingCredentials: "Add a Claude API key in Aero on your computer so it can think.") {
+                          missingCredentials: "Add a Claude API key in Hench on your computer so it can think.") {
             guard let key = apiKey(), !key.isEmpty else { return nil }
             return ["x-api-key": key]
         }
@@ -101,7 +101,7 @@ final class MCPToolbox: PlannerToolbox, @unchecked Sendable {
     }
 
     func call(_ name: String, input: JSONValue) async -> PlannerToolResult {
-        guard allowed.contains(name) else { return .text("Aero has no tool named \(name).", isError: true) }
+        guard allowed.contains(name) else { return .text("Hench has no tool named \(name).", isError: true) }
         do {
             let result = try await client.callTool(name, arguments: input.objectValue ?? [:])
             var content: [JSONValue] = []
@@ -257,11 +257,11 @@ public final class ClaudeAPIHarness: PlannerHarness, @unchecked Sendable {
         /// For the person, in a sentence.
         var explanation: String {
             switch (status, type) {
-            case (401, _), (_, "authentication_error"): return "Claude didn't accept Aero's key. Check it in Aero on your computer."
-            case (403, _), (_, "permission_error"): return "Aero's Claude account isn't allowed to do that."
-            case (429, _), (_, "rate_limit_error"): return "Claude is getting too many requests from Aero right now. Try again in a minute."
+            case (401, _), (_, "authentication_error"): return "Claude didn't accept Hench's key. Check it in Hench on your computer."
+            case (403, _), (_, "permission_error"): return "Hench's Claude account isn't allowed to do that."
+            case (429, _), (_, "rate_limit_error"): return "Claude is getting too many requests from Hench right now. Try again in a minute."
             case (529, _), (_, "overloaded_error"): return "Claude is overloaded right now. Try again shortly."
-            case (_, "network"): return "Aero couldn't reach Claude: \(message)"
+            case (_, "network"): return "Hench couldn't reach Claude: \(message)"
             case (400, _): return "Claude couldn't take that request: \(message)"
             default: return "Claude had a problem (\(status.map(String.init) ?? type)): \(message)"
             }
@@ -286,12 +286,14 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     private var work: Task<Void, Never>?
     private var toolbox: PlannerToolbox?
     private let done = DispatchGroup()
+    /// Messages they sent while the turn runs, for Claude's next round; nil once the turn has ended.
+    private var steering: [String]? = []
 
     /// The most rounds (requests) a turn may take.
     static let maxRounds = 80
     static let interrupted = "This part of the response was interrupted before it finished."
     static let compactionPrompt = """
-    [From Aero, not from them: this conversation has grown long, so it is about to be replaced by your summary of it. \
+    [From Hench, not from them: this conversation has grown long, so it is about to be replaced by your summary of it. \
     Write that summary now, as notes to yourself: who you are talking with and about what; what you did and found; \
     what was decided; what is still open, waiting, or promised; and anything they told you that matters and isn't in \
     your memory files yet (save it there first if it should outlast this conversation). Keep exact names, dates, \
@@ -314,6 +316,24 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
             continuation.yield(.finished(result: nil, error: failure))
             continuation.finish()
             done.leave()
+        }
+    }
+
+    func steer(_ text: String) -> Bool {
+        lock.withLock {
+            guard !stopped, steering != nil else { return false }
+            steering?.append(text)
+            return true
+        }
+    }
+
+    /// What they sent since the last round, as text blocks; with nothing waiting and `ending`, the turn stops taking
+    /// messages (atomically, so none is accepted and then lost).
+    private func takeSteering(ending: Bool) -> [JSONValue] {
+        lock.withLock {
+            let texts = steering ?? []
+            steering = texts.isEmpty && ending ? nil : []
+            return texts.map { ["type": "text", "text": .string($0)] }
         }
     }
 
@@ -377,7 +397,7 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
             } catch {
                 harness.save(session, sessionID)
                 if wasStopped || error is CancellationError { return nil }
-                return (error as? ClaudeAPIHarness.APIFailure)?.explanation ?? "Aero couldn't reach Claude: \(error.localizedDescription)"
+                return (error as? ClaudeAPIHarness.APIFailure)?.explanation ?? "Hench couldn't reach Claude: \(error.localizedDescription)"
             }
             session.lastInputTokens = response.inputTokens
             if response.stopReason == "refusal" {
@@ -400,18 +420,19 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
                     } else if let raw = response.invalidInputs[id] {
                         result = .text(Self.json(["INVALID_JSON": .string(raw)]), isError: true)
                     } else if let only, !only.contains(call["name"]?.stringValue ?? "") {
-                        result = .text("Aero has no tool named \(call["name"]?.stringValue ?? "") in this conversation.", isError: true)
+                        result = .text("Hench has no tool named \(call["name"]?.stringValue ?? "") in this conversation.", isError: true)
                     } else if let box {
                         result = await box.call(call["name"]?.stringValue ?? "", input: call["input"] ?? [:])
                     } else {
-                        result = .text("Aero's tools aren't running on the Mac right now.", isError: true)
+                        result = .text("Hench's tools aren't running on the Mac right now.", isError: true)
                     }
                     continuation.yield(.toolFinished(id: id, output: result.text, isError: result.isError))
                     var block: [String: JSONValue] = ["type": "tool_result", "tool_use_id": .string(id), "content": .array(result.content)]
                     if result.isError { block["is_error"] = true }
                     results.append(.object(block))
                 }
-                Self.appendUser(&session.messages, results)
+                // Anything they texted meanwhile goes with the results, so Claude takes it in before its next step.
+                Self.appendUser(&session.messages, results + takeSteering(ending: false))
                 harness.save(session, sessionID)
                 continue
             }
@@ -421,8 +442,12 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
                 pauses += 1
                 if pauses <= 5 { continue }
             }
-            break
+            // A message that came as Claude answered gets one more round, rather than waiting for the next turn.
+            let late = takeSteering(ending: true)
+            if late.isEmpty { break }
+            Self.appendUser(&session.messages, late)
         }
+        _ = takeSteering(ending: true)
         harness.save(session, sessionID)
         return nil
     }

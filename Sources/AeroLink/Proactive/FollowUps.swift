@@ -188,7 +188,7 @@ public enum FollowUpOperation {
         registry.register(OperationSpec(
             name: name, title: "Follow up",
             description: """
-            Come back to something later: at its time, Aero texts them. schedule a reminder when they ask to be reminded \
+            Come back to something later: at its time, Hench texts them. schedule a reminder when they ask to be reminded \
             (kind reminder, the default), or a check when you tell them you'll check back on something (kind check: your \
             own idea, so it waits out the night). at: an ISO 8601 time, local unless it has an offset \
             (2026-12-05T09:00), or a time from now ("in 2 hours", "30 minutes", "3 days"). about: what it's for, in a \

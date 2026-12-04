@@ -34,8 +34,8 @@ describe('applyToTasks', () => {
   const running: Event = { id: 'tk', seq: 2, at: 1001, kind: 'task', task_id: 'T1', status: 'running', started_at: 1001 };
 
   it('leaves out a task whose only steps are quiet ones (a timer on the iPhone, the weather)', () => {
-    const timer: StepEvent = { ...step('q1', 3, 'Aero'), tool: 'iphone_timer' };
-    const weather: StepEvent = { ...step('q2', 4, 'Aero'), tool: 'weather' };
+    const timer: StepEvent = { ...step('q1', 3, 'Hench'), tool: 'iphone_timer' };
+    const weather: StepEvent = { ...step('q2', 4, 'Hench'), tool: 'weather' };
     const { history } = play([asked, running, timer, weather]);
     expect(history.every((tasks) => tasks.length === 0)).toBe(true);
   });

@@ -102,7 +102,7 @@ public enum PhoneOperations {
         registry.register(OperationSpec(
             name: open, title: "Open something on their iPhone",
             description: """
-            Opens a link on their iPhone, while Aero is open there: directions in Maps (a maps_url from maps_directions, \
+            Opens a link on their iPhone, while Hench is open there: directions in Maps (a maps_url from maps_directions, \
             or maps://?daddr=…), a website, an app's link, or a shortcut (shortcuts://run-shortcut?name=…, which asks \
             them first: it may do anything).
             """,

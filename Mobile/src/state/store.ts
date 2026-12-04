@@ -52,6 +52,8 @@ export type LinkState = {
   loaded: Record<string, true>;
   /** Messages on their way to the Mac, per thread. */
   outbox: Record<string, readonly OutboxMessage[]>;
+  /** When each message of yours came back from the Mac live (this phone's clock): "Delivered" shows from then. */
+  deliveredAt: Record<string, number>;
   /** Newest frame per task. */
   frames: Record<string, FramePush>;
   /** Approvals this phone already answered (or gave up on), so the sheet moves on before the Mac's update arrives. */
@@ -78,6 +80,7 @@ export const initialData = {
   events: {},
   loaded: {},
   outbox: {},
+  deliveredAt: {},
   frames: {},
   answered: {},
   clockOffset: 0,

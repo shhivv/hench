@@ -59,7 +59,7 @@ describe('parsePairingLink', () => {
     expect(result.ok && result.offer.port).toBe(47800);
   });
 
-  it('rejects a link that is not an Aero pairing link', () => {
+  it('rejects a link that is not an Hench pairing link', () => {
     expect(parsePairingLink('https://example.com/pair?c=1')).toMatchObject({ ok: false, reason: 'not_pairing' });
     expect(isPairingLink('aero://thread/1')).toBe(false);
     expect(isPairingLink('AERO://pair?v=1')).toBe(true);

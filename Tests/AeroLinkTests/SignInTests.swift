@@ -884,7 +884,7 @@ final class BrowserSignInTests: XCTestCase {
             hints.append(try await read.handler(Arguments([:]), context).structured["sign_in"]?.stringValue ?? "")
         }
         XCTAssertTrue(hints[0].contains("request_sign_in"), hints[0])
-        XCTAssertTrue(hints[0].contains("passkey") && hints[0].contains("Window › Aero's Browser"), "the computer, as the fallback")
+        XCTAssertTrue(hints[0].contains("passkey") && hints[0].contains("Window › Hench's Browser"), "the computer, as the fallback")
         XCTAssertFalse(hints[1].contains("request_sign_in"), "no phone to ask: the computer")
     }
 

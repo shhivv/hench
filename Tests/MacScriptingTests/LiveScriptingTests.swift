@@ -126,7 +126,7 @@ final class LiveScriptingTests: XCTestCase {
     func exerciseTextEdit(pid: pid_t, dictionary: ScriptingDictionary) async throws {
         let tools = ScriptingTools.tools(for: dictionary, prefix: "TextEdit")
         func tool(_ name: String) throws -> ScriptingTool { try XCTUnwrap(tools.first { $0.name == name }) }
-        let marker = "Aero live test \(UUID().uuidString) \"quoted\" & (do shell script \"x\")"
+        let marker = "Hench live test \(UUID().uuidString) \"quoted\" & (do shell script \"x\")"
 
         let made = try await runner.call(try tool("textedit_make"), arguments: ["new": "document", "with_properties": ["text": .string(marker)]],
                                          dictionary: dictionary, target: .pid(pid))

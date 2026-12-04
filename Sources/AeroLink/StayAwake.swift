@@ -26,7 +26,7 @@ public final class StayAwake: @unchecked Sendable {
 
     /// The setting: stay awake while plugged in (on unless turned off).
     public static let whilePluggedInKey = "StayAwakeWhilePluggedIn"
-    static let reason = "Aero is ready for your texts"
+    static let reason = "Hench is ready for your texts"
 
     private let power: Power
     private let take: @Sendable (String) -> Hold?

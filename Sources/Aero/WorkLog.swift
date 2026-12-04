@@ -149,7 +149,7 @@ final class WorkLog: ObservableObject {
                 try await link.stopTask(record.taskID)
             } catch {
                 stopping.remove(record.id)
-                problem = "Aero had already finished this."
+                problem = "Hench had already finished this."
             }
         }
     }

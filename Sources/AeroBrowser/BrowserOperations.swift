@@ -13,8 +13,8 @@ public enum BrowserOperations {
                       scroll = "web_scroll", back = "web_back", forward = "web_forward", snapshot = "web_snapshot"
     public static let names = [open, read, click, type, select, scroll, back, forward, snapshot]
     /// How steps and approvals name it.
-    public static let appName = "Aero’s browser"
-    static let target = PolicyTarget(name: "Aero's browser")
+    public static let appName = "Hench’s browser"
+    static let target = PolicyTarget(name: "Hench's browser")
     static let channel = ChannelUse(.data, "aero_browser")
 
     /// `phoneSignIn`: `request_sign_in` is offered, so a sign-in is asked of the person's iPhone first.
@@ -23,9 +23,9 @@ public enum BrowserOperations {
         let readArgument: [String: JSONValue] = ["read": Schema.boolean("Include the page as it is afterwards (default true)")]
 
         registry.register(OperationSpec(
-            name: open, title: "Open a page in Aero's browser",
+            name: open, title: "Open a page in Hench's browser",
             description: """
-            Open an http or https page in Aero's own browser: it runs inside Aero, needs no screen (it works while their \
+            Open an http or https page in Hench's own browser: it runs inside Hench, needs no screen (it works while their \
             computer is locked) and never shows them anything. It has its own sign-ins, apart from their Safari and \
             Chrome. Returns the page as web_read reads it. Prefer this to their browsers for anything on the web.
             """,
@@ -42,9 +42,9 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: read, title: "Read the page in Aero's browser",
+            name: read, title: "Read the page in Hench's browser",
             description: """
-            The page in Aero's browser as compact text: its words, and each link, button and field as a line with a ref \
+            The page in Hench's browser as compact text: its words, and each link, button and field as a line with a ref \
             ([e12] button "Send"), its name, and its value. Password fields only say (filled) or (empty). Long pages come \
             in parts: pass next as from for more. Refs last while the page does; after it changes, read again.
             """,
@@ -58,9 +58,9 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: click, title: "Click in Aero's browser",
+            name: click, title: "Click in Hench's browser",
             description: """
-            Click a link, button or other control on the page in Aero's browser, by its ref from web_read. Clicking \
+            Click a link, button or other control on the page in Hench's browser, by its ref from web_read. Clicking \
             something that submits a form, or whose label sends, buys, books or deletes, asks them on their phone first.
             """,
             inputSchema: Schema.object(["ref": Schema.string("The ref, like e12")].merging(readArgument) { $1 }, required: ["ref"]),
@@ -79,9 +79,9 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: type, title: "Type in Aero's browser",
+            name: type, title: "Type in Hench's browser",
             description: """
-            Type into a text field on the page in Aero's browser, by its ref from web_read, replacing what's in it \
+            Type into a text field on the page in Hench's browser, by its ref from web_read, replacing what's in it \
             (clear false adds to it). submit true then presses Return, which submits most forms: if that sends, buys, \
             books or deletes, it asks them on their phone first. Never a password: they sign in themselves.
             """,
@@ -98,10 +98,10 @@ public enum BrowserOperations {
                 throw HostError(.policyDenied, phoneSignIn ? """
                 That's a password field. You never type passwords: call request_sign_in, and they sign in to \(host) \
                 from their iPhone. Only if no iPhone can answer, or the site only offers a passkey, ask them to sign in \
-                in Aero's browser (on their computer, in Aero: Window › Aero's Browser), then to text you again.
+                in Hench's browser (on their computer, in Hench: Window › Hench's Browser), then to text you again.
                 """ : """
-                That's a password field. Aero never types passwords: ask them to sign in to \(host) in Aero's browser \
-                (on their computer, in Aero: Window › Aero's Browser), then to text you again.
+                That's a password field. Hench never types passwords: ask them to sign in to \(host) in Hench's browser \
+                (on their computer, in Hench: Window › Hench's Browser), then to text you again.
                 """)
             }
             guard control.isTextField else { throw HostError.invalidArguments("“\(control.name)” isn't a text field: click it, or use web_select") }
@@ -114,8 +114,8 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: select, title: "Choose in Aero's browser",
-            description: "Choose an option of a list (a select) on the page in Aero's browser, by the list's ref and the option's label or value. For other menus, click.",
+            name: select, title: "Choose in Hench's browser",
+            description: "Choose an option of a list (a select) on the page in Hench's browser, by the list's ref and the option's label or value. For other menus, click.",
             inputSchema: Schema.object([
                 "ref": Schema.string("The list's ref"), "option": Schema.string("The option's label or value"),
                 "options": Schema.array(Schema.string(), description: "Several, for a list that takes more than one"),
@@ -134,8 +134,8 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: scroll, title: "Scroll in Aero's browser",
-            description: "Scroll the page in Aero's browser by screens (direction down or up), or a ref into view, for pages that load more as they scroll.",
+            name: scroll, title: "Scroll in Hench's browser",
+            description: "Scroll the page in Hench's browser by screens (direction down or up), or a ref into view, for pages that load more as they scroll.",
             inputSchema: Schema.object([
                 "direction": Schema.string("down (default) or up", enum: ["down", "up"]), "pages": Schema.number("How many screens (default 1)", minimum: 0.1, maximum: 20),
                 "ref": Schema.string("Bring this ref into view instead"),
@@ -150,10 +150,10 @@ public enum BrowserOperations {
             return output
         }
 
-        for (name, title, forward) in [(back, "Go back in Aero's browser", false), (forward, "Go forward in Aero's browser", true)] {
+        for (name, title, forward) in [(back, "Go back in Hench's browser", false), (forward, "Go forward in Hench's browser", true)] {
             registry.register(OperationSpec(
                 name: name, title: title,
-                description: "\(forward ? "Forward" : "Back") one page in Aero's browser's history.",
+                description: "\(forward ? "Forward" : "Back") one page in Hench's browser's history.",
                 inputSchema: Schema.object(readArgument), opClass: .act, group: .data
             )) { args, context in
                 try await context.authorize(PolicyRequest(op: name, opClass: .act, args: args.values, target: target))
@@ -164,13 +164,13 @@ public enum BrowserOperations {
         }
 
         registry.register(OperationSpec(
-            name: snapshot, title: "A picture of Aero's browser",
-            description: "A picture of what the page in Aero's browser shows, for what its text doesn't say (a chart, a layout, an image).",
+            name: snapshot, title: "A picture of Hench's browser",
+            description: "A picture of what the page in Hench's browser shows, for what its text doesn't say (a chart, a layout, an image).",
             inputSchema: Schema.object([:]), opClass: .observe, group: .data, readOnly: true, idempotent: true
         )) { args, context in
             try await context.authorize(PolicyRequest(op: snapshot, opClass: .observe, args: args.values, target: target))
             let image = try await browser().snapshot(maxSide: 1280)
-            guard let png = await png(image) else { throw HostError(.commandFailed, "Aero's browser couldn't take the picture") }
+            guard let png = await png(image) else { throw HostError(.commandFailed, "Hench's browser couldn't take the picture") }
             let page = await (url: browser().url, title: browser().title)
             return OperationResult(["url": .string(page.url), "title": .string(page.title),
                                     "width": .number(Double(image.size.width)), "height": .number(Double(image.size.height))],
@@ -224,11 +224,11 @@ public enum BrowserOperations {
             This page asks to sign in to \(site). If the task needs it, don't type in the form: call request_sign_in \
             with why, and they sign in from their iPhone (even while their computer is locked); you hear only whether \
             it worked. Only if no iPhone can answer, or the site only offers a passkey: ask them to sign in to \(site) \
-            in Aero's browser (on their computer, in Aero: Window › Aero's Browser) and to text you when they have, or, \
+            in Hench's browser (on their computer, in Hench: Window › Hench's Browser) and to text you when they have, or, \
             while their computer is unlocked, use their own browser if they're signed in there.
             """ : """
             This page asks to sign in to \(site). If the task needs it, don't try: ask them to sign in to \(site) in \
-            Aero's browser (on their computer, in Aero: Window › Aero's Browser) and to text you when they have. While \
+            Hench's browser (on their computer, in Hench: Window › Hench's Browser) and to text you when they have. While \
             their computer is unlocked you may instead use their own browser, if they're signed in there.
             """)
         }

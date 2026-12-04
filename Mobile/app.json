@@ -1,23 +1,23 @@
 {
   "expo": {
-    "name": "Aero",
+    "name": "Hench",
     "slug": "aero",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aero",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.getaero.app.mobile",
       "appleTeamId": "DSQ9H5MXFZ",
       "supportsTablet": false,
-      "icon": "./assets/images/icon.png",
+      "icon": "./assets/Hench.icon",
       "infoPlist": {
-        "NSCameraUsageDescription": "Aero scans the code Aero shows on your computer, to connect to it.",
-        "NSLocalNetworkUsageDescription": "Aero connects to your computer on this network.",
-        "NSFaceIDUsageDescription": "Aero asks for Face ID before it buys or deletes anything for you.",
-        "NSAlarmKitUsageDescription": "Aero sets timers and alarms when you ask it to.",
-        "NSLocationWhenInUseUsageDescription": "Aero uses your location when you ask about what’s near you or how long it takes to get somewhere.",
+        "NSCameraUsageDescription": "Hench scans the code Hench shows on your computer, to connect to it.",
+        "NSLocalNetworkUsageDescription": "Hench connects to your computer on this network.",
+        "NSFaceIDUsageDescription": "Hench asks for Face ID before it buys or deletes anything for you.",
+        "NSAlarmKitUsageDescription": "Hench sets timers and alarms when you ask it to.",
+        "NSLocationWhenInUseUsageDescription": "Hench uses your location when you ask about what’s near you or how long it takes to get somewhere.",
         "LSApplicationQueriesSchemes": [
           "maps",
           "shortcuts",
@@ -51,19 +51,15 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 88,
-          "backgroundColor": "#FFFFFF",
-          "dark": {
-            "image": "./assets/images/splash-icon.png",
-            "backgroundColor": "#000000"
-          }
+          "imageWidth": 96,
+          "backgroundColor": "#0A0A0A"
         }
       ],
       "expo-secure-store",
       [
         "expo-camera",
         {
-          "cameraPermission": "Aero scans the code Aero shows on your computer, to connect to it.",
+          "cameraPermission": "Hench scans the code Hench shows on your computer, to connect to it.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -71,7 +67,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Aero asks for Face ID before it buys or deletes anything for you."
+          "faceIDPermission": "Hench asks for Face ID before it buys or deletes anything for you."
         }
       ],
       [

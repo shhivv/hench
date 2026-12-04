@@ -32,7 +32,7 @@ public enum UnlockOperation {
             description: """
             Only while their computer is locked, for what can only be done in a window (observe, act, screenshot, \
             clicks and typing). Do everything else first. task: what's left to do once it's unlocked, in a line you'll \
-            understand then, with names and details. Aero texts them that you'll do it then, and starts you again when \
+            understand then, with names and details. Hench texts them that you'll do it then, and starts you again when \
             it's unlocked; end your turn without a reply.
             """,
             inputSchema: Schema.object([
@@ -48,7 +48,7 @@ public enum UnlockOperation {
             }
             return OperationResult([
                 "waiting": true,
-                "next": "Aero texts them that you'll do this once their computer is unlocked, and starts you again then. End your turn now, without a reply.",
+                "next": "Hench texts them that you'll do this once their computer is unlocked, and starts you again then. End your turn now, without a reply.",
             ], channel: ChannelUse(.data, "unlock_wait"))
         }
     }

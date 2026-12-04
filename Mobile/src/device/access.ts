@@ -121,7 +121,7 @@ const LABELS: Record<Capability, string> = { alarms: 'Timers & Alarms', location
 export function accessRows(state: Pick<AccessState, Capability>, supported = AeroDevice !== null): AccessRow[] {
   return CAPABILITIES.map((capability): AccessRow => {
     const label = LABELS[capability];
-    if (!supported) return { capability, label, detail: 'Needs a newer Aero', tone: 'none' };
+    if (!supported) return { capability, label, detail: 'Needs a newer Hench', tone: 'none' };
     switch (state[capability]) {
       case 'authorized':
         return { capability, label, detail: 'Allowed on this iPhone', tone: 'ok' };
@@ -158,15 +158,15 @@ export function allowOffer(state: Pick<AccessState, Capability | 'wanted'>): All
   return {
     capabilities,
     title: both
-      ? 'Let Aero set timers and use your location?'
+      ? 'Let Hench set timers and use your location?'
       : alarms
-        ? 'Let Aero set timers and alarms?'
-        : 'Let Aero use your location?',
+        ? 'Let Hench set timers and alarms?'
+        : 'Let Hench use your location?',
     message: both
-      ? 'Aero needed them while the app was closed, and it needs your OK first. Allow them once and they just work after that.'
+      ? 'Hench needed them while the app was closed, and it needs your OK first. Allow them once and they just work after that.'
       : alarms
-        ? 'Aero tried to set one for you while the app was closed, and it needs your OK first. Allow it once and it just works after that.'
-        : 'Aero needed to know where you are while the app was closed, and it needs your OK first. Allow it once and it just works after that.',
+        ? 'Hench tried to set one for you while the app was closed, and it needs your OK first. Allow it once and it just works after that.'
+        : 'Hench needed to know where you are while the app was closed, and it needs your OK first. Allow it once and it just works after that.',
   };
 }
 

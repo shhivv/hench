@@ -101,7 +101,7 @@ final class PhoneChoiceTests: XCTestCase {
         clock.advance(10)
         await actions.heard(from: "icloud:phone-c", texted: true)
         var choice = await actions.choice()
-        XCTAssertEqual(choice?.phone, "phone-a", "without Aero Cloud, iCloud reaches no one")
+        XCTAssertEqual(choice?.phone, "phone-a", "without Hench Cloud, iCloud reaches no one")
         let mailbox = FakeMailbox()
         await actions.attach(cloud: mailbox)
         choice = await actions.choice()
@@ -303,14 +303,14 @@ final class PhoneOperationsTests: XCTestCase {
 
     func testThePhonesErrorsReachThePlannerWithTheirCodes() async throws {
         phones.answer = { _ in
-            ["ok": false, "error": ["code": "permission_denied", "message": "Allow Aero to read your location: Settings › Aero › Location."]]
+            ["ok": false, "error": ["code": "permission_denied", "message": "Allow Hench to read your location: Settings › Hench › Location."]]
         }
         do {
             _ = try await run("iphone_location", [:])
             XCTFail("the phone said no")
         } catch {
             XCTAssertEqual(code(error), "permission_denied")
-            XCTAssertEqual(HostError.from(error).message, "Allow Aero to read your location: Settings › Aero › Location.")
+            XCTAssertEqual(HostError.from(error).message, "Allow Hench to read your location: Settings › Hench › Location.")
         }
         XCTAssertEqual(lastArgs, [:])
         phones.answer = { _ in ["ok": false, "error": ["code": "unsupported", "message": "Timers need iOS 26."]] }
@@ -439,13 +439,13 @@ final class PhoneActionsLinkTests: XCTestCase {
         let action = try await nextAction()
         XCTAssertEqual(action["name"] as? String, "iphone_location")
         try await phone.send(["type": "action.result", "id": action["id"] as? String ?? "", "ok": false,
-                              "error": ["code": "permission_denied", "message": "Allow Location for Aero on your iPhone."]])
+                              "error": ["code": "permission_denied", "message": "Allow Location for Hench on your iPhone."]])
         do {
             _ = try await call.value
             XCTFail("the phone said no")
         } catch {
             XCTAssertEqual(code(error), "permission_denied")
-            XCTAssertEqual(HostError.from(error).message, "Allow Location for Aero on your iPhone.")
+            XCTAssertEqual(HostError.from(error).message, "Allow Location for Hench on your iPhone.")
         }
     }
 
@@ -589,13 +589,13 @@ final class PhoneActionsCloudTests: XCTestCase {
         let record = try await action()
         let id = try XCTUnwrap(try JSONValue.parse(record.encrypted["json"] ?? "")["id"])
         await store.phoneSaves([command(["type": "action.result", "id": id, "ok": false,
-                                         "error": ["code": "permission_denied", "message": "Open Aero on your iPhone to allow alarms."]])])
+                                         "error": ["code": "permission_denied", "message": "Open Hench on your iPhone to allow alarms."]])])
         do {
             _ = try await call.value
             XCTFail("the phone said no")
         } catch {
             XCTAssertEqual(code(error), "permission_denied")
-            XCTAssertEqual(HostError.from(error).message, "Open Aero on your iPhone to allow alarms.")
+            XCTAssertEqual(HostError.from(error).message, "Open Hench on your iPhone to allow alarms.")
         }
     }
 

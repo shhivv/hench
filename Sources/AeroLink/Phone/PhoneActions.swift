@@ -190,11 +190,11 @@ public actor PhoneActions {
 
     static let unavailable = HostError(
         "unavailable",
-        "Their iPhone isn't reachable right now; it may be locked with Aero closed. For a reminder that must ring, use reminders_create, which always works.")
+        "Their iPhone isn't reachable right now; it may be locked with Hench closed. For a reminder that must ring, use reminders_create, which always works.")
 
     static func timedOut(_ seconds: TimeInterval) -> HostError {
         HostError(.timeout, """
-            Their iPhone didn't answer within \(Int(seconds)) seconds; it may be locked with Aero closed. If it was to set or \
+            Their iPhone didn't answer within \(Int(seconds)) seconds; it may be locked with Hench closed. If it was to set or \
             cancel something, it may still happen when the phone catches up, so list before trying again.
             """)
     }
