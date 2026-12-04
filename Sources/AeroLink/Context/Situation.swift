@@ -27,7 +27,8 @@ public enum Situation {
         }
     }
 
-    static let mostToday = 8, mostWeek = 8, mostReminders = 6, mostBirthdays = 4, mostDocuments = 6, mostApps = 8, mostChanges = 6
+    static let mostToday = 8, mostWeek = 8, mostReminders = 6, mostBirthdays = 4, mostDocuments = 6, mostApps = 8, mostChanges = 6,
+               mostTexts = 5, mostMail = 5, mostPages = 6, mostNotes = 4
 
     /// The block, or nil when Hench has nothing to say (no source readable, nothing on screen).
     static func make(facts: [ContextFact], changes: [ContextChange], unreadable: [String], live: Live?, now: Date,
@@ -91,10 +92,42 @@ public enum Situation {
             }, most: mostBirthdays))
         }
 
+        func within(_ fact: ContextFact, _ seconds: TimeInterval) -> Bool {
+            fact.status == .current && (fact.start.map { now.timeIntervalSince($0) < seconds } ?? false)
+        }
+        let newest: (ContextFact, ContextFact) -> Bool = { ($0.start ?? .distantPast) > ($1.start ?? .distantPast) }
+
+        let texts = facts.filter { $0.kind == .conversation && within($0, 3 * 86_400) }.sorted(by: newest)
+        if !texts.isEmpty {
+            lines.append("Texts: " + list(texts.map { chat in
+                let theirs = chat.details["last_from"] == "them"
+                let last = lastText(chat.details["recent"])
+                return "\(chat.title) (\(ContextDates.ago(chat.start!, now: now)), "
+                    + (theirs ? "they wrote last" + (last.map { ": “\($0.prefix(80))”" } ?? "") : "you wrote last") + ")"
+            }, most: mostTexts))
+        }
+
+        let unread = facts.filter { $0.kind == .email && $0.details["mailbox"] == "inbox" && $0.details["read"] == "no" && within($0, 3 * 86_400) }
+            .sorted(by: newest)
+        if !unread.isEmpty {
+            lines.append("Unread mail from the last 3 days (\(unread.count)): " + list(unread.map { mail in
+                "\(sender(mail.details["from"])): “\(mail.title.prefix(80))” (\(ContextDates.ago(mail.start!, now: now)))"
+            }, most: mostMail))
+        }
+
+        var sites = Set<String>()
+        let pages = facts.filter { $0.kind == .page && within($0, 12 * 3600) }.sorted(by: newest)
+            .filter { sites.insert("\($0.details["site"] ?? "") \($0.title)").inserted }
+        if !pages.isEmpty {
+            lines.append("Browsing lately: " + list(pages.map { "\($0.title.prefix(70))" + ($0.details["site"].map { " (\($0))" } ?? "") }, most: mostPages))
+        }
+
         let documents = facts.filter { $0.kind == .document && $0.status == .current }.sorted { ($0.start ?? .distantPast) > ($1.start ?? .distantPast) }
         if !documents.isEmpty {
             lines.append("Recently opened: " + list(documents.map { "\($0.title)" + ($0.details["folder"].map { " (\($0))" } ?? "") }, most: mostDocuments))
         }
+        let notes = facts.filter { $0.kind == .note && within($0, 3 * 86_400) }.sorted(by: newest)
+        if !notes.isEmpty { lines.append("Notes edited lately: " + list(notes.map { String($0.title.prefix(60)) }, most: mostNotes)) }
         let apps = facts.filter { $0.kind == .app && $0.status == .current }.sorted { ($0.start ?? .distantPast) > ($1.start ?? .distantPast) }
         if !apps.isEmpty { lines.append("Apps they've used lately: " + list(apps.map(\.title), most: mostApps)) }
 
@@ -123,6 +156,21 @@ public enum Situation {
         guard !lines.isEmpty else { return nil }
         return "[What's going on, from their Mac at \(time.string(from: now)) (Hench keeps this current; use recall for more):\n"
             + lines.map { "- \($0)" }.joined(separator: "\n") + "]"
+    }
+
+    /// The last text of a conversation's "recent" ("Them: …"), without who wrote it.
+    static func lastText(_ recent: String?) -> String? {
+        guard let last = recent?.components(separatedBy: " | ").last, !last.isEmpty else { return nil }
+        guard let colon = last.range(of: ": ") else { return last }
+        let text = String(last[colon.upperBound...])
+        return text.isEmpty ? nil : text
+    }
+
+    /// "Sam Lee" from "Sam Lee <sam@example.com>"; the address when there's no name.
+    static func sender(_ from: String?) -> String {
+        guard let from, !from.isEmpty else { return "Someone" }
+        if let open = from.range(of: " <") { return String(from[..<open.lowerBound]) }
+        return from.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
     }
 
     static func place(_ event: ContextFact) -> String {

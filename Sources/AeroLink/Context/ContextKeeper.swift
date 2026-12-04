@@ -23,10 +23,27 @@ public actor ContextKeeper {
         }
     }
 
-    public static func standard() -> [Source] {
-        [Source(CalendarCollector(), every: 5 * 60, label: "Calendar"),
+    /// Says each distinct problem once (a source read every few minutes would otherwise repeat it).
+    public final class Problems: @unchecked Sendable {
+        private let lock = NSLock()
+        private var said = Set<String>()
+        let log: @Sendable (String) -> Void
+        init(log: @escaping @Sendable (String) -> Void) { self.log = log }
+        public func report(_ problem: String) {
+            guard lock.withLock({ said.insert(problem).inserted }) else { return }
+            log("Context: \(problem)")
+        }
+    }
+
+    /// Contacts first: texts are named from them.
+    public static func standard(store: ContextStore, problems: Problems? = nil) -> [Source] {
+        [Source(ContactsCollector(), every: 30 * 60, label: "Contacts"),
+         Source(CalendarCollector(), every: 5 * 60, label: "Calendar"),
          Source(RemindersCollector(), every: 5 * 60, label: "Reminders"),
-         Source(ContactsCollector(), every: 30 * 60, label: "Contacts"),
+         Source(MessagesCollector(names: { ContactNames(store.current(.person)) }), every: 2 * 60, label: "Messages (Full Disk Access)"),
+         Source(MailCollector(), every: 3 * 60, label: "Mail (Full Disk Access)"),
+         Source(NotesCollector(), every: 15 * 60, label: "Notes (Full Disk Access)"),
+         Source(BrowsingCollector(report: { problems?.report($0) }), every: 5 * 60, label: "Browsing (Full Disk Access)"),
          Source(RecentUseCollector(), every: 10 * 60, label: "Recent files", needsPermission: false)]
     }
 
@@ -52,10 +69,10 @@ public actor ContextKeeper {
     private var reading: Task<Void, Never>?
 
     /// `log` hears what each read changed.
-    public init(store: ContextStore, sources: [Source] = ContextKeeper.standard(), now: @escaping @Sendable () -> Date = { Date() },
+    public init(store: ContextStore, sources: [Source]? = nil, now: @escaping @Sendable () -> Date = { Date() },
                 log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.store = store
-        self.sources = sources
+        self.sources = sources ?? Self.standard(store: store, problems: Problems(log: log))
         self.now = now
         self.log = log
     }

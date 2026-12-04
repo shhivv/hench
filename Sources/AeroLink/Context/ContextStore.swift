@@ -9,7 +9,7 @@ import Foundation
 
 /// What a fact is about.
 public enum ContextKind: String, Codable, Sendable, CaseIterable {
-    case event, reminder, person, document, app
+    case event, reminder, person, document, app, conversation, email, note, page
 }
 
 /// One thing a collector saw: `ref` is the source's own id for it.
@@ -106,6 +106,8 @@ public struct ContextChange: Codable, Sendable, Equatable {
 public final class ContextStore: @unchecked Sendable {
     /// Gone and past facts are dropped after this long (people are kept while they're in Contacts).
     static let keepHistory: TimeInterval = 60 * 86_400
+    /// What's stored is written at most this often when only confirmations changed (it's re-read from the Mac anyway).
+    static let saveEvery: TimeInterval = 10 * 60
     /// Changes kept in memory, for "changed since".
     static let recentChanges = 500
 
@@ -115,6 +117,7 @@ public final class ContextStore: @unchecked Sendable {
     private var recent: [ContextChange] = []
     /// When each source was last read, and how many current facts it gave.
     private var sources: [String: (at: Date, count: Int)] = [:]
+    private var savedAt: Date?
 
     public init(directory: URL) {
         self.directory = directory
@@ -161,9 +164,12 @@ public final class ContextStore: @unchecked Sendable {
                     changes.append(Self.change(.added, fact, now))
                 }
             }
-            // What the source didn't report, inside what it covers, is gone; what's over is past.
+            // What the source didn't report, inside what it covers, is gone (a quiet source's is forgotten: it only
+            // fell out of the window read); what's over is past.
             for (id, var fact) in facts where fact.source == source && !seen.contains(id) {
-                if fact.status != .gone, scope.covers(fact) {
+                if scope.quiet, scope.covers(fact) {
+                    facts[id] = nil
+                } else if fact.status != .gone, scope.covers(fact) {
                     fact.status = .gone
                     fact.statusSince = now
                     facts[id] = fact
@@ -185,7 +191,12 @@ public final class ContextStore: @unchecked Sendable {
             if recent.count > Self.recentChanges { recent.removeFirst(recent.count - Self.recentChanges) }
             return logged
         }
-        save(appending: changes)
+        let due = lock.withLock { () -> Bool in
+            let due = savedAt.map { now.timeIntervalSince($0) >= Self.saveEvery || now < $0 } ?? true
+            if due { savedAt = now }
+            return due
+        }
+        if due || !changes.isEmpty { save(appending: changes) }
         return changes
     }
 
@@ -274,8 +285,11 @@ public final class ContextStore: @unchecked Sendable {
         encoder.outputFormatting = [.sortedKeys]
         let snapshot = lock.withLock { facts.values.sorted { $0.id < $1.id } }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Messages and mail are in here: only the person can read it.
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
             try encoder.encode(snapshot).write(to: factsURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: factsURL.path)
             guard !changes.isEmpty else { return }
             let lines = changes.compactMap { try? String(data: encoder.encode($0), encoding: .utf8) }.joined(separator: "\n") + "\n"
             if let handle = try? FileHandle(forWritingTo: changesURL) {
@@ -307,6 +321,17 @@ public enum ContextDates {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: text)
+    }
+
+    /// "just now", "4 min ago", "3 h ago", "2 days ago".
+    public static func ago(_ date: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        switch seconds {
+        case ..<60: return "just now"
+        case ..<3600: return "\(Int(seconds / 60)) min ago"
+        case ..<172_800: return "\(Int(seconds / 3600)) h ago"
+        default: return "\(Int(seconds / 86_400)) days ago"
+        }
     }
 
     /// "Fri 4 Dec 14:30", as a person reads it.

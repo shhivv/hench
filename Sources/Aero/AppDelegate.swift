@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Calendar, Reminders and Contacts: what Hench keeps up with (`ContextKeeper`).
     @Published var personalData = PersonalDataAccess.summary()
     @Published var askingPersonalData = false
+    /// Full Disk Access: Messages, Mail, Notes and Safari for Hench's context. Only System Settings grants it.
+    @Published var fullDiskAccess = FullDiskAccess.granted
     /// The main window shows settings in place of the work.
     @Published var showingSettings = false
     /// "Allow iPhones on my Apple ID": iPhones signed in to the same Apple ID reach Aero through iCloud.
@@ -343,13 +345,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
         let permissionState = "accessibility=\(accessibilityReady) screenRecording=\(screenReady) "
             + PersonalDataAccess.Kind.allCases.map { "\($0.rawValue.lowercased())=\(!personal.unasked.contains($0) && !personal.refused.contains($0))" }
-                .joined(separator: " ")
+                .joined(separator: " ") + " fullDiskAccess=\(fullDiskAccess)"
         if permissionState != lastPermissionState { Log.info("Permissions " + permissionState); lastPermissionState = permissionState }
         // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
         if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail {
             browsersCheckedAt = Date()
             (browsersReady, browsersLine) = BrowserAccess.summary()
             (mailReady, mailLine) = MailAccess.summary()
+            let fullDisk = FullDiskAccess.granted
+            if fullDisk != fullDiskAccess {
+                fullDiskAccess = fullDisk
+                if fullDisk { Task { await HostRuntime.shared.context.readDue(all: true) } }
+            }
         }
     }
 

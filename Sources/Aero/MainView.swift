@@ -162,6 +162,13 @@ private struct SettingsView: View {
                         }
                     }
                     divider
+                    row(setup.fullDiskAccess, "Full Disk Access",
+                        setup.fullDiskAccess ? "Enabled: Hench keeps up with your texts, mail, notes, browsing and files"
+                                             : "Optional: lets Hench keep up with your texts, mail, notes, browsing and files. Turn on Hench in System Settings (add it with + if it isn't listed)") {
+                        Button("Open Settings") { setup.openPrivacySettings("Privacy_AllFiles") }
+                            .buttonStyle(PillButtonStyle(prominent: !setup.fullDiskAccess))
+                    }
+                    divider
                     row(setup.browsersReady, "Browsers", setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
                         if setup.browsersLine.contains("refused") {
                             Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())

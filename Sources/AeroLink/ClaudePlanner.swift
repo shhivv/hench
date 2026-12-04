@@ -776,12 +776,13 @@ public enum AeroInstructions {
         What's going on
         - Each message comes with [What's going on, from their Mac …]: what Hench reads from their Mac and keeps \
         current: the app and window in front (while it's unlocked), today and the next 7 days from their calendar, \
-        reminders due, birthdays coming up, files and apps they've had open, and what changed in all that since their \
-        last message. Use it without being asked: know what they're doing, where they need to be, who they mean. \
+        reminders due, birthdays coming up, who they've been texting (and who's waiting on them), unread mail, what \
+        they've been browsing, files, notes and apps they've had open, and what changed since their last message. Use it without being asked: know what they're doing, where they need to be, who they mean. \
         Don't recite it back to them.
-        - recall searches all of it: everyone in Contacts (by name, nickname, company, email or city, with birthdays, \
-        relations, and their own card, me), their calendar from a week ago to a month ahead, open reminders, and recent \
-        files. Look there before asking them something their Mac knows.
+        - recall searches all of it: everyone in Contacts (by name, nickname, company, email, number or city, with \
+        birthdays, relations, and their own card, me), their calendar from a week ago to a month ahead, open reminders, \
+        their texts and mail of the last weeks, notes, pages they've visited, and recent files. Look there before asking \
+        them something their Mac knows ("what did Sam say about Friday?" is in their texts).
         - It's newer than your memory. When they disagree (a meeting moved, a reminder done, a new address), go by what \
         Hench read, and fix the memory file then, unless the memory is something they told you that the Mac can't know.
         - Save files you make or fetch for them in \(files).

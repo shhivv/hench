@@ -12,11 +12,13 @@ public enum RecallOperation {
             name: name, title: "Recall what's on their Mac",
             description: """
             Searches what Hench keeps from their Mac and keeps current: everyone in Contacts (with birthdays, relations, \
-            where they live; their own card: kind person, query me), their calendar from a week ago to a month ahead, open reminders, \
-            and the files and apps they've used lately. Faster than the calendar, contacts or file tools, and finds a \
-            person by nickname, company, email or city. query: words that must all appear (a name, a place, a company, \
-            words of a title); kind narrows it; from and to (ISO 8601 days or times) keep things in that time; \
-            include_old also finds events that are over and things since deleted or done (status says which). \
+            where they live; their own card: kind person, query me), their calendar from a week ago to a month ahead, \
+            open reminders, texts in Messages over the last 30 days (each conversation with its last few texts), mail in \
+            their inboxes and sent mail over the last 14 days, notes edited in the last 60 days, pages visited in the \
+            last 3 days, and files and apps they've used lately. Faster than the other tools, and finds a person by \
+            nickname, company, email, number or city. query: words that must all appear (a name, a place, a company, \
+            words of a title or a text); kind narrows it; from and to (ISO 8601 days or times) keep things in that \
+            time; include_old also finds events that are over and things since deleted or done (status says which). \
             changed_since (ISO 8601, or "2 days") lists what was added, changed or removed since then. Each result \
             says when it was last confirmed: trust it over older memory, and fix memory that it contradicts.
             """,
@@ -95,26 +97,15 @@ public enum RecallOperation {
         var object: [String: JSONValue] = [
             "id": .string(fact.id), "kind": .string(fact.kind.rawValue), "title": .string(fact.title),
             "status": .string(fact.status.rawValue), "source": .string(fact.source),
-            "last_confirmed": .string(ago(fact.lastConfirmed, now: now)),
+            "last_confirmed": .string(ContextDates.ago(fact.lastConfirmed, now: now)),
         ]
         if let start = fact.start { object[fact.kind == .event ? "start" : fact.kind == .reminder ? "due" : "last_used"] = .string(local(start)) }
         if let end = fact.end { object["end"] = .string(local(end)) }
-        if fact.changedAt > fact.firstSeen { object["changed"] = .string(ago(fact.changedAt, now: now)) }
-        if fact.status != .current, let since = fact.statusSince { object["since"] = .string(ago(since, now: now)) }
+        if fact.changedAt > fact.firstSeen { object["changed"] = .string(ContextDates.ago(fact.changedAt, now: now)) }
+        if fact.status != .current, let since = fact.statusSince { object["since"] = .string(ContextDates.ago(since, now: now)) }
         if fact.kind == .document || fact.kind == .app { object["path"] = .string(fact.ref) }
         for (key, value) in fact.details { object[key] = .string(value) }
         return .object(object)
-    }
-
-    /// "just now", "4 min ago", "3 h ago", "2 days ago".
-    static func ago(_ date: Date, now: Date) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
-        switch seconds {
-        case ..<60: return "just now"
-        case ..<3600: return "\(Int(seconds / 60)) min ago"
-        case ..<172_800: return "\(Int(seconds / 3600)) h ago"
-        default: return "\(Int(seconds / 86_400)) days ago"
-        }
     }
 
     static func json(_ change: ContextChange) -> JSONValue {

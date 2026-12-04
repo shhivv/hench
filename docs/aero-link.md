@@ -415,19 +415,34 @@ Hench's edge is the Mac itself: it reads what's there ahead of time, keeps it cu
 | `reminders` | open reminders: title, due, list, priority, notes | 5 min, and when they change |
 | `contacts` | everyone: names, nickname, company, job, emails, phones, birthday, relations ("mother: …"), cities, and which card is the user's | 30 min, and when Contacts changes |
 | `recent` | files in the home folder opened in the last 2 weeks (not Library, hidden or build folders), apps used in the last month (Spotlight) | 10 min |
+| `messages` | conversations with texts in the last 30 days: who (named from Contacts), who wrote last, the last 6 texts | 2 min |
+| `mail` | Apple Mail's inboxes and sent mail over the last 14 days, from its Envelope Index: sender, subject, read, flagged, first lines | 3 min |
+| `notes` | notes edited in the last 60 days: title, folder, first lines | 15 min |
+| `browsing` | pages visited in the last 3 days in Safari and every Chromium browser profile (Chrome, Arc, Brave, Edge, Chromium, Vivaldi) | 5 min |
 
-A source the user hasn't allowed is skipped (never asked for) and named in the block as one Hench can't see yet.
+Calendar, reminders and contacts need their own permissions (Settings › Permissions asks for them); Messages, Mail,
+Notes and browsing need Full Disk Access, which only System Settings grants (macOS guards Safari's and Chrome's,
+Brave's and Edge's profiles alike; with none readable, browsing counts as not allowed). Checking never shows a prompt, and Notes is
+read only with Full Disk Access (otherwise macOS would ask about another app's data). A source the user hasn't allowed
+is skipped and named in the block as one Hench can't see yet. Spotlight hides files in Desktop and Documents from an
+app without access to them, so recent files there need that access too. The apps' databases are opened read-only
+(`SQLiteReader`); a Chromium browser keeps its history locked while it runs, so that is read from a copy, which is
+deleted after. The store holds texts and mail, so `~/Hench/context` is readable only by the user (0700, files 0600).
 
 Stale correction: each read reports everything its source holds in a range (`ContextScope`), and `ContextStore`
 reconciles it with what's stored. Each fact keeps its source, when it was first seen, when it was last confirmed and
 when it last changed. A new one is `added`; one that differs is updated and logged as `changed` with what it was
 before; one the source no longer has, inside the range it read, is `gone` (cancelled, deleted, done); one that
 reappears is `back`. An event that's over becomes `past` without being logged (time passing isn't news), and reads of
-what's been opened aren't logged at all. Gone and past facts are kept 60 days, then dropped.
+what's been opened, texts, mail, notes and pages aren't logged at all (quiet: the block shows the latest, and what
+falls out of the window read is forgotten rather than gone). Gone and past facts are kept 60 days, then dropped.
+`facts.json` is rewritten when something changes, and at least every 10 minutes for confirmations.
 
 Each message to the planner carries `[What's going on, from their Mac at 10:00 …]`, made from the store without
 waiting on a read: the app and window in front (while unlocked), today's events, the next 7 days (one-offs first),
-reminders due within 2 days or overdue, birthdays in the next 2 weeks, files and apps opened lately, and what changed
+reminders due within 2 days or overdue, birthdays in the next 2 weeks, texts of the last 3 days (who wrote last, and
+their last text), unread inbox mail of the last 3 days, pages of the last 12 hours, files, notes and apps opened
+lately, and what changed
 since that thread's last message (`context_seen_at`). `recall` searches it all: words match the start of words in a
 title or detail (so "acme" finds priya@acme.com and "me" the user's own card), four or more digits match a phone
 number however it's written; `kind`, `from`/`to`, `include_old` and `changed_since` narrow or widen it.
