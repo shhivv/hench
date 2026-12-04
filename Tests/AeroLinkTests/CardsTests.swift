@@ -44,6 +44,11 @@ final class CardsTests: XCTestCase {
         XCTAssertEqual(weather["now"]?.stringValue, "18", "a number becomes text")
         XCTAssertEqual(weather["hourly"]?.arrayValue?.count, 1, "an hour without a temperature is left out")
         XCTAssertEqual(LinkCard.summary(weather), "London: 18, partly cloudy. High 19°, low 11°.")
+        let tomorrow = try LinkCard.make(["kind": "weather", "place": "Chennai", "day": "Tomorrow", "condition": "Mostly Cloudy",
+                                          "high": "30°", "low": "23°"])
+        XCTAssertNil(tomorrow["now"], "a forecast has no now")
+        XCTAssertEqual(LinkCard.summary(tomorrow), "Chennai, tomorrow: mostly cloudy. High 30°, low 23°.")
+        XCTAssertThrowsError(try LinkCard.make(["kind": "weather", "place": "Chennai", "condition": "Sunny"]), "neither now nor a forecast")
 
         let place = try LinkCard.make(["kind": "place", "name": "Dishoom", "rating": 4.63, "price": "$$", "hours": "Open until 11 PM",
                                        "url": "javascript:alert(1)", "maps_url": "https://maps.apple.com/?q=Dishoom"])

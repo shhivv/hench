@@ -223,7 +223,10 @@ export type Card =
   | {
       kind: 'weather';
       place: string;
-      now: string;
+      /** A forecast's day ("Tomorrow"); none for the weather now. */
+      day?: string;
+      /** The weather now; a forecast has high (and low) instead. */
+      now?: string;
       condition: string;
       high?: string;
       low?: string;

@@ -170,14 +170,23 @@ function WeatherSymbol({ condition, size }: { condition?: string; size: number }
 }
 
 function WeatherCard({ card, colors }: { card: Of<'weather'>; colors: Palette }) {
-  const range = [card.high ? `H ${card.high}` : null, card.low ? `L ${card.low}` : null, card.feels_like ? `Feels ${card.feels_like}` : null]
+  // The weather now leads with the temperature now; a forecast with the day's high, and its low beside it.
+  const forecast = !card.now;
+  const range = [
+    !forecast && card.high ? `H ${card.high}` : null,
+    !forecast && card.low ? `L ${card.low}` : null,
+    card.feels_like ? `Feels ${card.feels_like}` : null,
+  ]
     .filter(Boolean)
     .join('   ');
   return (
     <>
-      <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{card.place}</Text>
+      <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{[card.place, card.day].filter(Boolean).join(' · ')}</Text>
       <View style={styles.weatherNow}>
-        <Text style={[styles.temperature, { color: colors.label }]}>{card.now}</Text>
+        <Text style={[styles.temperature, { color: colors.label }]}>
+          {forecast ? card.high : card.now}
+          {forecast && card.low ? <Text style={{ color: colors.secondaryLabel }}>{` ${card.low}`}</Text> : null}
+        </Text>
         <View style={styles.flex}>
           <WeatherSymbol condition={card.condition} size={30} />
           <Text style={[type.subheadline, { color: colors.label }]}>{card.condition}</Text>

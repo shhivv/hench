@@ -468,7 +468,8 @@ and phones that don't draw that kind.
 
     Card = {kind: "flight", number?, airline?, date?, status?, delay_minutes?, duration?, stops?, price?, seat?, confirmation?, aircraft?, note?,
             from: {code, city?, time?, date?, terminal?, gate?}, to: {code, city?, time?, date?, terminal?, gate?}}
-         | {kind: "weather", place, now, condition, high?, low?, feels_like?, note?, hourly?: {time, temp, condition?}[]}
+         | {kind: "weather", place, day?, now?, condition, high?, low?, feels_like?, note?,   // now, or a forecast (high)
+            hourly?: {time, temp, condition?}[]}
          | {kind: "place", name, category?, address?, rating?, reviews?, price?, hours?, distance?, phone?, url?, maps_url?, note?}
          | {kind: "event", title, date, time?, location?, address?, url?, note?}
 

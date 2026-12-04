@@ -34,9 +34,13 @@ public enum LinkCard {
             }
         case "weather":
             try card.require("place", from: input, 60)
-            try card.require("now", from: input, 12)
             try card.require("condition", from: input, 40)
-            card.copy(["high", "low", "feels_like"], from: input, 12)
+            card.copy(["now", "high", "low", "feels_like"], from: input, 12)
+            card.copy(["day"], from: input, 30)
+            // The weather now, or a day's forecast.
+            guard card["now"] != nil || card["high"] != nil else {
+                throw HostError(.invalidArguments, "now (the weather now) or high (a day's forecast) is needed")
+            }
             card.copy(["note"], from: input, 200)
             let hours = (input["hourly"]?.arrayValue ?? []).prefix(8).compactMap { hour -> JSONValue? in
                 var entry: [String: JSONValue] = [:]
@@ -82,7 +86,10 @@ public enum LinkCard {
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") + "."
         case "weather":
             let range = [field("high").map { "high \($0)" }, field("low").map { "low \($0)" }].compactMap { $0 }.joined(separator: ", ")
-            return "\(field("place") ?? ""): \(field("now") ?? ""), \((field("condition") ?? "").lowercased())" + (range.isEmpty ? "." : ". \(range.prefix(1).uppercased() + range.dropFirst()).")
+            let place = [field("place"), field("day")?.lowercased()].compactMap { $0 }.joined(separator: ", ")
+            let condition = (field("condition") ?? "").lowercased()
+            return "\(place): \(field("now").map { "\($0), \(condition)" } ?? condition)"
+                + (range.isEmpty ? "." : ". \(range.prefix(1).uppercased() + range.dropFirst()).")
         case "place":
             let rating = card["rating"]?.doubleValue.map { String(format: "%.1f★", $0) }
             let facts = [rating, field("price"), field("hours")].compactMap { $0 }.joined(separator: ", ")
@@ -155,8 +162,9 @@ public enum CardOperation {
             a different day, terminal, gate), status for a flight they're taking (scheduled, on time, delayed, boarding, \
             departed, landed, cancelled), delay_minutes, duration (7h 25m), stops (Nonstop, 1 stop · Honolulu), price as \
             the site shows it (₹80,612), seat, confirmation, aircraft, note (Cheapest, Fastest).
-            weather: place, now (18°), condition (Partly cloudy), high, low, feels_like, hourly (up to 8: time, temp, \
-            condition), note.
+            weather: the weather now, or a day's forecast. place (Chennai), day for a day other than today (Tomorrow, \
+            Sat 5 Dec), now (18°) for the weather now, condition (Partly cloudy), high and low (needed for a forecast), \
+            feels_like, hourly (up to 8 of that day's hours: time, temp, condition), note.
             place: name, category, address, rating (0-5), reviews, price ($$), hours (Open until 10 PM), distance, \
             phone, url, maps_url, note.
             event: title, date, time, location, address, url, note.
@@ -167,7 +175,8 @@ public enum CardOperation {
                 "from": airport, "to": airport, "status": Schema.string("flight"), "delay_minutes": Schema.integer("flight"),
                 "duration": Schema.string("flight"), "seat": Schema.string("flight"), "confirmation": Schema.string("flight"),
                 "aircraft": Schema.string("flight"), "stops": Schema.string("flight: Nonstop, 1 stop · Honolulu"),
-                "place": Schema.string("weather"), "now": Schema.string("weather"), "condition": Schema.string("weather"),
+                "place": Schema.string("weather"), "now": Schema.string("weather: the weather now"),
+                "day": Schema.string("weather: a forecast's day (Tomorrow, Sat 5 Dec)"), "condition": Schema.string("weather"),
                 "high": Schema.string("weather"), "low": Schema.string("weather"), "feels_like": Schema.string("weather"),
                 "hours": Schema.string("place: opening hours, e.g. Open until 10 PM"),
                 "hourly": Schema.array(Schema.object(["time": Schema.string("3 PM"), "temp": Schema.string("19°"),
