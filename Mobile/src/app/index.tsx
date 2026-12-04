@@ -82,7 +82,8 @@ function AeroHeader() {
             key={status}
             entering={fadeIn}
             exiting={fadeOut}
-            style={[type.caption, styles.status, { color: colors.secondaryLabel }]}
+            // Outlined in the background colour: the conversation can show behind it.
+            style={[type.caption, styles.status, { color: colors.secondaryLabel, textShadowColor: colors.background }]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.4}
             accessibilityElementsHidden
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   name: { fontSize: 17, fontWeight: '600' },
-  status: { marginTop: 4 },
+  status: { marginTop: 4, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 },
   circle: { width: 46, height: 46, borderRadius: 23 },
   circleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

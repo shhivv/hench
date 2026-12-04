@@ -13,6 +13,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect as SvgRect, Stop } from 'react-native-svg';
 
 import { allowAll, dismissWanted, useAllowOffer } from '@/device/access';
@@ -72,6 +73,7 @@ export function ChatView({
 }) {
   const colors = usePalette();
   const items = useChatItems(threadId);
+  const insets = useSafeAreaInsets();
   const events = useLink((state) => state.events[threadId] ?? NO_EVENTS);
   const loaded = useLink((state) => !!state.loaded[threadId]);
   const phase = useLink((state) => state.phase);
@@ -574,13 +576,13 @@ export function ChatView({
           style={styles.overlay}
           onLayout={(event) => setOverlay(Math.round(event.nativeEvent.layout.height))}
         >
-          {/* As in Messages on iOS 26: no bar or line, the conversation fades out at the header's edge. */}
+          {/* As in Messages on iOS 26: no bar or line, the conversation fades out gradually under the header. */}
           <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
             <Defs>
               <LinearGradient id="headerFade" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
-                <Stop offset={overlay > 0 ? Math.max(0, 1 - FADE / overlay) : 0.85} stopColor={colors.background} stopOpacity={1} />
-                <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
+                {fadeStops(overlay, insets.top).map(([offset, opacity]) => (
+                  <Stop key={offset} offset={offset} stopColor={colors.background} stopOpacity={opacity} />
+                ))}
               </LinearGradient>
             </Defs>
             <SvgRect x="0" y="0" width="100%" height="100%" fill="url(#headerFade)" />
@@ -593,8 +595,24 @@ export function ChatView({
   );
 }
 
-/** How tall the fade at the bottom of the header is, within its bottom padding. */
-const FADE = 18;
+/** How far the fade runs on past the header's contents. */
+const FADE = 28;
+
+/**
+ * The header's fade, as [offset, opacity] stops: solid under the status bar and a little below it, then easing out to
+ * nothing at the bottom (smoothstep), so there is no edge to see.
+ */
+function fadeStops(height: number, statusBar: number): [number, number][] {
+  if (height <= 0) return [[0, 1], [1, 0]];
+  const solid = Math.min(0.9, (statusBar + 16) / height);
+  const steps = 8;
+  const stops: [number, number][] = [[0, 1]];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    stops.push([solid + (1 - solid) * t, 1 - t * t * (3 - 2 * t)]);
+  }
+  return stops;
+}
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

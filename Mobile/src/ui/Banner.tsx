@@ -36,7 +36,9 @@ export function Banner({
   const tint = look.tone === 'red' ? colors.red : look.tone === 'accent' ? colors.accent : colors.orange;
   const soft = look.tone === 'red' ? colors.redSoft : look.tone === 'accent' ? colors.accentSoft : colors.orangeSoft;
   return (
-    <View style={[styles.banner, { backgroundColor: soft }]} accessibilityRole="alert">
+    // The tint over the background, so it reads the same over the conversation as on its own.
+    <View style={[styles.banner, { backgroundColor: colors.background }]} accessibilityRole="alert">
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: soft }]} />
       <Icon name={look.symbol} size={20} color={tint} weight="semibold" style={styles.icon} />
       <View style={styles.text}>
         <Text style={[type.subheadline, styles.title, { color: colors.label }]}>{title ?? look.title}</Text>
@@ -65,7 +67,7 @@ function ActionButton({ action, color, strong }: { action: BannerAction; color: 
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', borderRadius: 16, padding: 14, gap: 12 },
+  banner: { flexDirection: 'row', borderRadius: 16, padding: 14, gap: 12, overflow: 'hidden' },
   icon: { marginTop: 1 },
   text: { flex: 1, gap: 2 },
   title: { fontWeight: '600' },
