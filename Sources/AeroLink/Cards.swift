@@ -16,8 +16,12 @@ public enum LinkCard {
         var card: [String: JSONValue] = ["kind": .string(kind)]
         switch kind {
         case "flight":
-            try card.require("number", from: input, 16)
+            // A flight they're taking has a number; one found in a search may only have its airline.
+            card.copy(["number"], from: input, 16)
             card.copy(["airline", "date", "duration", "seat", "confirmation", "aircraft"], from: input, 40)
+            guard card["number"] != nil || card["airline"] != nil else { throw HostError(.invalidArguments, "number or airline is needed") }
+            card.copy(["price"], from: input, 24)
+            card.copy(["stops"], from: input, 60)
             card.copy(["status"], from: input, 24, lowercased: true)
             card.copy(["note"], from: input, 200)
             if let delay = input["delay_minutes"]?.intValue, delay > 0 { card["delay_minutes"] = .number(Double(min(delay, 2880))) }
@@ -74,8 +78,8 @@ public enum LinkCard {
             let times = [card["from"]?["time"]?.stringValue.map { "departs \($0)" }, card["to"]?["time"]?.stringValue.map { "arrives \($0)" }]
             let route = "\([field("airline"), field("number")].compactMap { $0 }.joined(separator: " ")) \(end("from")) → \(end("to"))"
             let when = ([field("date")] + times).compactMap { $0 }.joined(separator: ", ")
-            return [route, when, field("status").map { $0.prefix(1).uppercased() + $0.dropFirst() }].compactMap { $0 }
-                .filter { !$0.isEmpty }.joined(separator: ". ") + "."
+            return [route, when, field("status").map { $0.prefix(1).uppercased() + $0.dropFirst() }, field("stops"), field("price")]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") + "."
         case "weather":
             let range = [field("high").map { "high \($0)" }, field("low").map { "low \($0)" }].compactMap { $0 }.joined(separator: ", ")
             return "\(field("place") ?? ""): \(field("now") ?? ""), \((field("condition") ?? "").lowercased())" + (range.isEmpty ? "." : ". \(range.prefix(1).uppercased() + range.dropFirst()).")
@@ -146,9 +150,11 @@ public enum CardOperation {
             weather, a place or an event. One card per flight, place or event (up to 6 a turn). Fill in what you know \
             from what you found; never invent a gate, a time or a rating. Then reply in a line or two with only what \
             matters beyond the card: don't repeat its details. Fields by kind:
-            flight: number (BA 117), airline, date (Fri 5 Dec), from and to (code, city, time, terminal, gate), status \
-            (scheduled, on time, delayed, boarding, departed, landed, cancelled), delay_minutes, duration (7h 25m), seat, \
-            confirmation, aircraft, note.
+            flight: a flight they're taking, or one option from a flight search (a card for each option you'd mention, \
+            best first). number (BA 117) or airline or both, date (Fri 5 Dec), from and to (code, city, time, date only if \
+            a different day, terminal, gate), status for a flight they're taking (scheduled, on time, delayed, boarding, \
+            departed, landed, cancelled), delay_minutes, duration (7h 25m), stops (Nonstop, 1 stop · Honolulu), price as \
+            the site shows it (₹80,612), seat, confirmation, aircraft, note (Cheapest, Fastest).
             weather: place, now (18°), condition (Partly cloudy), high, low, feels_like, hourly (up to 8: time, temp, \
             condition), note.
             place: name, category, address, rating (0-5), reviews, price ($$), hours (Open until 10 PM), distance, \
@@ -160,7 +166,7 @@ public enum CardOperation {
                 "number": Schema.string("flight"), "airline": Schema.string("flight"), "date": Schema.string("flight, event"),
                 "from": airport, "to": airport, "status": Schema.string("flight"), "delay_minutes": Schema.integer("flight"),
                 "duration": Schema.string("flight"), "seat": Schema.string("flight"), "confirmation": Schema.string("flight"),
-                "aircraft": Schema.string("flight"),
+                "aircraft": Schema.string("flight"), "stops": Schema.string("flight: Nonstop, 1 stop · Honolulu"),
                 "place": Schema.string("weather"), "now": Schema.string("weather"), "condition": Schema.string("weather"),
                 "high": Schema.string("weather"), "low": Schema.string("weather"), "feels_like": Schema.string("weather"),
                 "hours": Schema.string("place: opening hours, e.g. Open until 10 PM"),
@@ -169,7 +175,7 @@ public enum CardOperation {
                                        description: "weather: the next hours, up to 8"),
                 "name": Schema.string("place"), "category": Schema.string("place"), "address": Schema.string("place, event"),
                 "rating": Schema.number("place", minimum: 0, maximum: 5), "reviews": Schema.integer("place"),
-                "price": Schema.string("place"), "distance": Schema.string("place"), "phone": Schema.string("place"),
+                "price": Schema.string("place ($$), flight (₹80,612)"), "distance": Schema.string("place"), "phone": Schema.string("place"),
                 "url": Schema.string("place, event"), "maps_url": Schema.string("place"),
                 "title": Schema.string("event"), "time": Schema.string("event"), "location": Schema.string("event"),
                 "note": Schema.string("One short line the card can't say otherwise"),

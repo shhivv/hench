@@ -21,8 +21,19 @@ final class CardsTests: XCTestCase {
                        "British Airways BA 117 London (LHR) → New York (JFK). Fri 5 Dec, departs 9:40 AM, arrives 12:35 PM. On time.")
     }
 
+    func testAFlightFromASearchNeedsOnlyItsAirline() throws {
+        let option = try LinkCard.make(["kind": "flight", "airline": "Delta", "date": "Sat 5 Dec", "duration": "20h 57m",
+                                        "from": ["code": "SYD", "city": "Sydney", "time": "10:40 AM"],
+                                        "to": ["code": "JFK", "city": "New York", "time": "3:37 PM"],
+                                        "stops": "1 stop · Los Angeles", "price": "₹1,16,762", "note": "Fastest"])
+        XCTAssertNil(option["number"])
+        XCTAssertEqual(option["price"]?.stringValue, "₹1,16,762")
+        XCTAssertEqual(LinkCard.summary(option),
+                       "Delta Sydney (SYD) → New York (JFK). Sat 5 Dec, departs 10:40 AM, arrives 3:37 PM. 1 stop · Los Angeles. ₹1,16,762.")
+    }
+
     func testACardWithoutWhatItNeedsIsRefused() {
-        XCTAssertThrowsError(try LinkCard.make(["kind": "flight", "from": ["code": "LHR"], "to": ["code": "JFK"]]), "no flight number")
+        XCTAssertThrowsError(try LinkCard.make(["kind": "flight", "from": ["code": "LHR"], "to": ["code": "JFK"]]), "no number or airline")
         XCTAssertThrowsError(try LinkCard.make(["kind": "flight", "number": "BA 117", "from": ["code": "LHR"]]), "nowhere to land")
         XCTAssertThrowsError(try LinkCard.make(["kind": "recipe", "title": "Soup"]), "a kind the phone can't draw")
     }

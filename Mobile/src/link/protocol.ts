@@ -203,8 +203,12 @@ export type CardAirport = { code: string; city?: string; time?: string; date?: s
 export type Card =
   | {
       kind: 'flight';
-      number: string;
+      /** A flight they're taking has a number; one from a search may have only its airline. */
+      number?: string;
       airline?: string;
+      /** For an option from a search: as the site shows it. */
+      price?: string;
+      stops?: string;
       date?: string;
       status?: string;
       delay_minutes?: number;

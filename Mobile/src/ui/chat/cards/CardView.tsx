@@ -76,7 +76,7 @@ function FlightCard({ card, colors }: { card: Of<'flight'>; colors: Palette }) {
     [airport.terminal ? `Terminal ${airport.terminal}` : null, airport.gate ? `Gate ${airport.gate}` : null]
       .filter(Boolean)
       .join(' · ');
-  const facts = [card.date, where(card.from), card.seat ? `Seat ${card.seat}` : null].filter(Boolean) as string[];
+  const facts = [card.date, card.stops, where(card.from), card.seat ? `Seat ${card.seat}` : null].filter(Boolean) as string[];
   return (
     <>
       <View style={styles.header}>
@@ -88,6 +88,11 @@ function FlightCard({ card, colors }: { card: Of<'flight'>; colors: Palette }) {
           <View style={[styles.pill, { backgroundColor: `${status.color}29` }]}>
             <Text style={[type.caption, styles.pillText, { color: status.color }]}>{status.label}</Text>
           </View>
+        ) : card.price ? (
+          // An option from a search: what it costs is what they compare.
+          <Text style={[type.headline, { color: colors.label }]} numberOfLines={1}>
+            {card.price}
+          </Text>
         ) : null}
       </View>
       <View style={styles.route}>
@@ -124,6 +129,12 @@ function Airport({ airport, align, colors }: { airport: CardAirport; align: 'lef
       {airport.city ? (
         <Text style={[type.caption, { color: colors.secondaryLabel, textAlign }]} numberOfLines={1}>
           {airport.city}
+        </Text>
+      ) : null}
+      {airport.date ? (
+        // Landing on another day than it leaves.
+        <Text style={[type.caption, { color: colors.orange, textAlign }]} numberOfLines={1}>
+          {airport.date}
         </Text>
       ) : null}
     </View>

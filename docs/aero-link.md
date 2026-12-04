@@ -388,12 +388,12 @@ user (a reply, a booking), it does it as the user would, in their voice.
 Some answers read best as a component rather than words: a flight, the weather, a place, an event. The planner shows
 one with the `show_card` operation (up to 6 a turn), filling a ready-made card the phone draws natively, then replies
 with only what the card doesn't say. The Mac checks each card and keeps only the fields of its kind (`LinkCard`): a
-card missing what it needs (a flight's number and both airports' codes; a place's name) is refused, so the planner
+card missing what it needs (a flight's number or airline and both airports' codes; a place's name) is refused, so the planner
 hears why. Text is trimmed short, ratings kept to 0-5, and links only `https`, `http` or `maps`. The call becomes a
 `card` event where it happened in the turn (no step), with `text`, the card in words, for previews, notifications
 and phones that don't draw that kind.
 
-    Card = {kind: "flight", number, airline?, date?, status?, delay_minutes?, duration?, seat?, confirmation?, aircraft?, note?,
+    Card = {kind: "flight", number?, airline?, date?, status?, delay_minutes?, duration?, stops?, price?, seat?, confirmation?, aircraft?, note?,
             from: {code, city?, time?, date?, terminal?, gate?}, to: {code, city?, time?, date?, terminal?, gate?}}
          | {kind: "weather", place, now, condition, high?, low?, feels_like?, note?, hourly?: {time, temp, condition?}[]}
          | {kind: "place", name, category?, address?, rating?, reviews?, price?, hours?, distance?, phone?, url?, maps_url?, note?}
