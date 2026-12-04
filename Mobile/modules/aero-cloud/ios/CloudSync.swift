@@ -26,6 +26,8 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
   /// What the person entered to sign in (`sign_in.respond` commands) on its way to the Mac: in memory only, never in
   /// `outgoing` (which is on disk), and forgotten once sent, taken back, failed, or `signInLifetime` old.
   private var signIns: [String: SignInCommand] = [:]
+  /// How many times each command was sent again after iCloud turned it away for a moment.
+  private var resends: [String: Int] = [:]
   /// The Mac refuses a sign-in this old.
   static let signInLifetime: TimeInterval = 120
 
@@ -290,6 +292,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
       let name = record.recordID.recordName
       if record.recordType == "Command" {
         // The Mac deletes it once handled; the phone keeps nothing of it.
+        lock.withLock { _ = resends.removeValue(forKey: name) }
         forgetSignIn(name)
         store.removeOutgoing(name: name)
       } else {
@@ -317,11 +320,18 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
         .operationCancelled, .requestRateLimited:
         // The engine tries these again itself.
         break
+      case .batchRequestFailed, .accountTemporarilyUnavailable, .serverResponseLost, .internalError
+      where resend(id.recordName):
+        // Turned away for a moment (another record in its batch failed, or iCloud wasn't ready right after the
+        // iPhone was unlocked): sent again, a few times at most.
+        retry.append(.saveRecord(id))
       default:
         forgetSignIn(id.recordName)
         store.removeOutgoing(name: id.recordName)
+        lock.withLock { _ = resends.removeValue(forKey: id.recordName) }
         if failure.record.recordType == "Command" {
-          emit?("onCommandFailed", ["name": id.recordName, "message": failure.error.localizedDescription])
+          NSLog("Hench Cloud: iCloud refused a command: %@", "\(failure.error.code.rawValue) \(failure.error.localizedDescription)")
+          emit?("onCommandFailed", ["name": id.recordName, "message": Self.reason(failure.error)])
         }
       }
     }
@@ -330,6 +340,26 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
       engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
     }
     if !retry.isEmpty { engine.state.add(pendingRecordZoneChanges: retry) }
+  }
+
+  /// Whether to send a command again after iCloud turned it away for a moment: up to three times.
+  private func resend(_ name: String) -> Bool {
+    lock.withLock {
+      resends[name, default: 0] += 1
+      return resends[name]! <= 3
+    }
+  }
+
+  /// Why iCloud refused a command, in words for the person.
+  static func reason(_ error: CKError) -> String {
+    switch error.code {
+    case .quotaExceeded: return "your iCloud storage is full"
+    case .notAuthenticated: return "this iPhone isn't signed in to iCloud"
+    case .permissionFailure, .managedAccountRestricted: return "iCloud doesn't let Hench save here"
+    case .limitExceeded: return "it's too big to send through iCloud"
+    case .accountTemporarilyUnavailable: return "your iCloud account isn't available right now"
+    default: return "iCloud error \(error.code.rawValue)"
+    }
   }
 
   // MARK: Records as JS sees them

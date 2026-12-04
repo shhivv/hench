@@ -201,6 +201,15 @@ describe('openCloudConnection', () => {
     expect(mockNative.deletedReplies).toEqual([`reply.${MAC}.uuid-1`, `reply.${MAC}.old-uuid`]);
   });
 
+  it('says why when iCloud refuses a command', async () => {
+    const { connection } = await open();
+    const sending = connection.request('message.send', { text: 'hey' });
+    const settled = sending.catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(0);
+    emit('onCommandFailed', { name: `command.${MAC}.uuid-1`, message: 'your iCloud storage is full' });
+    expect(await settled).toMatchObject({ message: 'iCloud didn’t take it: your iCloud storage is full. Try again.' });
+  });
+
   it('fails a command without a reply in 30 seconds with timeout', async () => {
     const { connection } = await open();
     const sending = connection.request('message.send', { text: 'hey' });

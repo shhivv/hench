@@ -247,7 +247,8 @@ export class CloudSocket {
           if (entry.name !== change.name) continue;
           this.pending.delete(uuid);
           clearTimeout(entry.timer);
-          this.deliver(failure(entry.requestId, 'internal', 'iCloud didn’t take it. Try again.'));
+          const why = change.message ? `: ${change.message}` : '';
+          this.deliver(failure(entry.requestId, 'internal', `iCloud didn’t take it${why}. Try again.`));
         }
         return;
       case 'records':
