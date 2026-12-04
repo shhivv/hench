@@ -17,7 +17,7 @@ You need macOS 14+, Xcode 15+, an Apple signing certificate and [Claude Code](ht
 
 1. Build and open the Mac app:
    ```sh
-   git clone git@github.com:shhivv/aero.git && cd aero
+   git clone git@github.com:shhivv/hench.git && cd hench
    ./rebuild.sh && open Hench.app
    ```
 2. In Hench's Settings, turn on **Accessibility** and **Screen Recording**, and sign in to Claude Code (`claude`, then
