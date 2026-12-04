@@ -158,6 +158,13 @@ final class WorkLog: ObservableObject {
         guard let link, let id = approval.approvalID, !deciding.contains(id) else { return }
         deciding.insert(id)
         Task {
+            // A purchase or a deletion: Touch ID or the password first, as Face ID on the iPhone.
+            if allow, OwnerCheck.needed(approval.risks ?? []) {
+                guard await OwnerCheck.confirm(approval.title ?? "this") else {
+                    deciding.remove(id)
+                    return
+                }
+            }
             do {
                 try await link.answerApproval(id, approve: allow)
             } catch {

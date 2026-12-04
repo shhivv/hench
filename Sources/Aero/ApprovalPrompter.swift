@@ -71,6 +71,18 @@ final class ApprovalPrompter {
     }
 
     private func decide(_ request: ApprovalRequest, approve: Bool) {
+        if approve, OwnerCheck.needed(request.risks.map(\.rawValue)) {
+            // A purchase or a deletion: Touch ID or the password first. The panel stays if they don't.
+            Task { @MainActor [weak self] in
+                guard await OwnerCheck.confirm(request.summary) else { return }
+                self?.record(request, approve: true)
+            }
+            return
+        }
+        record(request, approve: approve)
+    }
+
+    private func record(_ request: ApprovalRequest, approve: Bool) {
         panels[request.id]?.close()
         panels[request.id] = nil
         Task {
