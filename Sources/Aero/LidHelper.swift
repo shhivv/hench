@@ -11,7 +11,9 @@ import ServiceManagement
 // with SMAppService from Contents/Library/LaunchDaemons and allowed once by the person in System Settings › Login
 // Items) that does one thing: turns system sleep off while the app asks it to, and back on otherwise. It takes no
 // paths, commands or arguments, answers only a process signed exactly like itself, turns sleep back on when it starts,
-// when the app's connection ends (quit, crash), and when the app stops checking in.
+// when the app's connection ends (quit, crash), and when the app stops checking in. When an update replaces the app,
+// the helper exits (sleep back on) and launchd starts the new binary at the app's next request; a helper older than
+// that, which can't say what it is, is restarted by the app at launch.
 
 /// What the app asks the helper, over XPC.
 @objc protocol LidHelperXPC {
@@ -22,6 +24,9 @@ import ServiceManagement
     func checkIn(reply: @escaping (Bool) -> Void)
     /// Lets the computer sleep again.
     func release(reply: @escaping (String?) -> Void)
+    /// Which binary the helper runs (`LidHelperNames.binaryIdentity`), so the app can tell a helper left from before an
+    /// update.
+    func identity(reply: @escaping (String) -> Void)
 }
 
 enum LidHelperNames {
@@ -33,6 +38,13 @@ enum LidHelperNames {
     static let argument = "--lid-helper"
     /// A connection that hasn't checked in for this long no longer keeps the computer awake.
     static let deadline: TimeInterval = 150
+
+    /// This process's binary as it is on disk: replaced by an update, it changes.
+    static func binaryIdentity() -> String {
+        var info = stat()
+        guard let path = Bundle.main.executablePath, stat(path, &info) == 0 else { return "missing" }
+        return "\(info.st_ino)-\(info.st_mtimespec.tv_sec)-\(info.st_size)"
+    }
 }
 
 // MARK: - The helper (root)
@@ -45,11 +57,25 @@ final class LidHelperDaemon: NSObject, NSXPCListenerDelegate, @unchecked Sendabl
     private var holders: [ObjectIdentifier: Date] = [:]
     private var asleepDisabled = false
     private var sweep: DispatchSourceTimer?
+    private var listener: NSXPCListener?
+    private var terminate: DispatchSourceSignal?
+    /// The binary this helper started from.
+    let identity = LidHelperNames.binaryIdentity()
+    /// The helper of this process. Kept here: nothing else holds it (the listener's delegate is weak), and a helper
+    /// that's gone answers every request with "stopping".
+    nonisolated(unsafe) private static var current: LidHelperDaemon?
 
     static func run() -> Never {
         let daemon = LidHelperDaemon()
+        current = daemon
         // Whatever an earlier run left: sleep as usual until the app asks.
         daemon.queue.sync { daemon.setSleepDisabled(false, force: true) }
+        // launchd stops the helper with SIGTERM (unregistered, or the app removed): sleep back on first.
+        signal(SIGTERM, SIG_IGN)
+        let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: daemon.queue)
+        terminate.setEventHandler { daemon.retire("stopped") }
+        terminate.resume()
+        daemon.terminate = terminate
         let listener = NSXPCListener(machServiceName: LidHelperNames.label)
         guard let requirement = Self.ownRequirement() else {
             log.error("Can't read this binary's own signature, so no one may connect")
@@ -58,6 +84,7 @@ final class LidHelperDaemon: NSObject, NSXPCListenerDelegate, @unchecked Sendabl
         // Only a process signed exactly like this one (the Hench app: the same binary) may connect.
         listener.setConnectionCodeSigningRequirement(requirement)
         listener.delegate = daemon
+        daemon.listener = listener
         listener.resume()
         daemon.startSweep()
         log.info("Ready")
@@ -77,7 +104,16 @@ final class LidHelperDaemon: NSObject, NSXPCListenerDelegate, @unchecked Sendabl
         return text as String
     }
 
+    /// Turns sleep back on and exits. On the queue.
+    private func retire(_ why: String) -> Never {
+        setSleepDisabled(false, force: true)
+        Self.log.info("Exiting: \(why, privacy: .public)")
+        exit(0)
+    }
+
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        // The app was updated: give way, so launchd starts the new binary for this connection's next try.
+        if LidHelperNames.binaryIdentity() != identity { queue.sync { retire("the app was updated") } }
         connection.exportedInterface = NSXPCInterface(with: LidHelperXPC.self)
         connection.exportedObject = LidHelperSession(daemon: self, connection: ObjectIdentifier(connection))
         let id = ObjectIdentifier(connection)
@@ -123,6 +159,8 @@ final class LidHelperDaemon: NSObject, NSXPCListenerDelegate, @unchecked Sendabl
         timer.schedule(deadline: .now() + 30, repeating: 30)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            // An update replaced the app: let the new binary take over (launchd starts it at the app's next request).
+            if LidHelperNames.binaryIdentity() != self.identity { self.retire("the app was updated") }
             let now = Date()
             let stale = self.holders.filter { now.timeIntervalSince($0.value) > LidHelperNames.deadline }.map(\.key)
             guard !stale.isEmpty else { return }
@@ -173,6 +211,7 @@ private final class LidHelperSession: NSObject, LidHelperXPC, @unchecked Sendabl
     func hold(reply: @escaping (String?) -> Void) { reply(daemon?.hold(connection) ?? "The helper is stopping") }
     func checkIn(reply: @escaping (Bool) -> Void) { reply(daemon?.checkIn(connection) ?? false) }
     func release(reply: @escaping (String?) -> Void) { reply(daemon?.release(connection)) }
+    func identity(reply: @escaping (String) -> Void) { reply(daemon?.identity ?? "") }
 }
 
 // MARK: - The app's side
@@ -205,6 +244,38 @@ final class LidHelperClient: LidKeeper, @unchecked Sendable {
         }
         if setup == .needsApproval { SMAppService.openSystemSettingsLoginItems() }
         return setup
+    }
+
+    /// Makes sure the helper running is this app's own binary. One left from before an update (which can't say what it
+    /// is, or says another binary) is restarted: unregistering stops it, and registering again starts the current one,
+    /// which turns sleep back on before anything else. At launch, whatever the setting, since an old helper may have
+    /// left sleep off.
+    func restartIfStale() async {
+        guard setup == .ready else { return }
+        let own = LidHelperNames.binaryIdentity()
+        var running = await runningIdentity()
+        if running != own {
+            // A helper that knows to give way exits at the connection; launchd starts the new one for the next.
+            drop()
+            try? await Task.sleep(for: .seconds(1))
+            running = await runningIdentity()
+        }
+        guard running != own else { return }
+        Log.info("Lid helper: \(running.map { $0.isEmpty ? "broken" : "from another build" } ?? "from before an update"), restarting it")
+        drop()
+        try? await service.unregister()
+        do {
+            try service.register()
+        } catch {
+            Log.info("Lid helper: couldn't register it again: \(error.localizedDescription)")
+        }
+        // Starts the new one, which turns sleep back on before anything else.
+        let started = await runningIdentity() == own
+        Log.info("Lid helper: \(setup), \(started ? "running" : "not running")")
+    }
+
+    private func runningIdentity() async -> String? {
+        await call(fallback: nil as String?) { proxy, reply in proxy.identity { reply($0) } }
     }
 
     /// Stops the helper running (after letting the computer sleep again).
