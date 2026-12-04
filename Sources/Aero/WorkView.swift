@@ -112,7 +112,7 @@ private struct OutcomeCard: View {
                 timing.font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.tertiary)
             }
             if let words = record.isLive ? (record.note ?? record.current?.title) : (record.reply ?? record.error) {
-                Text(words).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
+                Text(MarkdownText.attributed(words)).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                     .foregroundStyle(record.isLive ? Theme.secondary : Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)

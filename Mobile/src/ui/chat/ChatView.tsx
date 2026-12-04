@@ -43,6 +43,7 @@ import {
   type Rect,
 } from './Bubbles';
 import { Appear, arrive, NO_ARRIVALS, rowKey, type Arrivals } from './Appear';
+import { plainText } from './markdown';
 import { MessageMenu, type MenuAction, type MenuTarget } from './MessageMenu';
 import { SignInCard } from './SignInCard';
 import { WorkBubble } from './WorkBubble';
@@ -254,7 +255,8 @@ export function ChatView({
         text: event.text,
         position,
         rect,
-        actions: actionsFor(event.text, event.streaming ? undefined : event.id),
+        // Copying Hench's words gives the words, not the markdown symbols around them.
+        actions: actionsFor(plainText(event.text), event.streaming ? undefined : event.id),
       }),
     [actionsFor],
   );

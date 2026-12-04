@@ -11,6 +11,7 @@ import { isMainThread } from '@/state/events';
 import { useMacAway, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
+import { plainText } from '@/ui/chat/markdown';
 import { HeaderButton } from '@/ui/HeaderButton';
 import { Icon, type SymbolName } from '@/ui/Icon';
 import { type, usePalette, type Palette } from '@/ui/theme';
@@ -374,7 +375,7 @@ function ThreadRow({
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityLabel={`${thread.title}. ${working ? 'Hench is answering. ' : ''}${thread.preview}`}
+      accessibilityLabel={`${thread.title}. ${working ? 'Hench is answering. ' : ''}${plainText(thread.preview)}`}
       accessibilityHint="Opens the replies"
       accessibilityActions={[{ name: 'delete', label: 'Delete Thread' }]}
       onAccessibilityAction={(event) => {
@@ -399,7 +400,7 @@ function ThreadRow({
         </View>
         {thread.preview ? (
           <Text style={[type.subheadline, { color: colors.secondaryLabel }]} numberOfLines={2}>
-            {thread.preview}
+            {plainText(thread.preview)}
           </Text>
         ) : null}
       </View>

@@ -27,6 +27,7 @@ import type { GroupPosition, MemoryItem, MineItem, WebItem } from '@/state/fold'
 import { Icon } from '../Icon';
 import { entrance, fadeIn, fadeOut, SPRING } from '../motion';
 import { type, usePalette, type Palette } from '../theme';
+import { Markdown } from './MarkdownView';
 import { dayAndTime } from '../time';
 
 export type Side = 'me' | 'aero';
@@ -70,7 +71,12 @@ export function BubbleBody({
         { backgroundColor: mine ? (queued ? colors.queued : colors.myBubble) : colors.incoming },
       ]}
     >
-      <Text style={[type.body, { color: mine ? colors.onMyBubble : colors.label }]}>{text}</Text>
+      {mine ? (
+        <Text style={[type.body, { color: colors.onMyBubble }]}>{text}</Text>
+      ) : (
+        // Hench writes markdown: drawn, not shown as symbols.
+        <Markdown text={text} color={colors.label} colors={colors} />
+      )}
     </View>
   );
 }

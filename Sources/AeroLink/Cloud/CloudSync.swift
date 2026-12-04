@@ -231,7 +231,8 @@ public actor CloudSync: PhoneActionMailbox {
     }
 
     private func alertRecord(title: String, body: String, threadID: String, eventID: String) -> CloudRecord? {
-        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A notification can't draw markdown: its words, without the symbols.
+        let text = MarkdownText.plain(body).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let name = "alert.\(macID).\(UUID().uuidString.lowercased())"
         state.alerts[name] = Self.ms(Date())
