@@ -1260,17 +1260,47 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     static func loadThreads(_ directory: URL) -> [String: LinkThread] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        var loaded: [LinkThread] = files.filter { $0.pathExtension == "json" }.compactMap { url in
-            (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(LinkThread.self, from: $0) }
+        var loaded: [(thread: LinkThread, url: URL)] = files.filter { $0.pathExtension == "json" }.compactMap { url in
+            (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(LinkThread.self, from: $0) }.map { ($0, url) }
         }
-        loaded.sort { $0.updatedAt > $1.updatedAt }
+        loaded.sort { $0.thread.updatedAt > $1.thread.updatedAt }
         var threads: [String: LinkThread] = [:]
-        for var thread in loaded.prefix(200) {
+        let now = LinkClock.nowMs()
+        for (stored, url) in loaded.prefix(200) {
+            var thread = stored
             // Aero quit while it ran. Messages still waiting are answered once Aero is free again.
             if thread.status == "running" { thread.status = "failed" }
+            // Kept ended on disk too, so the next start doesn't end it again.
+            if endInterrupted(&thread, at: now) { try? writePrivately(thread, to: url) }
             threads[thread.id] = thread
         }
         return threads
+    }
+
+    /// What was going on when Hench quit (a task, its steps, words still coming) ended with it. Recorded as ended,
+    /// with new seqs, so phones that saw it running hear that it ended (otherwise their typing dots stay for good).
+    @discardableResult
+    static func endInterrupted(_ thread: inout LinkThread, at now: Int64) -> Bool {
+        var changed = false
+        for event in thread.events {
+            var ended = event
+            switch (event.kind, event.status) {
+            case ("task", "running"):
+                ended.status = "failed"
+                ended.error = "Hench restarted before it finished."
+                ended.endedAt = now
+                ended.at = now
+            case ("step", "running"):
+                ended.status = "failed"
+                ended.error = "Didn't finish"
+            default:
+                guard event.kind == "assistant", event.streaming == true else { continue }
+                ended.streaming = false
+            }
+            thread.upsert(ended)
+            changed = true
+        }
+        return changed
     }
 
     static func errorText(_ output: String, _ parsed: JSONValue?) -> String {
