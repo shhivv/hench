@@ -208,7 +208,11 @@ private final class LidHelperSession: NSObject, LidHelperXPC, @unchecked Sendabl
         self.connection = connection
     }
 
-    func hold(reply: @escaping (String?) -> Void) { reply(daemon?.hold(connection) ?? "The helper is stopping") }
+    func hold(reply: @escaping (String?) -> Void) {
+        // nil is a hold that worked: only a helper that's gone says it's stopping.
+        guard let daemon else { return reply("The helper is stopping") }
+        reply(daemon.hold(connection))
+    }
     func checkIn(reply: @escaping (Bool) -> Void) { reply(daemon?.checkIn(connection) ?? false) }
     func release(reply: @escaping (String?) -> Void) { reply(daemon?.release(connection)) }
     func identity(reply: @escaping (String) -> Void) { reply(daemon?.identity ?? "") }
