@@ -88,8 +88,8 @@ struct WorkView: View {
                     .arrives(from: .bottom)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            .background(Theme.shape.fill(Theme.surface))
+            .overlay(Theme.shape.stroke(Theme.border))
         }
         .moves(with: record.entries.count, within: record.id)
     }
@@ -121,8 +121,8 @@ private struct OutcomeCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(record.isLive ? Theme.accent.opacity(0.4) : Theme.border))
+        .background(Theme.shape.fill(Theme.surface))
+        .overlay(Theme.shape.stroke(record.isLive ? Theme.accent.opacity(0.4) : Theme.border))
         .moves(with: record.wordsChange, within: record.id)
     }
 
@@ -185,8 +185,8 @@ private struct ApprovalCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.attention.opacity(0.5)))
+        .background(Theme.shape.fill(Theme.surface))
+        .overlay(Theme.shape.stroke(Theme.attention.opacity(0.5)))
     }
 }
 
@@ -202,8 +202,8 @@ private struct PictureView: View {
                     .transition(.opacity)
             }
             .frame(maxHeight: 360)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            .clipShape(Theme.shape)
+            .overlay(Theme.shape.stroke(Theme.border))
             .animation(Motion.picture, value: picture.at)
             HStack(spacing: 6) {
                 if live && picture.live {
@@ -282,7 +282,7 @@ private struct ApprovalRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint).replacesSymbol()
-                .frame(width: 18, height: 18).background(RoundedRectangle(cornerRadius: 5).fill(Theme.raised))
+                .frame(width: 18, height: 18).background(Theme.smallShape.fill(Theme.raised))
             VStack(alignment: .leading, spacing: 2) {
                 Text((approval.title ?? "Allow this?").replacingOccurrences(of: #"\?+\s*$"#, with: "", options: .regularExpression))
                     .font(.system(size: 13))

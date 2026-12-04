@@ -21,6 +21,12 @@ enum Theme {
     static let success = Palette.success
     static let failure = Palette.failure
     static let attention = Palette.attention
+
+    /// One corner for every card, button, row and picture, so they read as one family.
+    static let radius: CGFloat = 8
+    static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    /// The same corner on small chips (an 18-point icon).
+    static let smallShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
 }
 
 extension Font {
@@ -319,8 +325,8 @@ private struct SettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(Theme.tertiary)
             VStack(spacing: 0) { content() }
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+                .background(Theme.shape.fill(Theme.surface))
+                .overlay(Theme.shape.stroke(Theme.border))
         }
     }
 
@@ -416,7 +422,7 @@ private struct SettingsRow: View {
             .foregroundStyle(selected || hovering ? Theme.text : Theme.secondary)
             .padding(.horizontal, 8).padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 7).fill(selected ? Theme.raised : hovering ? Theme.surface : .clear)
+                Theme.shape.fill(selected ? Theme.raised : hovering ? Theme.surface : .clear)
                     .animation(Motion.quick, value: hovering)
             )
             .contentShape(Rectangle())
@@ -460,11 +466,11 @@ private struct WorkRow: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 7).fill(selected ? Theme.raised : hovering ? Theme.surface : .clear)
+            Theme.shape.fill(selected ? Theme.raised : hovering ? Theme.surface : .clear)
                 .animation(Motion.quick, value: hovering)
         )
         .overlay {
-            if record.isLive { RoundedRectangle(cornerRadius: 7).stroke(Theme.accent.opacity(0.35)).transition(.opacity) }
+            if record.isLive { Theme.shape.stroke(Theme.accent.opacity(0.35)).transition(.opacity) }
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -535,8 +541,8 @@ struct PillButtonStyle: ButtonStyle {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(prominent ? Theme.onAccent : Theme.text)
             .padding(.horizontal, prominent ? 16 : 10).padding(.vertical, prominent ? 7 : 4)
-            .background(Capsule().fill(prominent ? Theme.accent : Theme.raised))
-            .overlay(Capsule().stroke(prominent ? .clear : Theme.border))
+            .background(Theme.shape.fill(prominent ? Theme.accent : Theme.raised))
+            .overlay(Theme.shape.stroke(prominent ? .clear : Theme.border))
             .opacity(configuration.isPressed ? 0.7 : 1)
             // Pressing shows at once; letting go eases back.
             .animation(configuration.isPressed ? nil : Motion.quick, value: configuration.isPressed)
@@ -548,7 +554,7 @@ private struct IconButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(Theme.secondary)
             .frame(width: 26, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(configuration.isPressed ? Theme.raised : .clear))
+            .background(Theme.shape.fill(configuration.isPressed ? Theme.raised : .clear))
             .animation(configuration.isPressed ? nil : Motion.quick, value: configuration.isPressed)
             .contentShape(Rectangle())
     }

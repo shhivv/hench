@@ -134,7 +134,7 @@ struct PairPhoneView: View {
             VStack(spacing: 10) {
                 Image(nsImage: image)
                     .interpolation(.none).resizable().frame(width: 220, height: 220)
-                    .padding(12).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .padding(12).background(Color.white).clipShape(Theme.shape)
                     .id(link)
                     .transition(.opacity)
                 HStack(spacing: 10) {

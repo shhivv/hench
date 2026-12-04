@@ -344,8 +344,8 @@ struct OnboardingView: View {
             Text(title).font(.display(26))
             paragraph(intro)
             VStack(spacing: 0) { rows() }
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+                .background(Theme.shape.fill(Theme.surface))
+                .overlay(Theme.shape.stroke(Theme.border))
                 .padding(.top, 6)
             action()
             if let footnote = footnote() {
@@ -368,9 +368,9 @@ struct SetupButtonStyle: ButtonStyle {
             .foregroundStyle(prominent ? Theme.onAccent : quiet ? Theme.secondary : Theme.text)
             .padding(.horizontal, quiet ? 6 : 22).padding(.vertical, 9)
             .frame(minWidth: quiet ? nil : 112)
-            .background(Capsule().fill(prominent ? Theme.accent : quiet ? .clear : Theme.raised))
-            .overlay(Capsule().stroke(prominent || quiet ? .clear : Theme.border))
-            .contentShape(Capsule())
+            .background(Theme.shape.fill(prominent ? Theme.accent : quiet ? .clear : Theme.raised))
+            .overlay(Theme.shape.stroke(prominent || quiet ? .clear : Theme.border))
+            .contentShape(Theme.shape)
             .opacity(configuration.isPressed ? 0.7 : 1)
             .animation(configuration.isPressed ? nil : Motion.quick, value: configuration.isPressed)
     }
