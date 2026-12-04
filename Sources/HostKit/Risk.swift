@@ -10,8 +10,11 @@ public enum RiskCategory: String, Codable, CaseIterable, Sendable {
         case .delete: return ["delete", "remove", "erase", "trash", "discard", "clear all", "empty trash", "permanently"]
         case .send: return ["send", "post", "publish", "share", "reply all", "forward", "tweet"]
         case .purchase:
+            // What checkout buttons say, so the last step of a purchase always waits for them (and Face ID).
             return ["buy", "purchase", "pay", "checkout", "check out", "place order", "order now", "subscribe",
-                    "donate", "confirm payment"]
+                    "donate", "confirm payment", "confirm order", "complete order", "submit order", "place your order",
+                    "register domain", "renew", "upgrade", "start subscription", "start trial", "start free trial",
+                    "add funds", "top up"]
         case .close:
             return ["close", "quit", "exit", "sign out", "log out", "logout", "shut down", "restart", "uninstall"]
         }

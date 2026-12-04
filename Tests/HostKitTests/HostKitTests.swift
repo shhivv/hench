@@ -88,6 +88,11 @@ final class RiskTests: XCTestCase {
         XCTAssertEqual(RiskCategory.of(label: "Sender"), [])
         XCTAssertEqual(RiskCategory.of(label: "Empty Trash…"), [.delete])
         XCTAssertEqual(RiskCategory.of(label: "Close and delete"), [.close, .delete])
+        for checkout in ["Buy now", "Complete purchase", "Confirm order", "Register domain", "Renew", "Upgrade plan",
+                         "Start free trial", "Add funds", "Pay $12.00"] {
+            XCTAssertEqual(RiskCategory.of(label: checkout), [.purchase], checkout)
+        }
+        XCTAssertEqual(RiskCategory.of(label: "Search domains"), [], "looking isn't buying")
     }
 
     func testRedactsLongestFirst() {
