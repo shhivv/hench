@@ -22,6 +22,7 @@ public actor LinkCoordinator: LinkServerDelegate {
     let version: String
     private let harness: PlannerHarness
     private let home: AeroHome
+    private var photos: LinkPhotos { LinkPhotos(folder: home.photos) }
 
     private var threads: [String: LinkThread] = [:]
     private var running: RunningTask?
@@ -436,9 +437,24 @@ public actor LinkCoordinator: LinkServerDelegate {
         case "message.send", "task.start":
             // task.start: what phones before the conversation sent; it now means a message.
             let text = (body["text"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { throw LinkError.invalid("The message is empty.") }
+            // Photos come first, each in its own image.upload; the message names them.
+            let ids = (body["images"]?.arrayValue ?? []).compactMap(\.stringValue)
+            guard ids.count <= LinkPhotos.mostPerMessage else { throw LinkError.invalid("Send up to \(LinkPhotos.mostPerMessage) photos at a time.") }
+            let images = try ids.map { id in
+                guard let image = photos.image(id) else { throw LinkError.invalid("A photo in that message didn't arrive. Send it again.") }
+                return image
+            }
+            guard !text.isEmpty || !images.isEmpty else { throw LinkError.invalid("The message is empty.") }
             guard text.count <= 8000 else { throw LinkError.invalid("That message is too long.") }
-            return try await send(text, threadID: body["thread_id"]?.stringValue ?? LinkThread.mainID)
+            return try await send(text, images: images, threadID: body["thread_id"]?.stringValue ?? LinkThread.mainID)
+        case "image.upload":
+            let image = try photos.save(id: body["image_id"]?.stringValue ?? "", base64: body["data"]?.stringValue ?? "")
+            return ["image_id": .string(image.id), "width": .number(Double(image.width)), "height": .number(Double(image.height))]
+        case "image.get":
+            guard let id = body["image_id"]?.stringValue, let data = photos.data(id) else {
+                throw LinkError.notFound("That photo isn't on your computer any more.")
+            }
+            return ["image_id": .string(id.lowercased()), "data": .string(data.base64EncodedString())]
         case "tasks.list":
             let limit = max(1, min(body["limit"]?.intValue ?? 50, 200))
             let tasks = allThreads().flatMap(\.tasks).sorted { $0.startedAt > $1.startedAt }.prefix(limit)
@@ -560,20 +576,21 @@ public actor LinkCoordinator: LinkServerDelegate {
 
     /// Adds the user's message to the thread, and answers it now if Hench is free. While Hench works in this thread,
     /// it goes to the running turn; while it works elsewhere, it waits its turn.
-    private func send(_ text: String, threadID: String) async throws -> JSONValue {
+    private func send(_ text: String, images: [LinkImage] = [], threadID: String) async throws -> JSONValue {
         guard let thread = threads[threadID], !thread.isHidden else { throw LinkError.notFound("That conversation no longer exists.") }
         if !planner.available { await refreshPlanner() }
         guard planner.available else {
             throw LinkError("planner_unavailable", planner.detail ?? "Hench can't think right now: Claude isn't ready on your computer.")
         }
         var message = LinkEvent.user(text)
+        if !images.isEmpty { message.images = images }
         if let run = running, runningHidden {
             // The person comes first: Aero's own turn stops (it is tried again later), and theirs starts once it has.
             run.run.stop()
             emit(message, in: threadID)
             return ["thread_id": .string(threadID), "event_id": .string(message.id)]
         }
-        if let run = running, run.threadID == threadID, run.run.steer(text) {
+        if let run = running, run.threadID == threadID, run.run.steer(plannerText(message), photos: photoFiles([message])) {
             // Hench is working in this conversation: the message reaches it between steps, so they can add to,
             // change or stop what it's doing, instead of waiting for it to finish.
             message.taskID = run.taskID
@@ -596,6 +613,18 @@ public actor LinkCoordinator: LinkServerDelegate {
             emit(message, in: threadID)
             throw error
         }
+    }
+
+    /// A message of theirs as the planner reads it: its words, and where each photo with it is saved (Claude sees the
+    /// photos themselves too; the paths let its tools use the files).
+    private func plannerText(_ message: LinkEvent) -> String {
+        let notes = (message.images ?? []).map { "[A photo they sent, saved at \(photos.url($0.id).path)]" }
+        return ([message.text ?? ""] + notes).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// The saved photos of these messages, in order.
+    private func photoFiles(_ messages: [LinkEvent]) -> [URL] {
+        messages.flatMap { $0.images ?? [] }.map { photos.url($0.id) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// Starts the oldest waiting message's thread, if Aero is free; with none, work that waited for their computer to
@@ -685,9 +714,10 @@ public actor LinkCoordinator: LinkServerDelegate {
                                                   browser: AeroInstructions.browser(WebBrowserChoice.current(), theirs: DefaultBrowser.current()))]
         if let context = branchContext(thread) { parts.append(context) }
         if let wait { parts.append(AeroInstructions.unlocked(wait.task)) }
-        if !messages.isEmpty { parts.append(messages.compactMap(\.text).joined(separator: "\n\n")) }
+        if !messages.isEmpty { parts.append(messages.map(plannerText).joined(separator: "\n\n")) }
         let instructions = AeroInstructions.make(macName: server.macName, home: home, signIn: signIns != nil)
-        let run = try harness.start(parts.joined(separator: "\n\n"), instructions: instructions, session: session, resume: resume, tools: tools)
+        let run = try harness.start(parts.joined(separator: "\n\n"), photos: photoFiles(messages), instructions: instructions,
+                                    session: session, resume: resume, tools: tools)
         thread.plannerSession = session
         thread.ownMessages = []
         if let wait { thread.unlockWaits.removeAll { $0.taskID == wait.taskID } }

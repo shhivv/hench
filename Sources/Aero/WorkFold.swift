@@ -181,7 +181,9 @@ enum WorkFold {
         for thread in threads {
             for event in thread.events where event.kind == "task" && event.status == "running" {
                 guard let taskID = event.taskID, !interrupted.contains(taskID), !records.contains(where: { $0.taskID == taskID }) else { continue }
-                let asked = thread.events.filter { $0.kind == "user" && $0.taskID == taskID }.compactMap(\.text)
+                let asked = thread.events.filter { $0.kind == "user" && $0.taskID == taskID }.compactMap { event in
+                    event.text?.isEmpty == false ? event.text : (event.images?.isEmpty == false ? "Photo" : nil)
+                }
                 return asked.isEmpty ? "" : asked.joined(separator: "\n")
             }
         }

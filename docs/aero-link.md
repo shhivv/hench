@@ -101,7 +101,9 @@ Error codes: `unauthorized`, `pairing_expired`, `invalid_request`, `not_found`, 
 | `type` | Fields | `data` in the result |
 |---|---|---|
 | `status` | | `Status` |
-| `message.send` | `text`, `thread_id?` (omit for the main thread) | `{"thread_id", "event_id", "task_id"?}` (below) |
+| `message.send` | `text`, `thread_id?` (omit for the main thread), `images?` (ids of photos already uploaded, up to 10; `text` may then be empty) | `{"thread_id", "event_id", "task_id"?}` (below); `invalid_request` when a photo it names isn't on the Mac |
+| `image.upload` | `image_id` (the phone's UUID), `data` (a JPEG, base64, at most 1 MB) | `{"image_id", "width", "height"}`. A photo goes up on its own before the message that carries it, so each request stays small enough for the local network and iCloud. Saved as `~/Hench/photos/<id>.jpg`; the same id again keeps the first |
+| `image.get` | `image_id` | `{"image_id", "data"}`: a photo for a phone that doesn't have it (another phone, or after a reinstall); `not_found` when it's gone |
 | `threads.list` | `limit?` (default 50) | `{"threads": [ThreadSummary]}`: the main thread first, then side threads, newest first |
 | `thread.get` | `thread_id` | `Thread` |
 | `thread.branch` | `thread_id`, `event_id` (a `user` or `assistant` event) | `{"thread": ThreadSummary}`: a new side thread from that message |
@@ -215,7 +217,8 @@ type TaskSummary = {task_id: string, thread_id: string, title: string,   // the 
 // An event with an `id` already seen replaces the earlier one (steps, approvals, tasks and streamed text are
 // sent again as they change). `seq` increases with every send within a thread, updates included.
 type Event = {id: string, seq: number, at: number, task_id?: string} & (
-  | {kind: "user", text: string, queued?: boolean}               // queued: waiting for Hench to be free
+  | {kind: "user", text: string, queued?: boolean,               // queued: waiting for Hench to be free
+     images?: {id: string, width: number, height: number}[]}     // photos sent with it (image.get fetches one)
   | {kind: "branch", from: {thread_id: string, event_id: string},  // a side thread's first event:
      role: "user" | "assistant", text: string}                    //   the message it branched from
   | {kind: "assistant", text: string, streaming: boolean}      // the planner's words to the user; text so far

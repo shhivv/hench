@@ -18,6 +18,7 @@ final class ScriptedHarness: PlannerHarness, @unchecked Sendable {
         var session: String
         var resume: Bool
         var tools: [String]?
+        var photos: [URL] = []
     }
 
     private let lock = NSLock()
@@ -38,11 +39,15 @@ final class ScriptedHarness: PlannerHarness, @unchecked Sendable {
     }
 
     func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
+        try start(request, photos: [], instructions: instructions, session: session, resume: resume, tools: tools)
+    }
+
+    func start(_ request: String, photos: [URL], instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         lock.withLock {
             let turn = turns.isEmpty ? Turn(updates: [.textEnded(id: "t1", text: "Done.")]) : turns.removeFirst()
             let run = ScriptedRun(turn)
             runs.append(run)
-            starts.append(Start(request: request, session: session, resume: resume, tools: tools))
+            starts.append(Start(request: request, session: session, resume: resume, tools: tools, photos: photos))
             return run
         }
     }

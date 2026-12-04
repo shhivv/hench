@@ -51,6 +51,8 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     public var streaming: Bool?
     /// user: waiting for Aero to be free.
     public var queued: Bool?
+    /// user: the photos they sent with it.
+    public var images: [LinkImage]?
     // branch: the message a side thread started from, and whose it was ("user" or "assistant").
     public var from: LinkEventRef?
     public var role: String?
@@ -87,7 +89,7 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, at, kind, text, streaming, queued, from, role, tool, title, detail, app, status, error, risks, image, summary,
+        case id, seq, at, kind, text, streaming, queued, images, from, role, tool, title, detail, app, status, error, risks, image, summary,
              level, action
         case taskID = "task_id", windowID = "window_id", elapsedMs = "elapsed_ms", approvalID = "approval_id",
              expiresAt = "expires_at", startedAt = "started_at", endedAt = "ended_at"
@@ -224,7 +226,9 @@ public struct LinkThread: Codable, Hashable, Sendable {
         }
         updatedAt = max(updatedAt, event.at)
         if event.kind == "assistant", let text = event.text, !text.isEmpty { preview = String(text.prefix(140)) }
-        if event.kind == "user" || event.kind == "branch", let text = event.text, preview.isEmpty { preview = String(text.prefix(140)) }
+        if event.kind == "user" || event.kind == "branch", let text = event.text, preview.isEmpty {
+            preview = String((text.isEmpty && event.images?.isEmpty == false ? "Photo" : text).prefix(140))
+        }
         return event
     }
 

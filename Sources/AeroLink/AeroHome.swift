@@ -25,6 +25,8 @@ public struct AeroHome: Sendable {
 
     public var memory: URL { root.appendingPathComponent("memory", isDirectory: true) }
     public var files: URL { root.appendingPathComponent("files", isDirectory: true) }
+    /// The photos they send Hench from their phone.
+    public var photos: URL { root.appendingPathComponent("photos", isDirectory: true) }
     public var index: URL { memory.appendingPathComponent("MEMORY.md") }
     public var me: URL { memory.appendingPathComponent("me.md") }
 

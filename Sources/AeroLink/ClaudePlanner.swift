@@ -135,11 +135,18 @@ public protocol PlannerHarness: Sendable {
     /// Starts one turn: the user's message(s), Aero's instructions for this turn, and the conversation to continue.
     /// `tools` narrows Aero's tools to those named (Aero's own turns only read); nil gives every tool the planner may use.
     func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun
+    /// The same, with the photos they sent (JPEG files), for Claude to see. A planner that can't see photos gets the
+    /// request alone, which names where each photo is saved.
+    func start(_ request: String, photos: [URL], instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun
 }
 
 extension PlannerHarness {
     public func start(_ request: String, instructions: String, session: String, resume: Bool) throws -> PlannerRun {
         try start(request, instructions: instructions, session: session, resume: resume, tools: nil)
+    }
+
+    public func start(_ request: String, photos: [URL], instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
+        try start(request, instructions: instructions, session: session, resume: resume, tools: tools)
     }
 }
 
@@ -154,10 +161,13 @@ public protocol PlannerRun: AnyObject, Sendable {
     /// A message they sent while the turn runs, for Claude to take in between steps, so they can steer the work.
     /// False if it can't reach this turn any more (it has ended): then it waits for the next one.
     func steer(_ text: String) -> Bool
+    /// The same, with photos they sent.
+    func steer(_ text: String, photos: [URL]) -> Bool
 }
 
 extension PlannerRun {
     public func steer(_ text: String) -> Bool { false }
+    public func steer(_ text: String, photos: [URL]) -> Bool { steer(text) }
 }
 
 /// The person's own Claude Code, run headless with Aero SDK as its only tools.
@@ -200,13 +210,17 @@ public final class ClaudeCodeHarness: PlannerHarness, @unchecked Sendable {
     }
 
     public func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
+        try start(request, photos: [], instructions: instructions, session: session, resume: resume, tools: tools)
+    }
+
+    public func start(_ request: String, photos: [URL], instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         guard let claude = lock.withLock({ claudePath }) else {
             throw LinkError("planner_unavailable", "Claude Code isn't ready on your computer.")
         }
         var configuration = PlannerConfiguration(claudePath: claude, aeroExecutable: aeroExecutable, model: model,
                                                  workingDirectory: workingDirectory, apiKey: apiKey(), instructions: instructions)
         configuration.tools = tools
-        return ClaudeCodeRun(try PlannerProcess(configuration: configuration, request: request, session: session, resume: resume))
+        return ClaudeCodeRun(try PlannerProcess(configuration: configuration, request: request, photos: photos, session: session, resume: resume))
     }
 }
 
@@ -259,6 +273,8 @@ final class ClaudeCodeRun: PlannerRun, @unchecked Sendable {
     func stop() { process.stop() }
 
     func steer(_ text: String) -> Bool { process.send(text) }
+
+    func steer(_ text: String, photos: [URL]) -> Bool { process.send(text, photos: photos) }
 
     func ended() async -> String? {
         await withCheckedContinuation { continuation in
@@ -378,7 +394,7 @@ public final class PlannerProcess: @unchecked Sendable {
     private var inputOpen = true
 
     /// Starts `claude` with the request on standard input, which stays open for more of their messages.
-    public init(configuration: PlannerConfiguration, request: String, session: String, resume: Bool) throws {
+    public init(configuration: PlannerConfiguration, request: String, photos: [URL] = [], session: String, resume: Bool) throws {
         try FileManager.default.createDirectory(at: configuration.workingDirectory, withIntermediateDirectories: true)
         var input: [Int32] = [0, 0], out: [Int32] = [0, 0], err: [Int32] = [0, 0]
         guard pipe(&input) == 0, pipe(&out) == 0, pipe(&err) == 0 else { throw LinkError("internal", "No pipes for the planner") }
@@ -422,7 +438,7 @@ public final class PlannerProcess: @unchecked Sendable {
         output = FileHandle(fileDescriptor: out[0], closeOnDealloc: true)
         errors = FileHandle(fileDescriptor: err[0], closeOnDealloc: true)
         self.input = FileHandle(fileDescriptor: input[1], closeOnDealloc: true)
-        send(request)
+        send(request, photos: photos)
         errors.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             guard let self else { return }
@@ -443,9 +459,11 @@ public final class PlannerProcess: @unchecked Sendable {
     /// One message of theirs, as a line of Claude Code's stream-json input: the first starts the turn; one sent while
     /// it runs reaches Claude between steps. False once the input is closed.
     @discardableResult
-    public func send(_ text: String) -> Bool {
-        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": text]]
-        guard let json = try? JSONSerialization.data(withJSONObject: message) else { return false }
+    public func send(_ text: String, photos: [URL] = []) -> Bool {
+        // Words alone go as a string; with photos, as content blocks: the photos (base64 JPEG), then the words.
+        let content: JSONValue = photos.isEmpty ? .string(text) : .array(PlannerPhotos.content(text, photos: photos))
+        let message: JSONValue = ["type": "user", "message": ["role": "user", "content": content]]
+        guard let json = try? JSONEncoder().encode(message) else { return false }
         let line = json + Data("\n".utf8)
         return lock.withLock {
             guard inputOpen else { return false }

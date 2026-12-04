@@ -172,9 +172,13 @@ public final class ClaudeAPIHarness: PlannerHarness, @unchecked Sendable {
     }
 
     public func start(_ request: String, instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
+        try start(request, photos: [], instructions: instructions, session: session, resume: resume, tools: tools)
+    }
+
+    public func start(_ request: String, photos: [URL], instructions: String, session: String, resume: Bool, tools: [String]?) throws -> PlannerRun {
         guard endpoint.credentials() != nil else { throw LinkError("planner_unavailable", endpoint.missingCredentials) }
-        let run = ClaudeAPIRun(harness: self, request: request, instructions: instructions, session: session, resume: resume,
-                               only: tools.map(Set.init))
+        let run = ClaudeAPIRun(harness: self, request: request, photos: photos, instructions: instructions, session: session,
+                               resume: resume, only: tools.map(Set.init))
         run.begin()
         return run
     }
@@ -286,8 +290,11 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     private var work: Task<Void, Never>?
     private var toolbox: PlannerToolbox?
     private let done = DispatchGroup()
-    /// Messages they sent while the turn runs, for Claude's next round; nil once the turn has ended.
-    private var steering: [String]? = []
+    /// Messages they sent while the turn runs (content blocks: photos, then words), for Claude's next round; nil once
+    /// the turn has ended.
+    private var steering: [JSONValue]? = []
+    /// The photos with the request.
+    private let photos: [URL]
 
     /// The most rounds (requests) a turn may take.
     static let maxRounds = 80
@@ -300,8 +307,10 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     numbers, links and file paths. Answer with the summary only, in plain text.]
     """
 
-    init(harness: ClaudeAPIHarness, request: String, instructions: String, session: String, resume: Bool, only: Set<String>? = nil) {
-        self.harness = harness; self.request = request; self.instructions = instructions; sessionID = session; self.resume = resume
+    init(harness: ClaudeAPIHarness, request: String, photos: [URL] = [], instructions: String, session: String, resume: Bool,
+         only: Set<String>? = nil) {
+        self.harness = harness; self.request = request; self.photos = photos; self.instructions = instructions; sessionID = session
+        self.resume = resume
         self.only = only
         (updates, continuation) = AsyncStream<PlannerUpdate>.makeStream()
     }
@@ -320,20 +329,25 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
     }
 
     func steer(_ text: String) -> Bool {
-        lock.withLock {
+        steer(text, photos: [])
+    }
+
+    func steer(_ text: String, photos: [URL]) -> Bool {
+        let blocks = PlannerPhotos.content(text, photos: photos)
+        return lock.withLock {
             guard !stopped, steering != nil else { return false }
-            steering?.append(text)
+            steering?.append(contentsOf: blocks)
             return true
         }
     }
 
-    /// What they sent since the last round, as text blocks; with nothing waiting and `ending`, the turn stops taking
+    /// What they sent since the last round, as content blocks; with nothing waiting and `ending`, the turn stops taking
     /// messages (atomically, so none is accepted and then lost).
     private func takeSteering(ending: Bool) -> [JSONValue] {
         lock.withLock {
-            let texts = steering ?? []
-            steering = texts.isEmpty && ending ? nil : []
-            return texts.map { ["type": "text", "text": .string($0)] }
+            let blocks = steering ?? []
+            steering = blocks.isEmpty && ending ? nil : []
+            return blocks
         }
     }
 
@@ -378,7 +392,7 @@ final class ClaudeAPIRun: PlannerRun, @unchecked Sendable {
                 opening.append(["type": "text", "text": .string("[Your summary of the conversation so far, from before it was shortened:\n\(summary)]")])
             }
         }
-        opening.append(["type": "text", "text": .string(request)])
+        opening.append(contentsOf: PlannerPhotos.content(request, photos: photos))
         Self.appendUser(&session.messages, opening)
         let before = session
 
