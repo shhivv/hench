@@ -7,7 +7,7 @@ import type { Card, CardAirport, CardEvent } from '@/link/protocol';
 import { Icon, type SymbolName } from '../../Icon';
 import { type, usePalette, type Palette } from '../../theme';
 import { BubbleBody } from '../Bubbles';
-import { dayAndMonth } from './dates';
+import { dayAndMonth, shortHour } from './dates';
 
 type Of<K extends Card['kind']> = Extract<Card, { kind: K }>;
 
@@ -195,9 +195,16 @@ function WeatherCard({ card, colors }: { card: Of<'weather'>; colors: Palette })
       {range ? <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{range}</Text> : null}
       {card.hourly?.length ? (
         <View style={[styles.hours, { borderTopColor: colors.fill }]}>
-          {card.hourly.slice(0, 6).map((hour) => (
-            <View key={hour.time} style={styles.hour}>
-              <Text style={[type.caption, { color: colors.secondaryLabel }]}>{hour.time}</Text>
+          {card.hourly.slice(0, 6).map((hour, index) => (
+            <View key={`${index}-${hour.time}`} style={styles.hour}>
+              <Text
+                style={[type.caption, { color: colors.secondaryLabel }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {shortHour(hour.time)}
+              </Text>
               <WeatherSymbol condition={hour.condition ?? card.condition} size={20} />
               <Text style={[type.footnote, styles.hourTemp, { color: colors.label }]}>{hour.temp}</Text>
             </View>
@@ -317,8 +324,9 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, marginTop: 4 },
   weatherNow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   temperature: { fontSize: 46, fontWeight: '300' },
-  hours: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, marginTop: 4 },
-  hour: { alignItems: 'center', gap: 4 },
+  hours: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, marginTop: 4 },
+  // Equal columns, whatever each hour says.
+  hour: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
   hourTemp: { fontWeight: '600' },
   placeFacts: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },

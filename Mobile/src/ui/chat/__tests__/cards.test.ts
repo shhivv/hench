@@ -1,7 +1,7 @@
 import type { CardEvent, Event } from '@/link/protocol';
 import { foldThread } from '@/state/fold';
 
-import { dayAndMonth } from '../cards/dates';
+import { dayAndMonth, shortHour } from '../cards/dates';
 
 const T0 = 1_700_000_000_000;
 
@@ -46,5 +46,16 @@ describe('cards', () => {
     expect(dayAndMonth('Sat 6 Dec')).toEqual({ day: '6', month: 'DEC' });
     expect(dayAndMonth('December 21st, 2026')).toEqual({ day: '21', month: 'DEC' });
     expect(dayAndMonth('Tomorrow')).toBeNull();
+  });
+});
+
+describe('shortHour', () => {
+  it('fits six hours across a card', () => {
+    expect(shortHour('9 PM')).toBe('9PM');
+    expect(shortHour('9:00 pm')).toBe('9PM');
+    expect(shortHour('9:30 PM')).toBe('9:30');
+    expect(shortHour('12:30 a.m.')).toBe('12:30');
+    expect(shortHour('21:00')).toBe('21:00');
+    expect(shortHour(' Now ')).toBe('Now');
   });
 });
