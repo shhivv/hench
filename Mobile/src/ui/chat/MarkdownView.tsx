@@ -110,5 +110,7 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row' },
   marker: { width: 16 },
   number: { width: 24, fontVariant: ['tabular-nums'] },
-  itemText: { flex: 1, flexShrink: 1 },
+  // Shrinks to the room beside the marker, measured at its own width: `flex: 1` measured it from nothing, in a bubble
+  // whose width comes from its words, so it wrapped into more lines than the bubble made room for and spilled out.
+  itemText: { flexShrink: 1 },
 });
