@@ -32,6 +32,9 @@ final class HostRuntime {
     private(set) var proactive: ProactiveEngine?
     /// The follow-ups Aero set (the `follow_up` operation), which the proactive engine sends when due.
     private let followUps = FollowUpStore()
+    /// What Hench has seen on this Mac (calendar, reminders, contacts, what's been opened), kept current in
+    /// ~/Hench/context: each message to the planner says what's going on, and `recall` searches it.
+    let context = ContextKeeper(home: AeroHome(), log: { Log.info($0) })
     /// What Aero asks of the person's iPhone (the `iphone_*` operations), through the link and Aero Cloud.
     private let phone = PhoneActions()
     /// Keeps this computer awake for Aero: plugged in, always ("Stay awake while plugged in"); on battery, while it works.
@@ -60,6 +63,7 @@ final class HostRuntime {
         UnlockOperation.register(host.operations, screen: host.screen)
         BrowserChoiceOperation.register(host.operations)
         CardOperation.register(host.operations)
+        RecallOperation.register(host.operations, store: context.store)
         // Aero's own browser, made on first use: the web with no screen and nobody looking.
         BrowserOperations.register(host.operations, phoneSignIn: signIns.offered)
         SignInOperation.register(host.operations, relay: signIns)
@@ -95,15 +99,18 @@ final class HostRuntime {
                 let harness = ClaudeAPIHarness(endpoint: .anthropic(apiKey: { KeychainHelper.claudeKey() }),
                                                directory: directory.appendingPathComponent("planner-api", isDirectory: true))
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, version: AeroServer.version, harness: harness,
-                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns,
+                                       context: context)
                 Log.info("Hench Link thinks with the Claude API")
             } else {
                 link = LinkCoordinator(host: host, identity: identity, directory: directory, aeroExecutable: executable, version: AeroServer.version,
-                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns)
+                                       phone: phone, stayAwake: stayAwake, browserPicture: Self.browserPicture, signIns: signIns,
+                                       context: context)
             }
             await link.start()
             stayAwake.start()
             lidAwake.start()
+            await context.start()
             self.link = link
             linkStarted(link)
             Log.info("Hench Link listening for iPhones")
@@ -171,6 +178,7 @@ final class HostRuntime {
         await link?.stop()
         stayAwake.stop()
         await lidAwake.stop()
+        await context.stop()
         prompter?.stop()
         await server?.shutdown()
         server = nil

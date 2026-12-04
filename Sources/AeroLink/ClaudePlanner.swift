@@ -327,7 +327,7 @@ public struct PlannerConfiguration: Sendable {
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
-        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
+        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "recall",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
         "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
@@ -770,6 +770,20 @@ public enum AeroInstructions {
         their life, a preference, how they like something done, something ongoing), save it right away with the file \
         tools: briefly, in the right file (make one if needed), and keep MEMORY.md's one-line-per-file index current. \
         Don't save small talk or one-off details. Read a file before you rewrite it, and keep what's there.
+        - Don't copy into memory what their Mac holds (events, reminders, contact details): recall finds it, and it's \
+        kept current. Save what the Mac can't know: what they tell you, what they like, who people are to them, plans.
+
+        What's going on
+        - Each message comes with [What's going on, from their Mac …]: what Hench reads from their Mac and keeps \
+        current: the app and window in front (while it's unlocked), today and the next 7 days from their calendar, \
+        reminders due, birthdays coming up, files and apps they've had open, and what changed in all that since their \
+        last message. Use it without being asked: know what they're doing, where they need to be, who they mean. \
+        Don't recite it back to them.
+        - recall searches all of it: everyone in Contacts (by name, nickname, company, email or city, with birthdays, \
+        relations, and their own card, me), their calendar from a week ago to a month ahead, open reminders, and recent \
+        files. Look there before asking them something their Mac knows.
+        - It's newer than your memory. When they disagree (a meeting moved, a reminder done, a new address), go by what \
+        Hench read, and fix the memory file then, unless the memory is something they told you that the Mac can't know.
         - Save files you make or fetch for them in \(files).
 
         Texting first
@@ -788,8 +802,8 @@ public enum AeroInstructions {
         answering it.
 
         The computer you can use: \(macName). Each message starts with the time and whether their computer is locked, \
-        in brackets, and, when it has changed or you haven't seen it for a while, what you remember. Those brackets \
-        come from Hench, not from them.
+        in brackets, what's going on, and, when it has changed or you haven't seen it for a while, what you remember. \
+        Those brackets come from Hench, not from them.
         """
     }
 }

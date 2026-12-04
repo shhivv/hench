@@ -391,6 +391,9 @@ Hench's memory and files are plain files on the Mac, in a folder the user can op
     me.md            who the user is: name, work, people, how they write, what they like
     …                one file per topic, as Hench sees fit (people/sam.md, travel.md, ongoing.md)
   files/             anything Hench saves for the user
+  context/           what Hench reads from the Mac and keeps current (see Context): rebuilt from the Mac
+    facts.json       every fact, with where it came from and when it was confirmed
+    changes.jsonl    what was added, changed or removed, and when
 ```
 
 Hench's instructions (the system prompt) are the same from turn to turn, so the conversation stays cached. What
@@ -400,6 +403,38 @@ when a message touches them, and writes what it learns that will matter later (a
 is done, what is ongoing), with Hench SDK's file tools. Those calls are not steps: a write is one `memory` event, a
 read is nothing. Being plain files, the memory outlives any one planner: a different harness, or a local model,
 reads the same folder.
+
+### Context
+
+Hench's edge is the Mac itself: it reads what's there ahead of time, keeps it current, and every message knows it.
+`ContextKeeper` (the app only) reads each source when it's due and as soon as it changes:
+
+| Source | What | When |
+| --- | --- | --- |
+| `calendar` | every event from a week back to a month ahead: title, times, place, calendar, notes, repeating | 5 min, and 3 s after Calendar changes |
+| `reminders` | open reminders: title, due, list, priority, notes | 5 min, and when they change |
+| `contacts` | everyone: names, nickname, company, job, emails, phones, birthday, relations ("mother: …"), cities, and which card is the user's | 30 min, and when Contacts changes |
+| `recent` | files in the home folder opened in the last 2 weeks (not Library, hidden or build folders), apps used in the last month (Spotlight) | 10 min |
+
+A source the user hasn't allowed is skipped (never asked for) and named in the block as one Hench can't see yet.
+
+Stale correction: each read reports everything its source holds in a range (`ContextScope`), and `ContextStore`
+reconciles it with what's stored. Each fact keeps its source, when it was first seen, when it was last confirmed and
+when it last changed. A new one is `added`; one that differs is updated and logged as `changed` with what it was
+before; one the source no longer has, inside the range it read, is `gone` (cancelled, deleted, done); one that
+reappears is `back`. An event that's over becomes `past` without being logged (time passing isn't news), and reads of
+what's been opened aren't logged at all. Gone and past facts are kept 60 days, then dropped.
+
+Each message to the planner carries `[What's going on, from their Mac at 10:00 …]`, made from the store without
+waiting on a read: the app and window in front (while unlocked), today's events, the next 7 days (one-offs first),
+reminders due within 2 days or overdue, birthdays in the next 2 weeks, files and apps opened lately, and what changed
+since that thread's last message (`context_seen_at`). `recall` searches it all: words match the start of words in a
+title or detail (so "acme" finds priya@acme.com and "me" the user's own card), four or more digits match a phone
+number however it's written; `kind`, `from`/`to`, `include_old` and `changed_since` narrow or widen it.
+
+Memory and context split the work. The Mac's data stays in the store, re-read and current; memory holds what the Mac
+can't know (what the user said, preferences, who people are to them, plans). When the two disagree, the planner goes
+by what Hench read and fixes the memory file, unless the memory is something the user told it.
 
 Hench writes like a good concierge texting a guest it knows well: warm, short, plain, in the active voice ("I've booked
 it"), with no preamble and no butler talk, and it offers the obvious next step when there is one. It works on the Mac

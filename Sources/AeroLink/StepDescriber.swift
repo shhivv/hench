@@ -157,6 +157,9 @@ public struct StepDescriber: Sendable {
             let query = input["name"]?.stringValue ?? input["email"]?.stringValue ?? input["phone"]?.stringValue ?? ""
             return step("Looking up \(query.isEmpty ? "a contact" : "“\(Self.trim(query, 40))”") in Contacts")
         case "shortcuts_list": return step("Checking your shortcuts")
+        case RecallOperation.name:
+            let query = input["query"]?.stringValue ?? ""
+            return step(query.isEmpty ? "Checking what's on your Mac" : "Looking up “\(Self.trim(query, 40))”", fold: "recall")
         case FollowUpOperation.name:
             let title = Self.followUpTitle(input, now: Date())
             return Step(title: title, detail: input["about"]?.stringValue.map { Self.trim($0, 80) }, app: nil, windowID: nil, foldKey: nil)

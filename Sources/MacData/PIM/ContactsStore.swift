@@ -42,6 +42,25 @@ public struct ContactInfo: Codable, Hashable, Sendable {
     }
 }
 
+/// A contact with what helps know who they are to the person: for Hench's context store.
+public struct ContactPerson: Codable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var nickname: String?
+    public var organization: String?
+    public var jobTitle: String?
+    public var emails: [String]
+    public var phones: [String]
+    /// "1990-04-12", or "--04-12" when the year isn't known.
+    public var birthday: String?
+    /// How others are related to them, as the card says: "mother: Jane Doe".
+    public var relations: [String]
+    /// The cities in their addresses, labelled: "home: Bengaluru, India".
+    public var places: [String]
+    /// The person's own card (Contacts' "My Card").
+    public var isMe: Bool
+}
+
 /// Contacts search. Read-only, and never prompts except in `requestAccess`.
 public final class ContactsStore: @unchecked Sendable {
     // Created on first use: a CNContactStore connects to the address book as soon as it exists, and checking
@@ -100,6 +119,52 @@ public final class ContactsStore: @unchecked Sendable {
             if let phone, !info.phones.contains(where: { Self.digits($0).hasSuffix(Self.digits(phone).suffix(7)) }) { return false }
             return true
         }.prefix(query.limit).map { $0 }
+    }
+
+    /// Everyone in Contacts, with what tells who they are to the person (for Hench's context store): birthdays, how
+    /// they're related, the cities in their addresses, and which card is the person's own. At most `limit`.
+    public func everyone(limit: Int = 5000) throws -> [ContactPerson] {
+        try Self.authorization.requireRead("contacts")
+        let keys: [CNKeyDescriptor] = [
+            CNContactFormatter.descriptorForRequiredKeys(for: .fullName), CNContactNicknameKey as CNKeyDescriptor,
+            CNContactOrganizationNameKey as CNKeyDescriptor, CNContactJobTitleKey as CNKeyDescriptor,
+            CNContactEmailAddressesKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor,
+            CNContactBirthdayKey as CNKeyDescriptor, CNContactRelationsKey as CNKeyDescriptor,
+            CNContactPostalAddressesKey as CNKeyDescriptor,
+        ]
+        let me = (try? store.unifiedMeContactWithKeys(toFetch: [CNContactIdentifierKey as CNKeyDescriptor]))?.identifier
+        var people: [ContactPerson] = []
+        do {
+            try store.enumerateContacts(with: CNContactFetchRequest(keysToFetch: keys)) { contact, stop in
+                people.append(Self.person(contact, me: contact.identifier == me))
+                if people.count >= limit { stop.pointee = true }
+            }
+        } catch {
+            throw HostError(.commandFailed, "Could not read contacts: \(error.localizedDescription)")
+        }
+        return people
+    }
+
+    static func person(_ contact: CNContact, me: Bool) -> ContactPerson {
+        let info = info(contact)
+        let label = { (raw: String?) in raw.map { CNLabeledValue<NSString>.localizedString(forLabel: $0).lowercased() } }
+        var birthday: String?
+        if let date = contact.birthday, let month = date.month, let day = date.day {
+            birthday = date.year.map { String(format: "%04d-%02d-%02d", $0, month, day) } ?? String(format: "--%02d-%02d", month, day)
+        }
+        return ContactPerson(
+            id: info.id, name: info.name, nickname: nonEmpty(contact.nickname), organization: info.organization,
+            jobTitle: info.jobTitle, emails: info.emails, phones: info.phones, birthday: birthday,
+            relations: contact.contactRelations.compactMap { relation in
+                nonEmpty(relation.value.name).map { name in label(relation.label).map { "\($0): \(name)" } ?? name }
+            },
+            places: contact.postalAddresses.compactMap { address in
+                let place = [address.value.city, address.value.country].compactMap(nonEmpty).joined(separator: ", ")
+                guard !place.isEmpty else { return nil }
+                return label(address.label).map { "\($0): \(place)" } ?? place
+            },
+            isMe: me
+        )
     }
 
     static func info(_ contact: CNContact) -> ContactInfo {

@@ -52,6 +52,8 @@ public actor LinkCoordinator: LinkServerDelegate {
     static let longestUnlockWait: TimeInterval = 24 * 60 * 60
     /// Keeps the computer awake: plugged in, always (unless turned off); on battery, while a task runs.
     private let stayAwake: StayAwake?
+    /// What's going on on their Mac, kept current (the app's; nil in tests): each message carries it.
+    private let context: ContextKeeper?
     /// A picture of the page in Aero's browser, for the live view while the work is there.
     private let browserPicture: BrowserPicture?
     /// What Aero texts, once, when work has to wait for their computer to be unlocked.
@@ -118,13 +120,13 @@ public actor LinkCoordinator: LinkServerDelegate {
                 model: String = "claude-opus-5-5", apiKey: @escaping @Sendable () -> String? = { nil }, plannerOverride: String? = nil,
                 home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(), screen: ScreenLockSource? = nil,
                 unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil, browserPicture: BrowserPicture? = nil,
-                signIns: SignInRelay? = nil) {
+                signIns: SignInRelay? = nil, context: ContextKeeper? = nil) {
         let harness = ClaudeCodeHarness(aeroExecutable: aeroExecutable, model: model,
                                         workingDirectory: directory.appendingPathComponent("planner", isDirectory: true),
                                         apiKey: apiKey, override: plannerOverride)
         self.init(host: host, identity: identity, directory: directory, version: version, harness: harness, model: model, home: home,
                   phone: phone, screen: screen, unlockSettle: unlockSettle, stayAwake: stayAwake, browserPicture: browserPicture,
-                  signIns: signIns)
+                  signIns: signIns, context: context)
     }
 
     /// `phone` is shared with the `iphone_*` operations, which the app registers before the link starts. `screen` is the
@@ -133,8 +135,9 @@ public actor LinkCoordinator: LinkServerDelegate {
     public init(host: ActionHost, identity: LinkIdentity, directory: URL, version: String, harness: PlannerHarness,
                 model: String = "claude-opus-5-5", home: AeroHome = AeroHome(), phone: PhoneActions = PhoneActions(),
                 screen: ScreenLockSource? = nil, unlockSettle: TimeInterval = 2, stayAwake: StayAwake? = nil,
-                browserPicture: BrowserPicture? = nil, signIns: SignInRelay? = nil) {
+                browserPicture: BrowserPicture? = nil, signIns: SignInRelay? = nil, context: ContextKeeper? = nil) {
         self.host = host
+        self.context = context
         self.phone = phone
         self.screen = screen ?? host.screen
         self.unlockSettle = unlockSettle
@@ -715,6 +718,12 @@ public actor LinkCoordinator: LinkServerDelegate {
         var parts = [AeroInstructions.turnContext(memory: sendMemory ? memory : nil, ownMessages: thread.ownMessages,
                                                   screenLocked: screen.isLocked,
                                                   browser: AeroInstructions.browser(WebBrowserChoice.current(), theirs: DefaultBrowser.current()))]
+        // What's going on on their Mac, and what changed there since the planner last heard.
+        let situationAt = Date()
+        if let block = context?.situation(since: thread.contextSeenAt.map(Date.init(timeIntervalSince1970:)), screenLocked: screen.isLocked,
+                                          now: situationAt) {
+            parts.append(block)
+        }
         if let context = branchContext(thread) { parts.append(context) }
         if let wait { parts.append(AeroInstructions.unlocked(wait.task)) }
         if !messages.isEmpty { parts.append(messages.map(plannerText).joined(separator: "\n\n")) }
@@ -723,6 +732,7 @@ public actor LinkCoordinator: LinkServerDelegate {
                                     session: session, resume: resume, tools: tools)
         thread.plannerSession = session
         thread.ownMessages = []
+        if context != nil { thread.contextSeenAt = situationAt.timeIntervalSince1970 }
         if let wait { thread.unlockWaits.removeAll { $0.taskID == wait.taskID } }
         if !thread.isHidden { turnsStarted += 1 }
         if sendMemory {

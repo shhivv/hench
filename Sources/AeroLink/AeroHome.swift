@@ -26,6 +26,8 @@ public struct AeroHome: Sendable {
     public var memory: URL { root.appendingPathComponent("memory", isDirectory: true) }
     public var files: URL { root.appendingPathComponent("files", isDirectory: true) }
     /// The photos they send Hench from their phone.
+    /// What Hench has seen on the Mac (`ContextStore`).
+    public var context: URL { root.appendingPathComponent("context", isDirectory: true) }
     public var photos: URL { root.appendingPathComponent("photos", isDirectory: true) }
     public var index: URL { memory.appendingPathComponent("MEMORY.md") }
     public var me: URL { memory.appendingPathComponent("me.md") }
@@ -44,6 +46,8 @@ public struct AeroHome: Sendable {
         - `memory/`: what Hench knows about you, the people in your life, how you like things done and what's going on.
           `MEMORY.md` lists the files. Read them, fix them, delete what you don't want remembered.
         - `files/`: things Hench saved for you.
+        - `context/`: what Hench reads from your Mac (calendar, reminders, contacts, files you've opened) and keeps
+          current, so it knows what's going on. It's rebuilt from your Mac: deleting it loses nothing.
 
         """)
         write(index, """
