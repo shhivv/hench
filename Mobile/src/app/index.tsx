@@ -18,7 +18,7 @@ const GREETING = [
   'I’ll look things up, keep track of what matters to you, handle your email, and take care of things on your computer. I’ll always check with you before I send, buy or delete anything.',
 ];
 
-/** The conversation with Aero: one ongoing thread, like texting a person in Messages. */
+/** The conversation with Hench: one ongoing thread, like texting a person in Messages. */
 export default function Conversation() {
   const phase = useLink((state) => state.phase);
   const paired = useLink((state) => state.mac !== null);
@@ -29,12 +29,12 @@ export default function Conversation() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <ChatView threadId={MAIN_THREAD_ID} placeholder="Message" greeting={GREETING} header={<AeroHeader />} />
+      <ChatView threadId={MAIN_THREAD_ID} placeholder="Message" greeting={GREETING} header={<HenchHeader />} />
     </>
   );
 }
 
-/** Said under Aero's name only when it matters; where Aero runs is never the point. */
+/** Said under Hench's name only when it matters; where Hench runs is never the point. */
 function statusLine(phase: Phase, away: boolean): string | null {
   if (phase === 'online' && away) return 'Offline';
   switch (phase) {
@@ -53,13 +53,13 @@ function statusLine(phase: Phase, away: boolean): string | null {
  * opening its details, and a glass button for its settings where Messages has FaceTime. No back button: this is the
  * one conversation.
  */
-function AeroHeader() {
+function HenchHeader() {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const phase = useLink((state) => state.phase);
   const away = useMacAway();
   const status = statusLine(phase, away);
-  const open = () => router.push('/aero');
+  const open = () => router.push('/hench');
   return (
     <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
       <View style={styles.side} />

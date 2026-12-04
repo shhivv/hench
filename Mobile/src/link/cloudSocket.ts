@@ -19,7 +19,7 @@ import {
 } from './protocol';
 
 /**
- * The connection to the Mac through the person's iCloud (docs/aero-cloud.md), as a socket under the same `Connection`
+ * The connection to the Mac through the person's iCloud (docs/hench-cloud.md), as a socket under the same `Connection`
  * and protocol as the local network. Reads are answered at once from the synced copy, offline and while the Mac sleeps;
  * everything else is a `Command` record, answered by the Mac's `Reply`; and records as they arrive become the pushes
  * the local network would have sent.
@@ -27,7 +27,7 @@ import {
 
 /** A command without its reply in this long fails with `timeout`. */
 export const COMMAND_TIMEOUT_MS = 30_000;
-/** While the app is in front: fetch this often while Aero works (or a command waits for its reply)... */
+/** While the app is in front: fetch this often while Hench works (or a command waits for its reply)... */
 export const BUSY_FETCH_MS = 2_000;
 /** ...and this often otherwise. Pushes fetch at once in between. */
 export const IDLE_FETCH_MS = 30_000;
@@ -306,7 +306,7 @@ export class CloudSocket {
 
   // MARK: Fetching
 
-  /** Fetches again soon: often while Aero works or a command waits for its reply, now and then otherwise. */
+  /** Fetches again soon: often while Hench works or a command waits for its reply, now and then otherwise. */
   private scheduleFetch(delay: number) {
     if (this.closed) return;
     if (this.fetchTimer) clearTimeout(this.fetchTimer);
@@ -380,7 +380,7 @@ export function threadOf(threads: readonly CloudRecord[], events: readonly Cloud
   return { ...summary, events: list };
 }
 
-/** Aero's work on the Mac, as `tasks.list` gives it, from the events: the tasks that took at least one step. */
+/** Hench's work on the Mac, as `tasks.list` gives it, from the events: the tasks that took at least one step. */
 export function tasksOf(events: readonly CloudRecord[]): TaskSummary[] {
   const byTask = new Map<string, { thread: string; task?: Event; asked?: string; steps: Event[] }>();
   for (const record of events) {

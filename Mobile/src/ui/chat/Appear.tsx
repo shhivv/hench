@@ -6,7 +6,7 @@ import { entrance, type Entrance } from '../motion';
 
 /**
  * A row of the chat. One that arrived while the chat was on screen comes in once, the way its kind does (your message
- * rises from the composer, Aero's reply settles where it typed); history, and rows scrolled back into view, just show.
+ * rises from the composer, Hench's reply settles where it typed); history, and rows scrolled back into view, just show.
  */
 export function Appear({
   enter,

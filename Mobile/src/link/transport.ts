@@ -3,7 +3,7 @@ import { openCloudConnection, type CloudTarget } from './cloudSocket';
 
 /**
  * How a phone reaches its Mac: on the local network (TLS pinned to the Mac's certificate) or, away from it, through the
- * person's iCloud (docs/aero-cloud.md). Either way the result is the same `Connection`, speaking the same protocol.
+ * person's iCloud (docs/hench-cloud.md). Either way the result is the same `Connection`, speaking the same protocol.
  */
 
 /** How long the local network has before iCloud is tried as well. */

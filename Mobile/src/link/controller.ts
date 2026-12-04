@@ -32,7 +32,7 @@ import {
   deviceId,
   deviceInfo,
   forgetPairing,
-  forgetRetired,
+  adoptEarlierKeys,
   loadPairing,
   saveCloudMac,
   saveMac,
@@ -50,7 +50,7 @@ const PROBE_MS = 30_000;
 const WATCH_RENEW_MS = 30_000;
 /**
  * Through iCloud, the `Device` record is renewed this often while the app is in front: the Mac asks a phone seen in the
- * last 2 minutes to do things (docs/aero-device.md).
+ * last 2 minutes to do things (docs/hench-device.md).
  */
 const DEVICE_RENEW_MS = 60_000;
 
@@ -85,7 +85,7 @@ class LinkController {
   private stopFollowingMac: (() => void) | null = null;
   private linking = false;
   private deviceTimer: ReturnType<typeof setInterval> | null = null;
-  /** A message from this iPhone went through since launch: Aero's answer is the moment to offer notifications. */
+  /** A message from this iPhone went through since launch: Hench's answer is the moment to offer notifications. */
   private sentThisSession = false;
 
   /** Screens showing each thread (ref-counted), refreshed after every reconnect. */
@@ -99,7 +99,8 @@ class LinkController {
     this.booted = true;
     AppState.addEventListener('change', (state) => this.onAppState(state));
     void refreshAccess();
-    void forgetRetired();
+    // Before anything reads the vault: a failure leaves the earlier keys for the next launch.
+    await adoptEarlierKeys().catch(() => undefined);
     await deviceId();
     void keepNotificationsCurrent();
     const saved = await loadPairing();
@@ -156,7 +157,7 @@ class LinkController {
   }
 
   /**
-   * Sets up Aero with a Mac found in the person's iCloud: the Apple ID is the pairing, so there's no code to scan. Then
+   * Sets up Hench with a Mac found in the person's iCloud: the Apple ID is the pairing, so there's no code to scan. Then
    * it asks the Mac for a local-network credential, to connect straight to it whenever they share a network. Rejects
    * with a `LinkError` whose message is fit to show.
    */
@@ -801,7 +802,7 @@ class LinkController {
     }
     celebrate(previous, event, after);
     if (event.kind === 'assistant' && !event.streaming && event.text.trim() && this.sentThisSession) {
-      // After the first exchange, not at launch: notifications are worth it once Aero has answered.
+      // After the first exchange, not at launch: notifications are worth it once Hench has answered.
       setTimeout(() => void askForNotifications(), 1_500);
     }
   }

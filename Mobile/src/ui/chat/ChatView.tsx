@@ -33,10 +33,10 @@ import { fadeStops } from './fade';
 import { usePalette } from '../theme';
 import { useKeyboardOpen } from '../useKeyboardOpen';
 import {
-  AeroBubble,
+  HenchBubble,
   BranchQuote,
   EndedLine,
-  LocalAeroBubble,
+  LocalHenchBubble,
   MemoryLine,
   MineBubble,
   TimeLine,
@@ -56,8 +56,8 @@ type Row = ChatItem | { type: 'greeting'; key: string; text: string; position: G
 const NO_EVENTS: readonly never[] = [];
 
 /**
- * One thread as a conversation, newest at the bottom like Messages: bubbles, Aero's work on the computer, and the
- * composer. Used for the conversation with Aero and for reply threads.
+ * One thread as a conversation, newest at the bottom like Messages: bubbles, Hench's work on the computer, and the
+ * composer. Used for the conversation with Hench and for reply threads.
  */
 export function ChatView({
   threadId,
@@ -67,7 +67,7 @@ export function ChatView({
 }: {
   threadId: string;
   placeholder: string;
-  /** Aero’s first message, at the top of the conversation: composed here, not history. */
+  /** Hench’s first message, at the top of the conversation: composed here, not history. */
   greeting?: string[];
   /** A bar over the top of the chat, which scrolls under it (with any banner below it). */
   header?: ReactNode;
@@ -135,7 +135,7 @@ export function ChatView({
       ? `Waiting · Hench’s busy in ${runningThread === MAIN_THREAD_ID ? 'the conversation' : 'another thread'}`
       : 'Waiting for Hench';
 
-  // The greeting is Aero's first message: it stays at the top once the conversation starts, under its first time.
+  // The greeting is Hench's first message: it stays at the top once the conversation starts, under its first time.
   const showGreeting = !!greeting && (items.length > 0 || loaded || (phase !== 'online' && phase !== 'connecting'));
   const rows = useMemo<Row[]>(() => {
     if (!showGreeting || !greeting) return items.slice().reverse();
@@ -252,10 +252,10 @@ export function ChatView({
     },
     [branch, copy],
   );
-  const onAeroMenu = useCallback(
+  const onHenchMenu = useCallback(
     (event: AssistantEvent, position: GroupPosition, rect: Rect) =>
       setMenu({
-        side: 'aero',
+        side: 'hench',
         text: event.text,
         position,
         rect,
@@ -264,7 +264,7 @@ export function ChatView({
       }),
     [actionsFor],
   );
-  const onAeroAction = useCallback(
+  const onHenchAction = useCallback(
     (event: AssistantEvent, action: 'reply' | 'copy') => {
       if (action === 'reply' && !event.streaming) void branch(event.id);
       else copy(event.text);
@@ -342,7 +342,7 @@ export function ChatView({
         case 'greeting':
           return (
             <Appear enter={enter} kind="settle" origin="left bottom">
-              <LocalAeroBubble text={item.text} position={item.position} />
+              <LocalHenchBubble text={item.text} position={item.position} />
             </Appear>
           );
         case 'mine':
@@ -362,15 +362,15 @@ export function ChatView({
               />
             </Appear>
           );
-        case 'aero':
+        case 'hench':
           return (
             <Appear enter={enter} kind="settle" origin="left bottom">
-              <AeroBubble
+              <HenchBubble
                 event={item.event}
                 position={item.position}
                 replies={labels[item.event.id]}
-                onMenu={onAeroMenu}
-                onAction={onAeroAction}
+                onMenu={onHenchMenu}
+                onAction={onHenchAction}
                 onOpenThreads={onOpenThreads}
               />
             </Appear>
@@ -458,8 +458,8 @@ export function ChatView({
       onMineAction,
       onPressFailed,
       onOpenThreads,
-      onAeroMenu,
-      onAeroAction,
+      onHenchMenu,
+      onHenchAction,
       expanded,
       highlight,
       liveKey,
@@ -480,7 +480,7 @@ export function ChatView({
         ? { label: 'Pair again', onPress: () => void link.forget() }
         : undefined;
 
-  // What Aero needed on this iPhone while the app was closed: asked here, in the conversation.
+  // What Hench needed on this iPhone while the app was closed: asked here, in the conversation.
   const allow =
     offer && threadId === MAIN_THREAD_ID ? (
       <Animated.View entering={fadeIn} exiting={fadeOut} style={styles.banner}>
@@ -572,7 +572,7 @@ export function ChatView({
       </KeyboardAvoidingView>
       {header ? (
         <Animated.View
-          // It grows and shrinks as a banner or a line under Aero's name comes and goes.
+          // It grows and shrinks as a banner or a line under Hench's name comes and goes.
           layout={layoutSpring}
           style={styles.overlay}
           onLayout={(event) => setOverlay(Math.round(event.nativeEvent.layout.height))}

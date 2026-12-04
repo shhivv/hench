@@ -35,7 +35,7 @@ export type MineItem = {
   /**
    * - `sending`: on its way to the Mac.
    * - `failed`: the Mac didn't take it; it can be sent again.
-   * - `queued`: on the Mac, waiting for Aero to be free.
+   * - `queued`: on the Mac, waiting for Hench to be free.
    * - `sent`: answered, or being answered.
    */
   state: 'sending' | 'failed' | 'queued' | 'sent';
@@ -45,19 +45,19 @@ export type MineItem = {
   /** Show the line under it: "Waiting" under the last of a run of queued messages, "Not delivered" under a failed one. */
   showStatus: boolean;
   /**
-   * Like Messages, under your newest message until Aero replies: `delivered` once the Mac has it, `read` once Aero has
+   * Like Messages, under your newest message until Hench replies: `delivered` once the Mac has it, `read` once Hench has
    * started on it.
    */
   receipt?: 'delivered' | 'read';
 };
 
-export type AeroItem = { type: 'aero'; key: string; event: AssistantEvent; position: GroupPosition };
+export type HenchItem = { type: 'hench'; key: string; event: AssistantEvent; position: GroupPosition };
 
 export type WorkEntry = { kind: 'step'; step: StepEvent } | { kind: 'approval'; approval: ApprovalEvent };
 
 /**
  * Work on the Mac: one task's steps (and the approvals they asked for). Shown where the task's first step happened, so
- * Aero's opening words read before it and its closing words after.
+ * Hench's opening words read before it and its closing words after.
  */
 export type WorkItem = {
   type: 'work';
@@ -75,7 +75,7 @@ export type WorkItem = {
   current?: StepEvent;
   /** An approval waiting for the user. */
   pending?: ApprovalEvent;
-  /** While it runs: what Aero said since its latest step, if anything (it reads better than the step). */
+  /** While it runs: what Hench said since its latest step, if anything (it reads better than the step). */
   note?: string;
   /** Known once the task ended. */
   durationMs?: number;
@@ -86,7 +86,7 @@ export type WorkItem = {
   version: string;
 };
 
-/** Aero is writing: a task in this thread runs and shows neither words in progress nor work. */
+/** Hench is writing: a task in this thread runs and shows neither words in progress nor work. */
 export type TypingItem = {
   type: 'typing';
   key: 'typing';
@@ -100,7 +100,7 @@ export type TypingItem = {
 export type EndedItem = { type: 'ended'; key: string; task: TaskEvent };
 
 /**
- * Aero looked something up on the web in a task that did no work on the Mac: a quiet line where it searched, not a
+ * Hench looked something up on the web in a task that did no work on the Mac: a quiet line where it searched, not a
  * work bubble.
  */
 export type WebItem = {
@@ -115,7 +115,7 @@ export type WebItem = {
   version: string;
 };
 
-/** Aero saved to its memory in a task: one quiet line under its reply. */
+/** Hench saved to its memory in a task: one quiet line under its reply. */
 export type MemoryItem = {
   type: 'memory';
   key: string;
@@ -128,7 +128,7 @@ export type MemoryItem = {
 
 export type ChatItem =
   | MineItem
-  | AeroItem
+  | HenchItem
   | WorkItem
   | TypingItem
   | EndedItem
@@ -137,7 +137,7 @@ export type ChatItem =
   | { type: 'branch'; key: string; event: BranchEvent }
   | { type: 'notice'; key: string; event: NoticeEvent }
   | { type: 'approval'; key: string; event: ApprovalEvent }
-  /** Aero asks them to sign in to a site: a card in the conversation, where it asked. */
+  /** Hench asks them to sign in to a site: a card in the conversation, where it asked. */
   | { type: 'sign_in'; key: string; event: SignInEvent }
   /** Details Hench shows as a component: a flight, the weather, a place, an event. */
   | { type: 'card'; key: string; event: CardEvent }
@@ -156,11 +156,11 @@ type TaskInfo = {
   hasWords: boolean;
   streaming: boolean;
   memories: MemoryEvent[];
-  /** A sign-in waits for them (or is being entered): Aero isn't typing. */
+  /** A sign-in waits for them (or is being entered): Hench isn't typing. */
   asking: boolean;
   /** Index in `items` just after this task's last words or work (or where its task event appeared). */
   endIndex?: number;
-  /** What Aero said after its latest step, while the task runs: shown on the work, not as a message. */
+  /** What Hench said after its latest step, while the task runs: shown on the work, not as a message. */
   note?: string;
 };
 
@@ -190,15 +190,15 @@ function workSpans(ordered: readonly Event[]): Map<string, { first: number; last
  * Turns a thread's events, and the messages still on their way from this phone, into what the chat shows, in order.
  *
  * - The user's messages are bubbles; queued ones wait (until their task starts, when the Mac sends them again).
- * - Aero's words are bubbles, streaming in place.
+ * - Hench's words are bubbles, streaming in place.
  * - A task that worked on the Mac is one work item where its first step (or approval) happened. A task whose only steps
  *   searched the web gets a quiet line there instead. A task that is only words has neither, unless it failed or was
  *   stopped, which shows as a line where it ended.
- * - What Aero saved to its memory in a task is one quiet line under its reply.
- * - While a task runs and nothing else shows it (no work, no words streaming, no search or memory in progress), Aero is
+ * - What Hench saved to its memory in a task is one quiet line under its reply.
+ * - While a task runs and nothing else shows it (no work, no words streaming, no search or memory in progress), Hench is
  *   typing: dots at the end.
  * - Notices and a side thread's opening quote stay where they happened. Times show at the start and after long gaps.
- * - Your newest message says "Delivered", then "Read", until Aero replies.
+ * - Your newest message says "Delivered", then "Read", until Hench replies.
  */
 export function foldThread(events: readonly Event[], outbox: readonly OutboxMessage[] = []): ChatItem[] {
   const items: ChatItem[] = [];
@@ -239,7 +239,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
         }
         // Nothing to show until the first words arrive.
         if (!event.text.trim()) break;
-        items.push({ type: 'aero', key: event.id, event, position: 'single' });
+        items.push({ type: 'hench', key: event.id, event, position: 'single' });
         if (event.task_id) info(event.task_id).endIndex = items.length;
         break;
       }
@@ -336,7 +336,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
     .sort((a, b) => b.index - a.index || b.order - a.order)
     .forEach(({ index, item }) => items.splice(index, 0, item));
 
-  // Under Aero's reply to what came before: the dots, then messages waiting for their turn, then messages still on
+  // Under Hench's reply to what came before: the dots, then messages waiting for their turn, then messages still on
   // this phone, until the Mac's own copy is here.
   if (typing) items.push(typing);
   for (const event of waiting) items.push(mineItem(event));
@@ -358,12 +358,12 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
   return withReceipt(group(withTimes(items)), events);
 }
 
-/** What counts as Aero answering, once it shows: anything from its side but the typing dots. */
-const REPLIES = new Set<ChatItem['type']>(['aero', 'work', 'web', 'memory', 'ended', 'notice', 'approval', 'sign_in']);
+/** What counts as Hench answering, once it shows: anything from its side but the typing dots. */
+const REPLIES = new Set<ChatItem['type']>(['hench', 'work', 'web', 'memory', 'ended', 'notice', 'approval', 'sign_in']);
 
 /**
- * Marks your newest message "Delivered" (the Mac has it) or "Read" (Aero has started on it: its task began, or Aero is
- * typing), as Messages does, until Aero's reply shows under it. One still waiting or on this phone says so instead.
+ * Marks your newest message "Delivered" (the Mac has it) or "Read" (Hench has started on it: its task began, or Hench is
+ * typing), as Messages does, until Hench's reply shows under it. One still waiting or on this phone says so instead.
  */
 function withReceipt(items: ChatItem[], events: readonly Event[]): ChatItem[] {
   let index = items.length - 1;
@@ -422,8 +422,8 @@ function mineItem(event: UserEvent): MineItem {
 }
 
 /**
- * The order the chat reads in. A message shows where Aero starts answering it, so a message sent while Aero was busy
- * moves below the rest of Aero's reply to what came before. One still waiting for its turn (or whose task hasn't
+ * The order the chat reads in. A message shows where Hench starts answering it, so a message sent while Hench was busy
+ * moves below the rest of Hench's reply to what came before. One still waiting for its turn (or whose task hasn't
  * arrived yet) goes after everything: `waiting`, in the order sent.
  */
 export function inTurn(events: readonly Event[]): { ordered: Event[]; waiting: UserEvent[] } {
@@ -539,7 +539,7 @@ function itemTime(item: ChatItem): number | undefined {
   switch (item.type) {
     case 'mine':
       return item.at;
-    case 'aero':
+    case 'hench':
     case 'branch':
     case 'notice':
     case 'approval':
@@ -573,16 +573,16 @@ function withTimes(items: ChatItem[]): ChatItem[] {
   return out;
 }
 
-type Side = 'me' | 'aero' | null;
+type Side = 'me' | 'hench' | null;
 
 function sideOf(item: ChatItem): Side {
   switch (item.type) {
     case 'mine':
       return 'me';
-    case 'aero':
+    case 'hench':
     case 'work':
     case 'typing':
-      return 'aero';
+      return 'hench';
     default:
       return null;
   }
@@ -611,7 +611,7 @@ function group(items: ChatItem[]): ChatItem[] {
 
 /**
  * How a step reads, given how its task is going. A step that failed in a task that still finished was worked around
- * (Aero found another way), so it isn't shown as a failure; while the task runs it may yet be.
+ * (Hench found another way), so it isn't shown as a failure; while the task runs it may yet be.
  */
 export type StepLook = 'running' | 'done' | 'workedAround' | 'retrying' | 'failed' | 'stopped';
 

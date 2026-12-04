@@ -1,4 +1,4 @@
-import AeroSocket, { type CloseEvent, type ErrorEvent } from '../../modules/aero-socket';
+import HenchSocket, { type CloseEvent, type ErrorEvent } from '../../modules/hench-socket';
 
 type Handlers = {
   onOpen: () => void;
@@ -13,20 +13,20 @@ let counter = 0;
 function listen() {
   if (listening) return;
   listening = true;
-  AeroSocket.addListener('onOpen', ({ id }) => live.get(id)?.onOpen());
-  AeroSocket.addListener('onMessage', ({ id, text }) => live.get(id)?.onMessage(text));
-  AeroSocket.addListener('onError', (event) => {
+  HenchSocket.addListener('onOpen', ({ id }) => live.get(id)?.onOpen());
+  HenchSocket.addListener('onMessage', ({ id, text }) => live.get(id)?.onMessage(text));
+  HenchSocket.addListener('onError', (event) => {
     const entry = live.get(event.id);
     if (entry && (!entry.lastError || entry.lastError.kind !== 'pin_mismatch')) entry.lastError = event;
   });
-  AeroSocket.addListener('onClose', (event) => {
+  HenchSocket.addListener('onClose', (event) => {
     const entry = live.get(event.id);
     live.delete(event.id);
     entry?.onClose(event, entry.lastError);
   });
 }
 
-/** One pinned WebSocket to the Mac on the local network, backed by the native `AeroSocket` module. */
+/** One pinned WebSocket to the Mac on the local network, backed by the native `HenchSocket` module. */
 export class PinnedSocket {
   readonly id = `ws-${Date.now().toString(36)}-${++counter}`;
   private closed = false;
@@ -35,7 +35,7 @@ export class PinnedSocket {
     listen();
     live.set(this.id, handlers);
     try {
-      AeroSocket.connect(this.id, url, fingerprint);
+      HenchSocket.connect(this.id, url, fingerprint);
     } catch (error) {
       live.delete(this.id);
       this.closed = true;
@@ -46,7 +46,7 @@ export class PinnedSocket {
   send(text: string): boolean {
     if (this.closed) return false;
     try {
-      AeroSocket.send(this.id, text);
+      HenchSocket.send(this.id, text);
       return true;
     } catch {
       return false;
@@ -56,6 +56,6 @@ export class PinnedSocket {
   close() {
     if (this.closed) return;
     this.closed = true;
-    AeroSocket.close(this.id);
+    HenchSocket.close(this.id);
   }
 }

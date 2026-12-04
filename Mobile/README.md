@@ -3,9 +3,9 @@
 One iMessage-style conversation with Hench, your personal concierge: you text it like a friend who knows you, it texts
 back, remembers, and gets things done, using your computer when something needs doing (in your own apps, while you can
 watch, asking before anything risky). The app is about Hench, not the Mac: the Mac is Hench's host (it keeps the
-conversation and the memory) and a computer Hench can use. It speaks Hench Link (`../docs/aero-link.md`) to Hench.app on
+conversation and the memory) and a computer Hench can use. It speaks Hench Link (`../docs/hench-link.md`) to Hench.app on
 the Mac: straight to it on the same network, and through the person's own iCloud away from it (Hench Cloud,
-`../docs/aero-cloud.md`).
+`../docs/hench-cloud.md`).
 
 Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild -p ios`) and not checked in.
 
@@ -28,7 +28,7 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
   or Offline, which opens the **computer**: what Hench is doing there now with its live picture, its permissions there,
   everything it has done by day, and the Mac's Hench version and address; then Timers & Alarms and Location on this
   iPhone, each with its state and Allow or Settings), Threads, Memory, Thinking, and Forget This iPhone.
-- **On this iPhone** (`../docs/aero-device.md`), Hench sets timers and alarms (AlarmKit, iOS 26: a timer counts down
+- **On this iPhone** (`../docs/hench-device.md`), Hench sets timers and alarms (AlarmKit, iOS 26: a timer counts down
   on the Lock Screen and in the Dynamic Island), finds where you are, and opens links, Maps directions and Shortcuts,
   when the Mac's Hench asks: on the local network, or through iCloud even with the app closed. Each asks with Apple's
   prompt the first time, while the app is open; asked while it's closed, it fails, and the conversation offers a
@@ -38,7 +38,7 @@ Expo (SDK 58), iOS only, built locally. `ios/` is generated (`npx expo prebuild 
 ## Hench Cloud
 
 Away from the Mac's network the app reaches it through CloudKit, in the person's private iCloud database (container
-`iCloud.com.getaero.app`, zone `Hench`, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
+`iCloud.com.getaero.app`, Hench's zone, Production), with no server of ours. The Apple ID is the pairing: Set Up finds the
 Macs with Hench on it and, with one, just connects (with more, you pick; with none yet, it looks again every 5 seconds
 and connects once Hench opens on one); then it asks the Mac for a local-network
 credential (`device.link`), so the phone goes straight to the Mac whenever they share a network. The QR code stays for
@@ -47,12 +47,12 @@ iCloud signed out or another Apple ID.
 Through iCloud, reads (the conversation, threads, the computer's work) come at once from the copy synced to the phone,
 offline too; the rest are `Command` records the Mac answers with a `Reply` within a second or two while it's awake;
 the picture of the window Hench works in is a screenshot every few seconds. Notifications come from the Mac's `Alert`
-records: the push says only "New message", and the notification service extension (`AeroNotifications`) fetches and
+records: the push says only "New message", and the notification service extension (`HenchNotifications`) fetches and
 decrypts the real words on the phone. Permission is asked after your first exchange with Hench.
 
 To try it you need, once: the App IDs `com.getaero.app.mobile` (iCloud with CloudKit in container
 `iCloud.com.getaero.app`, and Push Notifications), `com.getaero.app.mobile.notifications` (the same iCloud) and
-`com.getaero.app.mobile.alarms` (none), all registered in team DSQ9H5MXFZ, the schema deployed to Production (`../docs/aero-cloud.md`, Setting up), and the simulator or iPhone signed in
+`com.getaero.app.mobile.alarms` (none), all registered in team DSQ9H5MXFZ, the schema deployed to Production (`../docs/hench-cloud.md`, Setting up), and the simulator or iPhone signed in
 to iCloud with the Mac's Apple ID (in the Simulator: Settings › Sign in). An older build without the native module
 simply has no iCloud.
 
@@ -62,7 +62,7 @@ simply has no iCloud.
 npm install
 npm run mock-mac              # prints a pairing link for 127.0.0.1 (add `-- --lan` for a phone on Wi-Fi)
 npx expo run:ios --device "iPhone 17"
-xcrun simctl openurl <simulator UDID> "<the aero://pair?… link the mock printed>"
+xcrun simctl openurl <simulator UDID> "<the hench://pair?… link the mock printed>"
 ```
 
 The mock listens on 47800, or the next free port up to 47809 (Hench.app may already hold 47800). Pass the simulator's
@@ -108,9 +108,9 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
 
 ## Layout
 
-- `src/app/`: screens (expo-router). `index` is the conversation; `thread/[id]` the replies to a message; `aero/` Hench's
+- `src/app/`: screens (expo-router). `index` is the conversation; `thread/[id]` the replies to a message; `hench/` Hench's
   details (a sheet) with `computer` pushed inside it; then Set Up (`connect`) and the full-screen live view.
-  `aero://aero` and `aero://thread/<id>` open those screens (handy with `xcrun simctl openurl`).
+  `hench://hench` and `hench://thread/<id>` open those screens (handy with `xcrun simctl openurl`).
 - `src/link/`: the protocol (`protocol.ts`), pairing links, the transport (local network or iCloud), the
   client and the connection controller (sending, queueing, branching, the Mac's work, `device.link`). `cloud.ts` mirrors
   the synced copy, `cloudSocket.ts` is the connection through iCloud, `discovery.ts` what Set Up offers from it, and
@@ -121,13 +121,13 @@ flavor on disk doesn't match the configuration: `cd ios && pod install`, or `npx
   chat items with times and receipts (`fold.ts`), and the list of work on the computer (`tasks.ts`).
 - `src/ui/`: shared views. `chat/` is the conversation (bubbles, the work bubble, the message menu); `work.tsx` the
   steps and live picture; the approval sheet and banners.
-- `modules/aero-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint.
-- `modules/aero-cloud/`: a local Expo module: a `CKSyncEngine` on the private database with its copy in SQLite, the
+- `modules/hench-socket/`: a local Expo module: a `URLSessionWebSocketTask` pinned to the Mac's certificate fingerprint.
+- `modules/hench-cloud/`: a local Expo module: a `CKSyncEngine` on the private database with its copy in SQLite, the
   records the phone writes, notification permission, the `Alert` subscription and taps.
-- `modules/aero-device/`: a local Expo module: AlarmKit timers and alarms, one location fix with its place, opening
+- `modules/hench-device/`: a local Expo module: AlarmKit timers and alarms, one location fix with its place, opening
   links, and each one's permission.
-- `plugins/withAeroCloud.js`: adds the notification service extension (`plugins/aero-notifications/`) to the generated
-  project, with the app's iCloud entitlements; `plugins/withAeroAlarms.js` the widget extension with a timer's
-  countdown (`plugins/aero-alarms/`). Both use `plugins/extensionTarget.js`. The app's own entitlements, usage
+- `plugins/withHenchCloud.js`: adds the notification service extension (`plugins/hench-notifications/`) to the generated
+  project, with the app's iCloud entitlements; `plugins/withHenchAlarms.js` the widget extension with a timer's
+  countdown (`plugins/hench-alarms/`). Both use `plugins/extensionTarget.js`. The app's own entitlements, usage
   descriptions and iOS 17 are in `app.json`.
 - `tools/mock-mac.mjs`: a stand-in for the Mac side; `tools/frames/` holds the window pictures it sends.

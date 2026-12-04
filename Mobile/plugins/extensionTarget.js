@@ -1,5 +1,5 @@
-// Adding an app extension to the generated project, for the config plugins that bring one (withAeroCloud,
-// withAeroAlarms): its folder (Swift sources, Info.plist, entitlements), its target and settings, and its embedding in
+// Adding an app extension to the generated project, for the config plugins that bring one (withHenchCloud,
+// withHenchAlarms): its folder (Swift sources, Info.plist, entitlements), its target and settings, and its embedding in
 // the app.
 const fs = require('fs');
 const path = require('path');

@@ -35,7 +35,7 @@ export function CardView({ event }: { event: CardEvent }) {
     default:
       return (
         <View style={styles.row}>
-          <BubbleBody side="aero" text={event.text} position="single" colors={colors} />
+          <BubbleBody side="hench" text={event.text} position="single" colors={colors} />
         </View>
       );
   }

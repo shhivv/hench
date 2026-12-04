@@ -92,7 +92,7 @@ export class Connection {
   }
 
   /**
-   * `action.result`: the answer to the Mac's `action`, a request carrying the action's own `id` (docs/aero-device.md).
+   * `action.result`: the answer to the Mac's `action`, a request carrying the action's own `id` (docs/hench-device.md).
    * Resolves when the Mac has it.
    */
   answer(result: ActionResult, timeoutMs = this.timeoutMs): Promise<unknown> {

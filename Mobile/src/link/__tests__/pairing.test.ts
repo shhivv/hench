@@ -18,7 +18,7 @@ function link(overrides: Record<string, string | null> = {}) {
     .filter(([, value]) => value !== null)
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
-  return `aero://pair?${query}`;
+  return `hench://pair?${query}`;
 }
 
 describe('parsePairingLink', () => {
@@ -61,8 +61,8 @@ describe('parsePairingLink', () => {
 
   it('rejects a link that is not an Hench pairing link', () => {
     expect(parsePairingLink('https://example.com/pair?c=1')).toMatchObject({ ok: false, reason: 'not_pairing' });
-    expect(isPairingLink('aero://thread/1')).toBe(false);
-    expect(isPairingLink('AERO://pair?v=1')).toBe(true);
+    expect(isPairingLink('hench://thread/1')).toBe(false);
+    expect(isPairingLink('HENCH://pair?v=1')).toBe(true);
   });
 
   it('rejects a newer protocol version with its own message', () => {

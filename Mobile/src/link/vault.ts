@@ -16,7 +16,7 @@ export type MacRecord = {
   last_host?: string;
   paired_at: number;
   /**
-   * Found in the person's iCloud (docs/aero-cloud.md) rather than by a QR code: reachable through iCloud, and on the
+   * Found in the person's iCloud (docs/hench-cloud.md) rather than by a QR code: reachable through iCloud, and on the
    * local network once `device.link` gave this iPhone a credential there (until then, no token and no hosts).
    */
   icloud?: boolean;
@@ -25,13 +25,13 @@ export type MacRecord = {
 };
 
 const KEYS = {
-  deviceId: 'aero.device_id',
-  mac: 'aero.mac',
-  token: 'aero.device_token',
+  deviceId: 'hench.device_id',
+  mac: 'hench.mac',
+  token: 'hench.device_token',
 } as const;
 
-/** What earlier versions kept and nothing reads now: the retired relay's key and address. */
-const RETIRED_KEYS = ['aero.relay'];
+/** The app's name before Hench: earlier versions kept the same keys under it (`aero.mac`). */
+const EARLIER = 'aero';
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -97,9 +97,22 @@ export async function saveCloudMac(mac: MacRecord) {
   await SecureStore.setItemAsync(KEYS.mac, JSON.stringify(mac), OPTIONS);
 }
 
-/** Deletes what earlier versions kept in the Keychain and nothing reads now. */
-export async function forgetRetired() {
-  await Promise.all(RETIRED_KEYS.map((key) => SecureStore.deleteItemAsync(key, OPTIONS).catch(() => undefined)));
+/**
+ * Moves what earlier versions kept under the app's earlier name to Hench's keys, once, so this install's id and the
+ * pairing carry over; a key Hench already has is kept. Deletes what nothing reads now: the retired relay's key and
+ * address. Run it before anything reads the vault.
+ */
+export async function adoptEarlierKeys() {
+  await Promise.all(
+    Object.values(KEYS).map(async (key) => {
+      const earlier = key.replace(/^hench\./, `${EARLIER}.`);
+      const value = await SecureStore.getItemAsync(earlier, OPTIONS);
+      if (value === null) return;
+      if ((await SecureStore.getItemAsync(key, OPTIONS)) === null) await SecureStore.setItemAsync(key, value, OPTIONS);
+      await SecureStore.deleteItemAsync(earlier, OPTIONS);
+    }),
+  );
+  await SecureStore.deleteItemAsync(`${EARLIER}.relay`, OPTIONS).catch(() => undefined);
 }
 
 /** Forgets the Mac and the token. The device id stays: it belongs to this install. */

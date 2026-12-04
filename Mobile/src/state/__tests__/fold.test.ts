@@ -84,19 +84,19 @@ describe('a task that is only words', () => {
       task('T1', 'running'),
       said('a1', 'T1', 'Hey! What', true),
     ]);
-    expect(shape(streaming)).toEqual(['mine', 'aero']);
+    expect(shape(streaming)).toEqual(['mine', 'hench']);
 
     const done = foldThread([
       user('u1', 'hey', { task_id: 'T1' }),
       task('T1', 'done', { ended_at: T0 + 900 }),
       said('a1', 'T1', 'Hey! What do you need?'),
     ]);
-    expect(shape(done)).toEqual(['mine', 'aero']);
+    expect(shape(done)).toEqual(['mine', 'hench']);
   });
 
   it('shows the dots again (flagged as after words) when it keeps running after it finished a sentence', () => {
     const items = foldThread([user('u1', 'hey', { task_id: 'T1' }), task('T1', 'running'), said('a1', 'T1', 'One sec.')]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'typing']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'typing']);
     expect(find(items, 'typing').afterWords).toBe(true);
   });
 
@@ -112,7 +112,7 @@ describe('a task that is only words', () => {
       said('a1', 'T1', 'Let me'),
       user('u2', 'hello?', { task_id: 'T2' }),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'ended', 'mine']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'ended', 'mine']);
     expect(find(items, 'ended').task.error).toBe('Claude Code stopped answering.');
   });
 });
@@ -142,7 +142,7 @@ describe('work on the Mac', () => {
 
   it('folds a task’s steps and approvals into one item where its first step happened', () => {
     const items = foldThread(events);
-    expect(shape(items)).toEqual(['mine', 'aero', 'work', 'aero']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'work', 'hench']);
     const work = find(items, 'work');
     expect(work.steps.map((s) => s.id)).toEqual(['s1', 's2', 's3']);
     expect(work.entries.map((entry) => entry.kind)).toEqual(['step', 'step', 'approval', 'step']);
@@ -203,12 +203,12 @@ describe('work on the Mac', () => {
       said('a3', 'T4', 'I added a tiny cube.'),
     ];
     const running = foldThread(narrated('running'));
-    expect(shape(running)).toEqual(['mine', 'aero', 'work']);
+    expect(shape(running)).toEqual(['mine', 'hench', 'work']);
     expect(find(running, 'work').note).toBe('I added a tiny cube.');
 
     const done = foldThread(narrated('done'));
-    expect(shape(done)).toEqual(['mine', 'aero', 'work', 'aero']);
-    expect(done.flatMap((item) => (item.type === 'aero' ? [item.event.text] : []))).toEqual([
+    expect(shape(done)).toEqual(['mine', 'hench', 'work', 'hench']);
+    expect(done.flatMap((item) => (item.type === 'hench' ? [item.event.text] : []))).toEqual([
       'On it, making a tiny cube in Blender.',
       'I added a tiny cube.',
     ]);
@@ -282,7 +282,7 @@ describe('memory and the web', () => {
       said('a1', 'T1', 'Got it.'),
       memory('m2', 'T1', 'done', 'me.md'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'memory']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'memory']);
     expect(find(items, 'memory')).toMatchObject({ state: 'done', files: ['people/sam.md', 'me.md'] });
   });
 
@@ -293,7 +293,7 @@ describe('memory and the web', () => {
       said('a1', 'T1', 'Noted.'),
       memory('m1', 'T1', 'running'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'memory']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'memory']);
     expect(find(items, 'memory').state).toBe('running');
   });
 
@@ -304,7 +304,7 @@ describe('memory and the web', () => {
       said('a1', 'T1', 'Let me check.'),
       search('w1', 'T1', 'running'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'web']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'web']);
     expect(find(items, 'web')).toMatchObject({ running: true, taskId: 'T1' });
     expect(runningWork(items)).toBeUndefined();
 
@@ -315,7 +315,7 @@ describe('memory and the web', () => {
       search('w1', 'T1', 'done'),
       said('a2', 'T1', '64° and foggy.'),
     ]);
-    expect(shape(done)).toEqual(['mine', 'aero', 'web', 'aero']);
+    expect(shape(done)).toEqual(['mine', 'hench', 'web', 'hench']);
     expect(find(done, 'web').running).toBe(false);
   });
 
@@ -328,12 +328,12 @@ describe('memory and the web', () => {
       search('w2', 'T1', 'done'),
       said('a3', 'T1', '64° and foggy.', true),
     ];
-    expect(shape(foldThread([task('T1', 'running'), ...steps]))).toEqual(['mine', 'aero', 'web', 'typing']);
+    expect(shape(foldThread([task('T1', 'running'), ...steps]))).toEqual(['mine', 'hench', 'web', 'typing']);
     expect(shape(foldThread([task('T1', 'done', { ended_at: T0 + 3000 }), ...steps]))).toEqual([
       'mine',
-      'aero',
+      'hench',
       'web',
-      'aero',
+      'hench',
     ]);
   });
 
@@ -344,7 +344,7 @@ describe('memory and the web', () => {
       { ...step('f1', 'T1', 'done', 'Hench', 'Reminder set for Friday 9:00'), tool: 'follow_up' },
       said('a1', 'T1', 'Will do, Friday at 9.'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero']);
+    expect(shape(items)).toEqual(['mine', 'hench']);
   });
 
   it.each([
@@ -365,7 +365,7 @@ describe('memory and the web', () => {
         { ...step('q1', 'T1', 'done', 'Hench', 'Doing it'), tool },
         said('a1', 'T1', 'Timer set, 10 minutes.'),
       ]);
-      expect(shape(items)).toEqual(['mine', 'aero']);
+      expect(shape(items)).toEqual(['mine', 'hench']);
     },
   );
 
@@ -401,7 +401,7 @@ describe('queued messages', () => {
       user('u2', 'and cc Maya', { queued: true }),
       user('u3', 'thanks!', { queued: true }),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'work', 'mine', 'mine']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'work', 'mine', 'mine']);
     const [, , , second, third] = items.filter((item) => item.type !== 'time') as MineItem[];
     expect(second).toMatchObject({ state: 'queued', showStatus: false, position: 'first' });
     expect(third).toMatchObject({ state: 'queued', showStatus: true, position: 'last' });
@@ -426,7 +426,7 @@ describe('queued messages', () => {
       said('a1', 'T1', 'Sent.'),
       task('T2', 'running'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'work', 'aero', 'mine', 'mine', 'typing']);
+    expect(shape(items)).toEqual(['mine', 'work', 'hench', 'mine', 'mine', 'typing']);
     expect((items.filter((item) => item.type === 'mine') as MineItem[]).map((item) => item.state)).toEqual([
       'sent',
       'sent',
@@ -441,7 +441,7 @@ describe('queued messages', () => {
       user('u2', 'thanks!', { queued: false, task_id: 'T2' }),
       said('a1', 'T1', 'Sent.'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'mine']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'mine']);
   });
 });
 
@@ -591,7 +591,7 @@ describe('grouping and times', () => {
       { ...said('a1', 'T1', 'Here!'), at: T0 + 2000 },
       { ...user('u3', 'morning', { task_id: 'T2' }), at: T0 + TIME_GAP_MS + 5000 },
     ]);
-    expect(items.map((item) => item.type)).toEqual(['time', 'mine', 'mine', 'aero', 'time', 'mine']);
+    expect(items.map((item) => item.type)).toEqual(['time', 'mine', 'mine', 'hench', 'time', 'mine']);
     expect(items.map((item) => ('position' in item ? item.position : '-'))).toEqual([
       '-',
       'first',
@@ -671,7 +671,7 @@ describe('signing in', () => {
       asking(),
       signIn('signed_in'),
     ]);
-    expect(shape(items)).toEqual(['mine', 'aero', 'sign_in', 'typing']);
+    expect(shape(items)).toEqual(['mine', 'hench', 'sign_in', 'typing']);
   });
 
   it('counts as Hench’s reply, so the message above shows no receipt', () => {

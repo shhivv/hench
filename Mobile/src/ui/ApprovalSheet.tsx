@@ -45,7 +45,7 @@ const useHosts = create<{ stack: number[] }>(() => ({ stack: [] }));
 let nextHost = 0;
 
 /**
- * Where approvals show. The app has one (`base`), and so does each screen presented over it (Aero's details, the live
+ * Where approvals show. The app has one (`base`), and so does each screen presented over it (Hench's details, the live
  * picture): a sheet in the app's own window can't show over a screen presented above it, so the screen on top shows
  * it. When that screen goes away, the one below shows the approval still waiting.
  */

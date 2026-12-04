@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import type { CloudRecord } from '../../../modules/aero-cloud';
+import type { CloudRecord } from '../../../modules/hench-cloud';
 import type { ActionResult } from '@/link/protocol';
 import { useLink } from '@/state/store';
 
@@ -10,7 +10,7 @@ import { makeFakeDevice } from '../testing/fakeDevice';
 
 const mockDevice = makeFakeDevice();
 
-jest.mock('../../../modules/aero-device', () => ({
+jest.mock('../../../modules/hench-device', () => ({
   __esModule: true,
   get default() {
     return mockDevice.present ? mockDevice.module : null;
@@ -27,7 +27,7 @@ const mockCloud = {
   openedWhenSaved: [] as string[][],
 };
 
-jest.mock('../../../modules/aero-cloud', () => ({
+jest.mock('../../../modules/hench-cloud', () => ({
   __esModule: true,
   default: {
     addListener: (name: string, listener: (event: unknown) => void) => {

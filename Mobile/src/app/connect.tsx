@@ -28,7 +28,7 @@ import { entrance, fadeOut } from '@/ui/motion';
 import { type, usePalette, type Palette } from '@/ui/theme';
 
 type Step =
-  /** Looking in the person's iCloud for the Macs with Aero. */
+  /** Looking in the person's iCloud for the Macs with Hench. */
   | { kind: 'looking' }
   | { kind: 'signedOut'; account: CloudAccount }
   | { kind: 'choose'; macs: CloudMac[] }
@@ -41,22 +41,22 @@ type Step =
   | { kind: 'error'; title: string; message: string; again: 'scan' | 'look' };
 
 const ICON = require('../../assets/images/icon.png');
-/** While no computer is found, Set Up keeps looking this often (Aero may be opening on one right now). */
+/** While no computer is found, Set Up keeps looking this often (Hench may be opening on one right now). */
 const LOOK_AGAIN_MS = 5_000;
-/** Nothing on this Apple ID yet: Set Up keeps looking, and connects by itself once Aero opens on a computer. */
+/** Nothing on this Apple ID yet: Set Up keeps looking, and connects by itself once Hench opens on a computer. */
 const NONE_FOUND =
   'Open Hench on your computer and this iPhone connects by itself, through your Apple ID. If that computer uses another Apple ID, choose Pair iPhone in Hench there and scan the code.';
 
 /** Set Up has shown its first step: the ones after it move in. */
 let settled = false;
 
-/** Steps under Aero's picture and name keep them in place; the rest each have their own screen. */
+/** Steps under Hench's picture and name keep them in place; the rest each have their own screen. */
 function stage(step: Step): string {
   return step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan' ? 'welcome' : step.kind;
 }
 
 /**
- * Setting up. The Apple ID is the pairing (docs/aero-cloud.md): Aero looks for the Macs with Aero on the person's
+ * Setting up. The Apple ID is the pairing (docs/hench-cloud.md): Hench looks for the Macs with Hench on the person's
  * Apple ID and, with one, just connects (with more, the person picks). The QR code is the way when iCloud can't help:
  * signed out, nothing found, another Apple ID.
  */
@@ -335,7 +335,7 @@ function stepFor(setup: CloudSetup): Step {
   }
 }
 
-/** Aero's picture, name and what it is, over what comes next. */
+/** Hench's picture, name and what it is, over what comes next. */
 function Welcome({ colors, children }: { colors: Palette; children?: React.ReactNode }) {
   const reduced = useReducedMotion();
   const [moved] = useState(() => settled);
@@ -348,7 +348,7 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
       <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
         Your personal concierge. Text it whatever you need, and it takes care of it, on your computer when it has to.
       </Text>
-      {/* Aero's picture and name stay; what's under them settles in as the step changes. */}
+      {/* Hench's picture and name stay; what's under them settles in as the step changes. */}
       <Animated.View entering={moved ? entrance('lift', reduced) : undefined} style={styles.welcomeBody}>
         {children}
       </Animated.View>
@@ -356,7 +356,7 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
   );
 }
 
-/** The Macs with Aero on this Apple ID, to pick the one Aero uses. */
+/** The Macs with Hench on this Apple ID, to pick the one Hench uses. */
 function Choose({
   colors,
   macs,

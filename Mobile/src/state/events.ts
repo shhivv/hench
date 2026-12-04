@@ -60,7 +60,7 @@ export function sortThreads(threads: readonly ThreadSummary[]): ThreadSummary[] 
   });
 }
 
-/** How many messages a reply thread holds: yours and Aero's, not the message it quotes. */
+/** How many messages a reply thread holds: yours and Hench's, not the message it quotes. */
 export function replyCount(events: readonly Event[]): number {
   return events.filter((event) => event.kind === 'user' || (event.kind === 'assistant' && event.text.trim() !== ''))
     .length;

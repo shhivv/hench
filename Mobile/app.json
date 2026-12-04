@@ -1,11 +1,11 @@
 {
   "expo": {
     "name": "Hench",
-    "slug": "aero",
+    "slug": "hench",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "aero",
+    "scheme": "hench",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.getaero.app.mobile",
@@ -24,7 +24,7 @@
           "workflow"
         ],
         "NSBonjourServices": [
-          "_aero-link._tcp"
+          "_hench-link._tcp"
         ],
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -87,8 +87,8 @@
           }
         }
       ],
-      "./plugins/withAeroCloud",
-      "./plugins/withAeroAlarms"
+      "./plugins/withHenchCloud",
+      "./plugins/withHenchAlarms"
     ],
     "experiments": {
       "typedRoutes": true,

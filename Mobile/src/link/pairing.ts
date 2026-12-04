@@ -1,6 +1,6 @@
 import { DEFAULT_PORT, LINK_PATH, PROTOCOL_VERSION } from './protocol';
 
-/** What the Mac's QR code offers: `aero://pair?v=1&id=…&n=…&h=…&p=…&fp=…&c=…`. */
+/** What the Mac's QR code offers: `hench://pair?v=1&id=…&n=…&h=…&p=…&fp=…&c=…`. */
 export type PairingOffer = {
   version: number;
   macId: string;
@@ -20,9 +20,9 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
 /** SHA-256 is 32 bytes: 43 base64url characters without padding. */
 const FINGERPRINT_LENGTH = 43;
 
-/** True when `text` looks like an Aero pairing link at all (so scanning another QR code can be ignored quietly). */
+/** True when `text` looks like a Hench pairing link at all (so scanning another QR code can be ignored quietly). */
 export function isPairingLink(text: string): boolean {
-  return /^aero:\/{0,3}pair(\?|$)/i.test(text.trim());
+  return /^hench:\/{0,3}pair(\?|$)/i.test(text.trim());
 }
 
 /**
@@ -64,7 +64,7 @@ export function parsePairingLink(text: string): PairingParseResult {
   if (fingerprint.length !== FINGERPRINT_LENGTH || !BASE64URL.test(fingerprint)) return invalid();
   if (!code || !BASE64URL.test(code)) return invalid();
 
-  // Parameters it doesn't know are ignored: a code from an older Mac may still carry `k` and `r`, for the relay Aero
+  // Parameters it doesn't know are ignored: a code from an older Mac may still carry `k` and `r`, for the relay Hench
   // no longer has.
   return {
     ok: true,

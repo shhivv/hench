@@ -3,11 +3,11 @@ import { AppState } from 'react-native';
 import type { Connection } from '@/link/client';
 import type { ActionErrorCode, ActionPush, ActionResult } from '@/link/protocol';
 
-import AeroDevice, { type NativeAlarm } from '../../modules/aero-device';
+import HenchDevice, { type NativeAlarm } from '../../modules/hench-device';
 import { accessFor, requestAccess, wantAccess, type Capability } from './access';
 
 /**
- * What the Mac's Aero asks this iPhone to do (docs/aero-device.md): set, list and cancel timers and alarms, read the
+ * What the Mac's Hench asks this iPhone to do (docs/hench-device.md): set, list and cancel timers and alarms, read the
  * location, and open a link. Each `action` is run here and answered with `action.result`, on the local network or
  * through iCloud. Messages are for the planner, which tells the person in its own words.
  */
@@ -21,7 +21,7 @@ const MAX_LABEL = 100;
 /** What `iphone_open` never opens. */
 const REFUSED = ['file', 'javascript', 'data'];
 /**
- * Schemes iOS lets Aero ask about first (LSApplicationQueriesSchemes in app.json): a link with one nothing opens fails.
+ * Schemes iOS lets Hench ask about first (LSApplicationQueriesSchemes in app.json): a link with one nothing opens fails.
  * Any other is opened without asking.
  */
 const CHECKED = ['http', 'https', 'maps', 'shortcuts', 'workflow'];
@@ -177,7 +177,7 @@ async function cancel(args: Record<string, unknown>, kind: 'timer' | 'alarm'): P
 async function location(inFront: boolean): Promise<Record<string, unknown>> {
   const device = native();
   await ensure('location', inFront);
-  // "While using the app": iOS gives the location only while Aero is open.
+  // "While using the app": iOS gives the location only while Hench is open.
   if (!inFront) throw new ActionError('unavailable', 'Their iPhone shares its location only while Hench is open there.');
   const fix = await call(() => device.currentLocation(LOCATION_TIMEOUT_MS), 'location');
   return compact({
@@ -212,7 +212,7 @@ async function open(args: Record<string, unknown>, inFront: boolean): Promise<Do
 // MARK: Permission
 
 /**
- * Makes sure Aero may use `capability`: asks with Apple's prompt the first time while the app is in front. Not in
+ * Makes sure Hench may use `capability`: asks with Apple's prompt the first time while the app is in front. Not in
  * front, it can't ask: the app offers Allow the next time it opens.
  */
 async function ensure(capability: Capability, inFront: boolean) {
@@ -229,7 +229,7 @@ async function ensure(capability: Capability, inFront: boolean) {
   throw new ActionError('permission_denied', DENIED[capability]);
 }
 
-/** Listing and cancelling don't ask: without permission there's nothing Aero set. */
+/** Listing and cancelling don't ask: without permission there's nothing Hench set. */
 async function mayRead(capability: Capability): Promise<boolean> {
   const status = await accessFor(capability);
   if (status === 'unsupported') throw new ActionError('unsupported', UNSUPPORTED[capability]);
@@ -238,9 +238,9 @@ async function mayRead(capability: Capability): Promise<boolean> {
 
 // MARK: Helpers
 
-function native(): NonNullable<typeof AeroDevice> {
-  if (!AeroDevice) throw new ActionError('unsupported', OUTDATED);
-  return AeroDevice;
+function native(): NonNullable<typeof HenchDevice> {
+  if (!HenchDevice) throw new ActionError('unsupported', OUTDATED);
+  return HenchDevice;
 }
 
 /** A call to the native side, its errors as the protocol's. */

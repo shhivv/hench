@@ -1,8 +1,8 @@
 import { cloud, type CloudAccount, type CloudMac } from './cloud';
 
 /**
- * Setting up without a QR code (docs/aero-cloud.md): the Apple ID is the pairing, so the Macs with Aero on the person's
- * Apple ID are already in their iCloud. One: Aero just connects. More: the person picks. None, iCloud off, or another
+ * Setting up without a QR code (docs/hench-cloud.md): the Apple ID is the pairing, so the Macs with Hench on the person's
+ * Apple ID are already in their iCloud. One: Hench just connects. More: the person picks. None, iCloud off, or another
  * Apple ID: the QR code, as before.
  */
 export type CloudSetup =
@@ -10,14 +10,14 @@ export type CloudSetup =
   | { kind: 'unavailable' }
   /** Signed out of iCloud (`noAccount`), or it can't be used now. */
   | { kind: 'signedOut'; account: CloudAccount }
-  /** No Mac with Aero on this Apple ID. */
+  /** No Mac with Hench on this Apple ID. */
   | { kind: 'none' }
   | { kind: 'one'; mac: CloudMac }
   | { kind: 'choose'; macs: CloudMac[] }
   /** Macs that have turned off "Allow iPhones on my Apple ID". */
   | { kind: 'notAllowed'; macs: CloudMac[] };
 
-/** A Mac not seen for this long isn't offered (Aero was most likely removed from it). */
+/** A Mac not seen for this long isn't offered (Hench was most likely removed from it). */
 export const STALE_MAC_MS = 30 * 24 * 60 * 60_000;
 /** How long looking waits for iCloud before saying what it has. */
 const LOOK_MS = 10_000;
@@ -38,7 +38,7 @@ export function connectsAtOnce(setup: CloudSetup, forgotten: boolean): setup is 
   return setup.kind === 'one' && !forgotten;
 }
 
-/** Looks in the person's iCloud for the Macs with Aero. */
+/** Looks in the person's iCloud for the Macs with Hench. */
 export async function findCloudMacs(): Promise<CloudSetup> {
   const account = await cloud.account();
   if (account !== 'available') return cloudSetup(account, []);

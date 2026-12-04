@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// A stand-in for Aero.app's Link server (docs/aero-link.md), for building the iPhone app without the real Mac side.
+// A stand-in for Hench.app's Link server (docs/hench-link.md), for building the iPhone app without the real Mac side.
 //
 //   npm run mock-mac            listen on 127.0.0.1's port 47800 (or the next free one up to 47809)
 //   npm run mock-mac -- --lan   also list this Mac's LAN addresses in the pairing link, for a physical iPhone
 //
 // Environment: MOCK_MAC_NAME (default "MacBook Pro"), APPROVAL_SECONDS (default 300), MOCK_PACE (default 1; 3 runs
-// three times slower), MOCK_READ_SECONDS (default 0.6: how long a message is only delivered before Aero starts on it),
+// three times slower), MOCK_READ_SECONDS (default 0.6: how long a message is only delivered before Hench starts on it),
 // PORT.
 // It keeps its certificate and state in tools/.mock-mac/ (gitignored). Type "help" while it runs for commands.
 //
@@ -16,7 +16,7 @@
 // Safari and Finder (with an approval each; the order retries one step); the weather or "look up…" searches the web;
 // "remember…" saves to memory; "check my GitHub notifications" asks them to sign in from the iPhone, then for a code
 // (a password "wrong" or the code 000000 doesn't work). "Set a timer for 10 minutes", "wake me at 7:30", "where am I?" and "directions to the
-// Ferry Building" ask the iPhone (docs/aero-device.md), as quiet steps. Only work in the apps is in `tasks.list`.
+// Ferry Building" ask the iPhone (docs/hench-device.md), as quiet steps. Only work in the apps is in `tasks.list`.
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -40,7 +40,7 @@ const MAC_NAME = process.env.MOCK_MAC_NAME || 'MacBook Pro';
 const APPROVAL_MS = Number(process.env.APPROVAL_SECONDS || 300) * 1000;
 /** Slows every run down (MOCK_PACE=3 is three times slower), to watch or screenshot it. */
 const PACE = Math.max(0.1, Number(process.env.MOCK_PACE || 1));
-/** How long a message is delivered before Aero starts on it (its task begins): "Delivered", then "Read" on the phone. */
+/** How long a message is delivered before Hench starts on it (its task begins): "Delivered", then "Read" on the phone. */
 const READ_MS = Number(process.env.MOCK_READ_SECONDS ?? 0.6) * 1000 * PACE;
 const PAIRING_MS = 5 * 60 * 1000;
 const AUTH_TIMEOUT_MS = 10_000;
@@ -55,7 +55,7 @@ if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
   execFileSync('openssl', ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', keyPath], { stdio: 'inherit' });
   execFileSync(
     'openssl',
-    ['req', '-new', '-x509', '-sha256', '-key', keyPath, '-out', certPath, '-days', '3650', '-subj', '/CN=Aero Link'],
+    ['req', '-new', '-x509', '-sha256', '-key', keyPath, '-out', certPath, '-days', '3650', '-subj', '/CN=Hench Link'],
     { stdio: 'inherit' },
   );
   fs.chmodSync(keyPath, 0o600);
@@ -110,7 +110,7 @@ function save() {
 
 save(); // keeps the Mac id from the first run on
 
-/** Messages waiting for Aero to be free, oldest first: `{ threadId, eventId }`. */
+/** Messages waiting for Hench to be free, oldest first: `{ threadId, eventId }`. */
 const queue = Object.values(state.threads)
   .flatMap((thread) => thread.events.filter((event) => event.kind === 'user' && event.queued).map((event) => ({ threadId: thread.id, eventId: event.id, at: event.at })))
   .sort((a, b) => a.at - b.at)
@@ -165,7 +165,7 @@ function pairingLink() {
     ['fp', fingerprint],
     ['c', pairing.code],
   ];
-  return `aero://pair?${params.map(([k, v]) => `${k}=${k === 'h' ? v : encodeURIComponent(v)}`).join('&')}`;
+  return `hench://pair?${params.map(([k, v]) => `${k}=${k === 'h' ? v : encodeURIComponent(v)}`).join('&')}`;
 }
 
 function printPairing() {
@@ -466,7 +466,7 @@ async function handle(conn, message) {
   }
 }
 
-// MARK: Asking the iPhone (docs/aero-device.md)
+// MARK: Asking the iPhone (docs/hench-device.md)
 
 /** Actions sent to a phone, waiting for its `action.result`. */
 const asked = new Map();
@@ -622,7 +622,7 @@ async function run(thread, taskId, texts) {
   };
   running = ctx;
   setStatus({ busy: true, running_task: { task_id: taskId, thread_id: thread.id } });
-  // Aero starts on it a moment after it arrives: until then the message is only delivered.
+  // Hench starts on it a moment after it arrives: until then the message is only delivered.
   if (READ_MS > 0) await new Promise((resolve) => setTimeout(resolve, READ_MS));
   task.started_at = Date.now();
   emit(thread, task);
@@ -671,7 +671,7 @@ async function run(thread, taskId, texts) {
   };
   const api = {
     sleep,
-    /** Aero thinking before it writes: the phone shows it typing. */
+    /** Hench thinking before it writes: the phone shows it typing. */
     think: (ms = 700) => sleep(ms + Math.random() * 400),
     async say(words) {
       const eventId = id('ev');
@@ -683,7 +683,7 @@ async function run(thread, taskId, texts) {
         if (i + 3 < parts.length) await sleep(60 + Math.random() * 50);
       }
     },
-    /** A card in the conversation (docs/aero-link.md, Cards), as show_card makes one. */
+    /** A card in the conversation (docs/hench-link.md, Cards), as show_card makes one. */
     card(name) {
       const sample = SAMPLE_CARDS[name];
       if (sample) emit(thread, { id: id('ev'), kind: 'card', task_id: taskId, card: sample.card, text: sample.text });
@@ -725,7 +725,7 @@ async function run(thread, taskId, texts) {
       });
       return result;
     },
-    /** Saving to memory (~/Aero/memory): one `memory` event, running then done. */
+    /** Saving to memory (~/Hench/memory): one `memory` event, running then done. */
     async remember(file, ms = 600) {
       const event = emit(thread, { id: id('ev'), kind: 'memory', task_id: taskId, tool: 'write_file', title: 'Memory updated', detail: file, status: 'running' });
       await sleep(ms);
@@ -1022,7 +1022,7 @@ async function webScenario(s, text) {
   await s.say(`I looked up “${query}”, but I’m the mock Hench, so I can only pretend. The real one would tell you what it found.`);
 }
 
-/** A site Aero's browser isn't signed in to: they sign in from the phone, then enter the code it asks for. */
+/** A site Hench's browser isn't signed in to: they sign in from the phone, then enter the code it asks for. */
 async function signInScenario(s) {
   await s.think(400);
   await s.say('Checking GitHub.');
@@ -1172,7 +1172,7 @@ async function finderScenario(s) {
   return { status: 'done', summary: 'Moved 3 items to the Trash' };
 }
 
-/** Aero texting first (the `say` command): a task in the main thread that is only words. */
+/** Hench texting first (the `say` command): a task in the main thread that is only words. */
 async function texting(words) {
   if (running) return console.log('  Busy; try again when Hench is free.');
   const thread = state.threads[MAIN];

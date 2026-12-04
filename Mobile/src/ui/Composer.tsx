@@ -16,8 +16,8 @@ export type ComposerHandle = { setText: (text: string) => void; focus: () => voi
 /**
  * The message field, as Messages has it on iOS 26: a round glass button for adding photos, then a glass capsule with
  * the field, and the blue send arrow inside it once there is something to send (no voice button). Sending clears it at
- * once (the message shows in the chat straight away, and waits its turn if Aero
- * is busy), so it is never blocked by work in progress. While Aero works in this thread and the field is empty, the
+ * once (the message shows in the chat straight away, and waits its turn if Hench
+ * is busy), so it is never blocked by work in progress. While Hench works in this thread and the field is empty, the
  * button stops it instead.
  */
 export const Composer = forwardRef<
@@ -90,7 +90,7 @@ export const Composer = forwardRef<
     try {
       await onStop();
     } catch {
-      // Aero didn't take it; the button stays.
+      // Hench didn't take it; the button stays.
     } finally {
       setStopping(false);
     }

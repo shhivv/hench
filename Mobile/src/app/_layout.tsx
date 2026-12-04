@@ -34,7 +34,7 @@ function openThread(thread: string | undefined) {
 }
 
 /**
- * One conversation with Aero, as in Messages, with reply threads pushed over it, Aero's details (and the computer it
+ * One conversation with Hench, as in Messages, with reply threads pushed over it, Hench's details (and the computer it
  * uses) as a sheet, the live picture, and Set Up. The approval sheet sits above everything, whatever is on screen.
  */
 export default function RootLayout() {
@@ -84,7 +84,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ headerShown: false, title: 'Hench', animation: 'fade' }} />
         <Stack.Screen name="connect" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="thread/[id]" options={{ title: '' }} />
-        <Stack.Screen name="aero" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="hench" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen
           name="live/[taskId]"
           options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }}

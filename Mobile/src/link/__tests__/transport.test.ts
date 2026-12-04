@@ -1,4 +1,4 @@
-import type { CloseEvent, ErrorEvent } from '../../../modules/aero-socket';
+import type { CloseEvent, ErrorEvent } from '../../../modules/hench-socket';
 import { LinkError } from '../client';
 import { CLOUD_HOST } from '../cloud';
 import { connectToMac, LOCAL_HEAD_START_MS, type MacTarget } from '../transport';
@@ -11,7 +11,7 @@ const mockNative = {
   closed: [] as string[],
 };
 
-jest.mock('../../../modules/aero-socket', () => ({
+jest.mock('../../../modules/hench-socket', () => ({
   __esModule: true,
   default: {
     addListener: (name: string, listener: (event: unknown) => void) => {

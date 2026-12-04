@@ -22,7 +22,7 @@ import { PressableScale } from '../Moving';
 import { type, usePalette } from '../theme';
 
 /**
- * Aero asks them to sign in to a site, in the conversation: native fields that AutoFill fills from Apple Passwords,
+ * Hench asks them to sign in to a site, in the conversation: native fields that AutoFill fills from Apple Passwords,
  * then Sign In or Cancel. What they enter stays in this card only until Sign In sends it, and is cleared then.
  */
 export function SignInCard({ event }: { event: SignInEvent }) {

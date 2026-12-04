@@ -7,7 +7,7 @@ import { makeFakeDevice } from '../testing/fakeDevice';
 
 const mockDevice = makeFakeDevice();
 
-jest.mock('../../../modules/aero-device', () => ({
+jest.mock('../../../modules/hench-device', () => ({
   __esModule: true,
   get default() {
     return mockDevice.present ? mockDevice.module : null;
@@ -15,7 +15,7 @@ jest.mock('../../../modules/aero-device', () => ({
 }));
 
 // The local network's socket isn't opened here.
-jest.mock('../../../modules/aero-socket', () => ({ __esModule: true, default: {} }));
+jest.mock('../../../modules/hench-socket', () => ({ __esModule: true, default: {} }));
 
 let ids = 0;
 function action(name: string, args: Record<string, unknown> = {}): ActionPush {
@@ -247,7 +247,7 @@ describe('opening things', () => {
     expect(failure(await run('iphone_open', { url: 'example.com' })).code).toBe('invalid');
     expect(failure(await run('iphone_open', {})).code).toBe('invalid');
     expect(mockDevice.opened).toEqual(['https://example.com', 'shortcuts://run-shortcut?name=Home', 'music://']);
-    // iOS can only be asked about the schemes Aero lists; any other opens without asking.
+    // iOS can only be asked about the schemes Hench lists; any other opens without asking.
     expect(mockDevice.calls.map((call) => call.args[0])).toEqual([
       'https://example.com',
       'shortcuts://run-shortcut?name=Home',

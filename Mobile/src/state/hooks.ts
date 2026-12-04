@@ -83,7 +83,7 @@ export function useNow(intervalMs = 1000, active = true): number {
 }
 
 /**
- * Something keeps Aero from answering: this iPhone was removed, Aero is offline, or it can't think. (A permission Aero
+ * Something keeps Hench from answering: this iPhone was removed, Hench is offline, or it can't think. (A permission Hench
  * lacks on the Mac only matters when it uses the computer: the computer's screen shows it, and the chat when it's needed.)
  */
 export type Attention =
@@ -128,7 +128,7 @@ export function useAttention(): Attention | null {
 }
 
 /**
- * Through iCloud, the Mac hasn't renewed its record for a while: asleep, offline, or Aero isn't open on it. (On the
+ * Through iCloud, the Mac hasn't renewed its record for a while: asleep, offline, or Hench isn't open on it. (On the
  * local network a Mac that's away is simply not connected.)
  */
 export function useMacAway(): boolean {
@@ -148,7 +148,7 @@ export const PERMISSION_NAMES = {
   input_monitoring: 'Input Monitoring',
 } as const;
 
-/** The permissions Aero lacks on the Mac to use it, by name; empty when it has them all (or isn't connected). */
+/** The permissions Hench lacks on the Mac to use it, by name; empty when it has them all (or isn't connected). */
 export function useMissingPermissions(): string[] {
   const permissions = useLink((state) => state.status?.permissions);
   return useMemo(

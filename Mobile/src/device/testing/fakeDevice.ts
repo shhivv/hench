@@ -1,7 +1,7 @@
-import type { Authorization, NativeAlarm, NativeFix } from '../../../modules/aero-device';
+import type { Authorization, NativeAlarm, NativeFix } from '../../../modules/hench-device';
 
 /**
- * A stand-in for the native module (modules/aero-device): what Aero may use, the answers Apple's prompts get, the timers
+ * A stand-in for the native module (modules/hench-device): what Hench may use, the answers Apple's prompts get, the timers
  * and alarms set, what was opened. Tests point `jest.mock` at `fakeDevice.module` (or at null for an older build).
  */
 export function makeFakeDevice() {

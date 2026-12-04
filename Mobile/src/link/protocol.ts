@@ -1,10 +1,10 @@
-// Aero Link wire protocol, as written in docs/aero-link.md. Field names are snake_case, as on the wire.
+// Hench Link wire protocol, as written in docs/hench-link.md. Field names are snake_case, as on the wire.
 // Times are milliseconds since 1970.
 
 export const PROTOCOL_VERSION = 1;
 export const LINK_PATH = '/v1';
 export const DEFAULT_PORT = 47800;
-/** The conversation with Aero: always there, can't be deleted. */
+/** The conversation with Hench: always there, can't be deleted. */
 export const MAIN_THREAD_ID = 'main';
 
 // MARK: Types
@@ -66,7 +66,7 @@ export type AppRef = { name: string; bundle_id?: string; pid?: number };
 
 export type EventBase = { id: string; seq: number; at: number; task_id?: string };
 
-/** `queued`: waiting for Aero to be free; sent again with `queued: false` and the `task_id` when its task starts. */
+/** `queued`: waiting for Hench to be free; sent again with `queued: false` and the `task_id` when its task starts. */
 /** A photo in a message of theirs: `image.get` fetches one this phone doesn't have. */
 export type ImageRef = { id: string; width: number; height: number };
 
@@ -95,8 +95,8 @@ export type StepEvent = EventBase & {
 export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSearch', 'WebFetch'];
 
 /**
- * Tools whose steps the chat doesn't show (docs/aero-device.md): setting a reminder, a timer or an alarm, opening
- * something on the iPhone, and finding the location, places, travel times or the weather are said in Aero's reply, not
+ * Tools whose steps the chat doesn't show (docs/hench-device.md): setting a reminder, a timer or an alarm, opening
+ * something on the iPhone, and finding the location, places, travel times or the weather are said in Hench's reply, not
  * shown as work.
  */
 export const QUIET_TOOLS: readonly string[] = [
@@ -124,7 +124,7 @@ export function isWorkStep(step: Pick<StepEvent, 'tool'>): boolean {
   return !isWebStep(step) && !isQuietStep(step);
 }
 
-/** Aero saved something to its memory (plain files in ~/Aero on the Mac): a quiet line, not work on the Mac. */
+/** Hench saved something to its memory (plain files in ~/Hench on the Mac): a quiet line, not work on the Mac. */
 export type MemoryEvent = EventBase & {
   kind: 'memory';
   tool: string;
@@ -158,7 +158,7 @@ export type SignInField = 'username' | 'password' | 'code';
  * entered; sent: the site took it and asks for more (a new card follows); failed: the tries ran out.
  */
 export type SignInStatus = 'pending' | 'signing_in' | 'signed_in' | 'sent' | 'failed' | 'cancelled' | 'expired';
-/** Aero asks the person to sign in to a site, in their words. It never holds what they enter. */
+/** Hench asks the person to sign in to a site, in their words. It never holds what they enter. */
 export type SignInEvent = EventBase & {
   kind: 'sign_in';
   sign_in_id: string;
@@ -166,7 +166,7 @@ export type SignInEvent = EventBase & {
   site: string;
   /** "Sign in to github.com", or "Enter the code for github.com". */
   title: string;
-  /** Why, in Aero's words. */
+  /** Why, in Hench's words. */
   detail?: string;
   fields: SignInField[];
   /** The answer awaited: `sign_in.respond` names it. */
@@ -177,7 +177,7 @@ export type SignInEvent = EventBase & {
   expires_at: number;
 };
 
-/** waiting: what's left needs the computer's screen, and it's locked; Aero picks it up once it's unlocked. */
+/** waiting: what's left needs the computer's screen, and it's locked; Hench picks it up once it's unlocked. */
 export type TaskStatus = 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
 export type TaskEvent = EventBase & {
   kind: 'task';
@@ -199,7 +199,7 @@ export type NoticeEvent = EventBase & {
 /** An airport at one end of a flight. Every value is display text ("9:40 AM"). */
 export type CardAirport = { code: string; city?: string; time?: string; date?: string; terminal?: string; gate?: string };
 
-/** Details Hench shows as a ready-made component (docs/aero-link.md, Cards). Values are display text unless numbers. */
+/** Details Hench shows as a ready-made component (docs/hench-link.md, Cards). Values are display text unless numbers. */
 export type Card =
   | {
       kind: 'flight';
@@ -321,7 +321,7 @@ export type Requests = {
   'thread.branch': { fields: { thread_id: string; event_id: string }; data: { thread: ThreadSummary } };
   /** A side thread; the main thread can't be deleted. */
   'thread.delete': { fields: { thread_id: string }; data: Record<string, never> };
-  /** Aero's work on the Mac, across threads, newest first. */
+  /** Hench's work on the Mac, across threads, newest first. */
   'tasks.list': { fields: { limit?: number }; data: { tasks: TaskSummary[] } };
   'task.stop': { fields: { task_id: string }; data: Record<string, never> };
   'approval.respond': {
@@ -350,7 +350,7 @@ export type RequestType = keyof Requests;
 /** `device.link`'s result: what a QR code and `pair` give, without either. */
 export type DeviceLink = { device_id: string; token: string; fingerprint: string; hosts: string[]; port: number };
 
-// MARK: Aero Cloud (docs/aero-cloud.md)
+// MARK: Hench Cloud (docs/hench-cloud.md)
 
 /** A `Mac` record's `info`: the Mac as the phone finds it in the person's iCloud. */
 export type CloudMacInfo = {
@@ -381,7 +381,7 @@ export type FramePush = {
 export type StatusPush = { type: 'status'; status: Status };
 
 /**
- * The Mac asks this iPhone to do something (docs/aero-device.md): `iphone_timer`, `iphone_alarm`, `iphone_location`
+ * The Mac asks this iPhone to do something (docs/hench-device.md): `iphone_timer`, `iphone_alarm`, `iphone_location`
  * or `iphone_open`. The phone answers with `action.result`, carrying the same `id`.
  */
 export type ActionPush = { type: 'action'; id: string; name: string; args: Record<string, unknown> };

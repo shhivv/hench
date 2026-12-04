@@ -3,7 +3,7 @@ import { makeFakeDevice } from '../testing/fakeDevice';
 
 const mockDevice = makeFakeDevice();
 
-jest.mock('../../../modules/aero-device', () => ({
+jest.mock('../../../modules/hench-device', () => ({
   __esModule: true,
   get default() {
     return mockDevice.present ? mockDevice.module : null;

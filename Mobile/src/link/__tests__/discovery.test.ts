@@ -1,4 +1,4 @@
-import type { CloudRecord } from '../../../modules/aero-cloud';
+import type { CloudRecord } from '../../../modules/hench-cloud';
 import { cloudMacFrom, isAway, MAC_AWAY_AFTER_MS, type CloudMac } from '../cloud';
 import { cloudSetup, connectsAtOnce, findCloudMacs, STALE_MAC_MS } from '../discovery';
 
@@ -8,7 +8,7 @@ const mockNative = {
   fetches: 0,
 };
 
-jest.mock('../../../modules/aero-cloud', () => ({
+jest.mock('../../../modules/hench-cloud', () => ({
   __esModule: true,
   default: {
     addListener: () => ({ remove() {} }),

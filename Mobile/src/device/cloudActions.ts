@@ -6,7 +6,7 @@ import { useLink } from '@/state/store';
 import { firstTime, isInFront, runAction, withTimeout } from './actions';
 
 /**
- * The Mac's actions for this iPhone through iCloud (docs/aero-device.md): `Action` records (`action.<mac>.<uuid>`,
+ * The Mac's actions for this iPhone through iCloud (docs/hench-device.md): `Action` records (`action.<mac>.<uuid>`,
  * plain `device` and `at`, encrypted `json` = the `action` push), answered with an `action.result` `Command`. They're
  * taken whenever the app runs, connected or not: iCloud wakes it for them in the background too.
  */

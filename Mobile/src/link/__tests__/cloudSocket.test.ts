@@ -1,4 +1,4 @@
-import type { CloudRecord } from '../../../modules/aero-cloud';
+import type { CloudRecord } from '../../../modules/hench-cloud';
 import type { Connection } from '../client';
 import type { CloudMacInfo, Event, Push, Status, ThreadSummary } from '../protocol';
 
@@ -17,7 +17,7 @@ const mockNative = {
   uuids: 0,
 };
 
-jest.mock('../../../modules/aero-cloud', () => ({
+jest.mock('../../../modules/hench-cloud', () => ({
   __esModule: true,
   default: {
     addListener: (name: string, listener: (event: unknown) => void) => {
@@ -48,7 +48,7 @@ jest.mock('../../../modules/aero-cloud', () => ({
 }));
 
 // Only iCloud here: the local network's sockets aren't opened.
-jest.mock('../../../modules/aero-socket', () => ({ __esModule: true, default: {} }));
+jest.mock('../../../modules/hench-socket', () => ({ __esModule: true, default: {} }));
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => `UUID-${++mockNative.uuids}`,
@@ -347,7 +347,7 @@ describe('openCloudConnection', () => {
     expect(mockNative.fetches).toBe(start + 4);
     change([replyRecord('uuid-1', { type: 'result', id: 'uuid-1', ok: true, data: {} })]);
 
-    // Aero at work.
+    // Hench at work.
     const record = macRecord({ status: { ...status, running_task: { task_id: 't1', thread_id: 'main' } } });
     mockNative.records = [record];
     change([record]);

@@ -5,7 +5,7 @@ import type { Attention } from '@/state/hooks';
 import { Icon, type SymbolName } from './Icon';
 import { type, usePalette } from './theme';
 
-/** `allow`: Aero needed something on this iPhone while it couldn't ask (docs/aero-device.md). */
+/** `allow`: Hench needed something on this iPhone while it couldn't ask (docs/hench-device.md). */
 type BannerKind = Attention['kind'] | 'allow';
 
 const LOOK: Record<BannerKind, { symbol: SymbolName; title: string; tone: 'red' | 'orange' | 'accent' }> = {

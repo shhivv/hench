@@ -41,7 +41,7 @@ const rise: EntryExitAnimationFunction = () => {
   };
 };
 
-/** Aero's reply, appearing where it typed: a gentle fade and settle from its bottom left. */
+/** Hench's reply, appearing where it typed: a gentle fade and settle from its bottom left. */
 const settle: EntryExitAnimationFunction = () => {
   'worklet';
   return {

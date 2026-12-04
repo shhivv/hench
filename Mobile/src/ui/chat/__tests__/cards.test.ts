@@ -39,7 +39,7 @@ describe('cards', () => {
       flight,
       { id: 'a1', seq: 4, at: T0 + 4, task_id: 'T1', kind: 'assistant', text: 'Leave by 7.', streaming: false },
     ]);
-    expect(answered.map((item) => item.type).filter((type) => type !== 'time')).toEqual(['mine', 'card', 'aero']);
+    expect(answered.map((item) => item.type).filter((type) => type !== 'time')).toEqual(['mine', 'card', 'hench']);
   });
 
   it('reads the day and month for an event’s calendar tile, however the date is written', () => {

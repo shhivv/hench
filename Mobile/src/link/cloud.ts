@@ -1,22 +1,22 @@
-import AeroCloud, {
+import HenchCloud, {
   type AccountStatus,
   type CloudRecord,
   type RecordsChanged,
   type SyncedType,
-} from '../../modules/aero-cloud';
+} from '../../modules/hench-cloud';
 import type { CloudMacInfo } from './protocol';
 
-export type { CloudRecord } from '../../modules/aero-cloud';
+export type { CloudRecord } from '../../modules/hench-cloud';
 
 /**
- * Aero Cloud (docs/aero-cloud.md): the phone's copy of the person's `Aero` zone in their private iCloud database,
+ * Hench Cloud (docs/hench-cloud.md): the phone's copy of the person's `Hench` zone in their private iCloud database,
  * mirrored here from the native side (which syncs it and keeps it on disk), and the records the phone writes. Everything
  * through iCloud reads from this copy, so it works offline and while the Mac sleeps.
  */
 
 /** `Connection.host` for a connection through iCloud. */
 export const CLOUD_HOST = 'icloud';
-/** A Mac renews its record every 5 minutes while Aero runs; older than this, it is asleep or offline. */
+/** A Mac renews its record every 5 minutes while Hench runs; older than this, it is asleep or offline. */
 export const MAC_AWAY_AFTER_MS = 12 * 60_000;
 
 /** The iCloud account, or `unsupported` where this build has no iCloud. */
@@ -54,7 +54,7 @@ export function cloudMacFrom(record: CloudRecord): CloudMac | null {
   };
 }
 
-/** True when the Mac hasn't renewed its record for a while: asleep, offline, or Aero isn't open on it. */
+/** True when the Mac hasn't renewed its record for a while: asleep, offline, or Hench isn't open on it. */
 export function isAway(mac: Pick<CloudMac, 'seenAt'>, now = Date.now()): boolean {
   return now - mac.seenAt > MAC_AWAY_AFTER_MS;
 }
@@ -68,13 +68,13 @@ class CloudCopy {
 
   /** False where this build has no iCloud (then nothing here does anything). */
   get supported(): boolean {
-    return AeroCloud !== null;
+    return HenchCloud !== null;
   }
 
   async account(): Promise<CloudAccount> {
-    if (!AeroCloud) return 'unsupported';
+    if (!HenchCloud) return 'unsupported';
     try {
-      return await AeroCloud.accountStatus();
+      return await HenchCloud.accountStatus();
     } catch {
       return 'couldNotDetermine';
     }
@@ -93,9 +93,9 @@ class CloudCopy {
 
   /** Fetches from iCloud now; a fetch on its way is joined. */
   fetchNow(): Promise<void> {
-    if (!AeroCloud) return Promise.resolve();
+    if (!HenchCloud) return Promise.resolve();
     if (!this.fetching) {
-      this.fetching = AeroCloud.fetchNow().finally(() => {
+      this.fetching = HenchCloud.fetchNow().finally(() => {
         this.fetching = null;
       });
     }
@@ -139,38 +139,38 @@ class CloudCopy {
   }
 
   saveCommand(macId: string, deviceId: string, uuid: string, json: string): Promise<void> {
-    if (!AeroCloud) return Promise.reject(new Error('iCloud isn’t available.'));
-    return AeroCloud.saveCommand(macId, deviceId, uuid, json);
+    if (!HenchCloud) return Promise.reject(new Error('iCloud isn’t available.'));
+    return HenchCloud.saveCommand(macId, deviceId, uuid, json);
   }
 
   /** A `sign_in.respond` command: held in memory only until it's sent, never on this phone's disk. */
   sendSignIn(macId: string, deviceId: string, uuid: string, json: string): Promise<void> {
-    if (!AeroCloud) return Promise.reject(new Error('iCloud isn’t available.'));
-    return AeroCloud.sendSignIn(macId, deviceId, uuid, json);
+    if (!HenchCloud) return Promise.reject(new Error('iCloud isn’t available.'));
+    return HenchCloud.sendSignIn(macId, deviceId, uuid, json);
   }
 
   cancelCommand(name: string): Promise<void> {
-    return AeroCloud ? AeroCloud.cancelCommand(name) : Promise.resolve();
+    return HenchCloud ? HenchCloud.cancelCommand(name) : Promise.resolve();
   }
 
   /** A reply this phone has read: gone from the copy at once, and from iCloud soon after. */
   deleteReply(name: string): Promise<void> {
     this.records.delete(name);
-    return AeroCloud ? AeroCloud.deleteReply(name) : Promise.resolve();
+    return HenchCloud ? HenchCloud.deleteReply(name) : Promise.resolve();
   }
 
   /** A record this phone is done with that someone else deletes (an `Action`): gone from the copy, kept in iCloud. */
   forget(name: string): Promise<void> {
     this.records.delete(name);
-    return AeroCloud ? AeroCloud.forget(name) : Promise.resolve();
+    return HenchCloud ? HenchCloud.forget(name) : Promise.resolve();
   }
 
   saveDevice(id: string, info: object): Promise<void> {
-    return AeroCloud ? AeroCloud.saveDevice(id, JSON.stringify(info)) : Promise.resolve();
+    return HenchCloud ? HenchCloud.saveDevice(id, JSON.stringify(info)) : Promise.resolve();
   }
 
   private async load(): Promise<boolean> {
-    const native = AeroCloud;
+    const native = HenchCloud;
     if (!native) return false;
     if (!this.listening) {
       this.listening = true;

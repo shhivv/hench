@@ -32,7 +32,7 @@ import { Markdown } from './MarkdownView';
 import { Photos } from './Photo';
 import { dayAndTime } from '../time';
 
-export type Side = 'me' | 'aero';
+export type Side = 'me' | 'hench';
 export type Rect = { x: number; y: number; width: number; height: number };
 
 /** "Photo, " or "3 photos, " before what a message says, for VoiceOver. */
@@ -60,7 +60,7 @@ const TAIL_PATH = 'M10.5 0C11.5 4.5 11.2 8 8.2 10.6C7.9 10.9 8.3 11.1 8.7 10.9C1
 
 function Tail({ side, color }: { side: Side; color: string }) {
   return (
-    <View pointerEvents="none" style={[styles.tail, side === 'me' ? styles.tailMine : styles.tailAero]}>
+    <View pointerEvents="none" style={[styles.tail, side === 'me' ? styles.tailMine : styles.tailHench]}>
       <Svg width={26} height={11} viewBox="0 0 26 11">
         <Path d={TAIL_PATH} fill={color} />
       </Svg>
@@ -223,7 +223,7 @@ export const MineBubble = memo(function MineBubble({
   );
 });
 
-export const AeroBubble = memo(function AeroBubble({
+export const HenchBubble = memo(function HenchBubble({
   event,
   position,
   replies,
@@ -245,31 +245,31 @@ export const AeroBubble = memo(function AeroBubble({
     (action) => onAction(event, action),
   );
   return (
-    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]}>
+    <View style={[styles.henchRow, { marginTop: gapAbove(position) }]}>
       <Pressable
         ref={ref}
         onLongPress={open}
         delayLongPress={280}
-        style={styles.aeroBubble}
+        style={styles.henchBubble}
         accessible
         accessibilityLabel={`Hench: ${event.text}`}
         accessibilityActions={event.streaming ? COPY_ONLY : MESSAGE_ACTIONS}
         onAccessibilityAction={onAccessibilityAction}
       >
-        <BubbleBody side="aero" text={event.text} position={position} colors={colors} />
+        <BubbleBody side="hench" text={event.text} position={position} colors={colors} />
       </Pressable>
-      {replies ? <RepliesLink label={replies} side="aero" onPress={() => onOpenThreads(event.id)} /> : null}
+      {replies ? <RepliesLink label={replies} side="hench" onPress={() => onOpenThreads(event.id)} /> : null}
     </View>
   );
 });
 
-/** A bubble Aero didn't send: composed on this phone (the greeting in an empty chat). */
-export function LocalAeroBubble({ text, position }: { text: string; position: GroupPosition }) {
+/** A bubble Hench didn't send: composed on this phone (the greeting in an empty chat). */
+export function LocalHenchBubble({ text, position }: { text: string; position: GroupPosition }) {
   const colors = usePalette();
   return (
-    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel={`Hench: ${text}`}>
-      <View style={styles.aeroBubble}>
-        <BubbleBody side="aero" text={text} position={position} colors={colors} />
+    <View style={[styles.henchRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel={`Hench: ${text}`}>
+      <View style={styles.henchBubble}>
+        <BubbleBody side="hench" text={text} position={position} colors={colors} />
       </View>
     </View>
   );
@@ -287,7 +287,7 @@ function RepliesLink({ label, side, onPress }: { label: string; side: Side; onPr
       hitSlop={{ top: 6, bottom: 8, left: 12, right: 12 }}
       style={({ pressed }) => [
         styles.replies,
-        side === 'me' ? styles.repliesMine : styles.repliesAero,
+        side === 'me' ? styles.repliesMine : styles.repliesHench,
         { opacity: pressed ? 0.5 : 1 },
       ]}
     >
@@ -296,7 +296,7 @@ function RepliesLink({ label, side, onPress }: { label: string; side: Side; onPr
   );
 }
 
-/** Aero is writing: three dots in a bubble. `delayed` waits a moment first, so a short pause doesn't flash them. */
+/** Hench is writing: three dots in a bubble. `delayed` waits a moment first, so a short pause doesn't flash them. */
 export function TypingBubble({ position, delayed }: { position: GroupPosition; delayed: boolean }) {
   const colors = usePalette();
   const reduced = useReducedMotion();
@@ -316,7 +316,7 @@ export function TypingBubble({ position, delayed }: { position: GroupPosition; d
   }, [visible, cycle]);
   if (!visible) return null;
   return (
-    <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Hench is typing">
+    <View style={[styles.henchRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Hench is typing">
       <Animated.View
         entering={entrance('pop', reduced)}
         style={[styles.typing, { backgroundColor: colors.incoming }, styles.fromBottomLeft]}
@@ -367,7 +367,7 @@ export function BranchQuote({
   onPress?: () => void;
 }) {
   const colors = usePalette();
-  const side: Side = event.role === 'user' ? 'me' : 'aero';
+  const side: Side = event.role === 'user' ? 'me' : 'hench';
   const who = side === 'me' ? 'You' : 'Hench';
   return (
     <Pressable
@@ -377,15 +377,15 @@ export function BranchQuote({
       accessibilityLabel={`Replies to ${who === 'You' ? 'you' : 'Hench'}, in ${from}: ${event.text}`}
       accessibilityHint={onPress ? 'Shows it where it was said' : undefined}
       style={({ pressed }) => [
-        side === 'me' ? styles.mineRow : styles.aeroRow,
+        side === 'me' ? styles.mineRow : styles.henchRow,
         styles.quote,
         { opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <View style={side === 'me' ? styles.mineLine : styles.aeroBubble}>
+      <View style={side === 'me' ? styles.mineLine : styles.henchBubble}>
         <BubbleBody side={side} text={event.text} position="single" colors={colors} />
       </View>
-      <View style={[styles.quoteHead, side === 'me' ? styles.repliesMine : styles.repliesAero]}>
+      <View style={[styles.quoteHead, side === 'me' ? styles.repliesMine : styles.repliesHench]}>
         <Text style={[type.caption, { color: colors.secondaryLabel }]} numberOfLines={1}>
           {`In ${from}`}
         </Text>
@@ -412,7 +412,7 @@ export function EndedLine({ task }: { task: TaskEvent }) {
   );
 }
 
-/** What Aero saved to its memory in a turn: a quiet line under its reply. */
+/** What Hench saved to its memory in a turn: a quiet line under its reply. */
 export const MemoryLine = memo(function MemoryLine({ item }: { item: MemoryItem }) {
   const colors = usePalette();
   const label =
@@ -503,21 +503,21 @@ const styles = StyleSheet.create({
   afterPhotos: { marginTop: 3, alignItems: 'flex-end' },
   thoughtBig: { position: 'absolute', left: -1, bottom: -3, width: 14, height: 14, borderRadius: 7 },
   thoughtSmall: { position: 'absolute', left: -6, bottom: -9, width: 6, height: 6, borderRadius: 3 },
-  tailAero: { left: 0 },
+  tailHench: { left: 0 },
   tailMine: { right: 0, transform: [{ scaleX: -1 }] },
   mineRow: { alignItems: 'flex-end' },
   mineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', maxWidth: '80%' },
   mineBubble: { flexShrink: 1 },
   failedIcon: { marginRight: 8 },
-  aeroRow: { alignItems: 'flex-start' },
-  aeroBubble: { maxWidth: '80%' },
+  henchRow: { alignItems: 'flex-start' },
+  henchBubble: { maxWidth: '80%' },
   // Below the tail, which hangs 8 points under the bubble.
   status: { marginTop: 10, marginRight: 4, marginLeft: 48, textAlign: 'right' },
   receipt: { marginTop: 10, marginRight: 4, fontWeight: '500' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10, marginRight: 4 },
   replies: { marginTop: 4, paddingVertical: 2 },
   repliesMine: { alignSelf: 'flex-end', marginRight: 6 },
-  repliesAero: { alignSelf: 'flex-start', marginLeft: 6 },
+  repliesHench: { alignSelf: 'flex-start', marginLeft: 6 },
   repliesText: { fontWeight: '600' },
   typing: {
     flexDirection: 'row',
