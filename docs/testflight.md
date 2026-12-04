@@ -1,6 +1,7 @@
 # TestFlight: what App Store Connect asks for
 
-Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`). The `site/` folder is deployed to
+Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`, App Store Connect app 6843042315, SKU
+`hench-ios`), as entered there on 2026-12-04. The `site/` folder is deployed to
 https://hench-eight.vercel.app (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`) until
 usehench.com is bought.
 
@@ -18,7 +19,7 @@ usehench.com is bought.
 
 > Hench is a personal concierge you text. Ask it for something, like "find the invoice from Acme and send it to
 > Sam", and it does it on your Mac, in your own apps, then tells you when it's done. It asks you before it sends, buys,
-> books or deletes anything. Hench for iPhone works with Hench for Mac, which you download from usehench.com.
+> books or deletes anything. Hench for iPhone works with Hench for Mac: see https://hench-eight.vercel.app.
 
 **What to test**
 
@@ -37,15 +38,15 @@ usehench.com is bought.
 - **Notes for the reviewer:**
 
 > Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac,
-> downloaded from https://usehench.com). Without a Mac, the app opens to its connect screen, which explains how to set
+> see https://hench-eight.vercel.app). Without a Mac, the app opens to its connect screen, which explains how to set
 > up the Mac app. With one, the iPhone finds it through the user's own iCloud account, or by scanning a code shown on
 > the Mac, and the user texts Hench in a single conversation. There are no accounts, no servers of ours and no in-app
 > purchases. The camera is used only to scan that pairing code; Face ID confirms actions the user approves; location
-> is used only when the user asks about something nearby. A video of the whole flow: VIDEO_URL (replace).
+> is used only when the user asks about something nearby.
 
 The reviewer has no Mac running Hench, so record a short screen video of both sides (pair, text a task, approve with
 Face ID, see the result) and link it in the notes. That's what keeps a companion app from being rejected for not
-working.
+working: add the link to the end of the notes.
 
 ## Before uploading
 
