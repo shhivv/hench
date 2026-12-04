@@ -1,0 +1,73 @@
+{
+  "about": "Hench's colours, the same in the Mac app, the iPhone app and the website: black and white, dark only, with colour only for status and, like iMessage, for the conversation's bubbles. Edit here, then run: node Scripts/palette.mjs",
+  "colors": {
+    "background": {
+      "hex": "#0A0A0A",
+      "use": "Windows and screens: near-black"
+    },
+    "sidebar": {
+      "hex": "#0F0F0F",
+      "use": "The Mac's sidebar"
+    },
+    "surface": {
+      "hex": "#141414",
+      "use": "Sheets and grouped areas"
+    },
+    "raised": {
+      "hex": "#1C1C1C",
+      "use": "Cards, rows, Hench's message bubbles"
+    },
+    "border": {
+      "hex": "#2A2A2A",
+      "use": "Hairlines and separators"
+    },
+    "text": {
+      "hex": "#F2F2F2",
+      "use": "Text"
+    },
+    "secondaryText": {
+      "hex": "#A3A3A3",
+      "use": "Secondary text"
+    },
+    "tertiaryText": {
+      "hex": "#8A8A8A",
+      "use": "Labels, hints, timestamps"
+    },
+    "accent": {
+      "hex": "#F2F2F2",
+      "use": "White: buttons, your message bubbles, the one thing to press"
+    },
+    "accentText": {
+      "hex": "#FFFFFF",
+      "use": "Links and buttons as text"
+    },
+    "onAccent": {
+      "hex": "#0A0A0A",
+      "use": "Text on white"
+    },
+    "success": {
+      "hex": "#8DB48E",
+      "use": "Done: a quiet sage"
+    },
+    "failure": {
+      "hex": "#D9776A",
+      "use": "Failed or destructive: terracotta"
+    },
+    "attention": {
+      "hex": "#D9A65A",
+      "use": "Needs you: amber"
+    },
+    "myBubble": {
+      "hex": "#0A84FF",
+      "use": "Your message bubbles and the send button: iMessage blue"
+    },
+    "onMyBubble": {
+      "hex": "#FFFFFF",
+      "use": "Text on your bubbles"
+    },
+    "henchBubble": {
+      "hex": "#262629",
+      "use": "Hench's message bubbles: iMessage grey"
+    }
+  }
+}
