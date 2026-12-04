@@ -7,22 +7,23 @@ import MacScripting
 /// Which browser Hench uses for websites. Theirs to choose: Hench asks the first time a task needs a site, and keeps
 /// the answer when they say to always use it (`choose_browser`); Settings changes it.
 public enum WebBrowserChoice: String, Sendable, CaseIterable {
-    /// Not chosen: ask the first time a task needs a site.
+    /// Ask the first time a task needs a site.
     case ask
     /// Hench's own browser: works while their computer is locked; they sign in from their iPhone.
     case hench
-    /// Their own default browser, in its window: already signed in, but only while their computer is unlocked.
+    /// Their own default browser, in its window: already signed in, but only while their computer is unlocked (while
+    /// it's locked, Hench's browser for sites that need no sign-in). The default, since they're signed in there.
     case theirs
 
     /// The app's preference key.
     public static let key = "WebBrowserChoice"
 
     public static func current(_ defaults: UserDefaults = .standard) -> WebBrowserChoice {
-        defaults.string(forKey: key).flatMap(WebBrowserChoice.init(rawValue:)) ?? .ask
+        defaults.string(forKey: key).flatMap(WebBrowserChoice.init(rawValue:)) ?? .theirs
     }
 
     public static func save(_ choice: WebBrowserChoice, to defaults: UserDefaults = .standard) {
-        if choice == .ask { defaults.removeObject(forKey: key) } else { defaults.set(choice.rawValue, forKey: key) }
+        defaults.set(choice.rawValue, forKey: key)
     }
 }
 

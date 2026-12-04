@@ -140,7 +140,7 @@ private struct SettingsView: View {
     @ObservedObject var setup: AppDelegate
     @ObservedObject var work: WorkLog
     /// Which browser Hench uses for websites; Hench also keeps it when they tell it to always use one.
-    @AppStorage(WebBrowserChoice.key) private var browserChoice = WebBrowserChoice.ask.rawValue
+    @AppStorage(WebBrowserChoice.key) private var browserChoice = WebBrowserChoice.theirs.rawValue
     @State private var defaultBrowser = DefaultBrowser.current()
 
     var body: some View {
@@ -246,9 +246,9 @@ private struct SettingsView: View {
                 section("Websites") {
                     row(browserChoice != WebBrowserChoice.ask.rawValue, "Browser for websites", browserLine) {
                         Picker("", selection: $browserChoice) {
-                            Text("Ask the first time").tag(WebBrowserChoice.ask.rawValue)
-                            Text("Hench’s Browser").tag(WebBrowserChoice.hench.rawValue)
                             Text(defaultBrowser?.name ?? "Your browser").tag(WebBrowserChoice.theirs.rawValue)
+                            Text("Hench’s Browser").tag(WebBrowserChoice.hench.rawValue)
+                            Text("Ask the first time").tag(WebBrowserChoice.ask.rawValue)
                         }
                         .labelsHidden().pickerStyle(.menu).fixedSize()
                     }
@@ -312,10 +312,10 @@ private struct SettingsView: View {
     /// What the browser choice means, in a line.
     private var browserLine: String {
         let theirs = defaultBrowser?.name ?? "your browser"
-        switch WebBrowserChoice(rawValue: browserChoice) ?? .ask {
+        switch WebBrowserChoice(rawValue: browserChoice) ?? .theirs {
         case .ask: return "Hench asks the first time a task needs a website, and you can tell it to always use that one"
         case .hench: return "Works while this Mac is locked. You sign in to sites from your iPhone"
-        case .theirs: return "\(theirs), where you’re already signed in. Only while this Mac is unlocked"
+        case .theirs: return "\(theirs), where you’re already signed in. While this Mac is locked, Hench’s Browser for sites that need no sign-in"
         }
     }
 

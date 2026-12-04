@@ -20,13 +20,12 @@ final class BrowserChoiceTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func testNothingIsChosenUntilTheyChoose() {
-        XCTAssertEqual(WebBrowserChoice.current(defaults), .ask)
-        WebBrowserChoice.save(.theirs, to: defaults)
-        XCTAssertEqual(WebBrowserChoice.current(defaults), .theirs)
+    func testTheirOwnBrowserUntilTheyChooseAnother() {
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .theirs, "they're already signed in there")
+        WebBrowserChoice.save(.hench, to: defaults)
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .hench)
         WebBrowserChoice.save(.ask, to: defaults)
-        XCTAssertEqual(WebBrowserChoice.current(defaults), .ask, "back to asking")
-        XCTAssertNil(defaults.string(forKey: WebBrowserChoice.key))
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .ask, "asking is kept as a choice")
     }
 
     func testChooseBrowserKeepsWhatTheySaidToAlwaysUse() async throws {
@@ -63,7 +62,7 @@ final class BrowserChoiceTests: XCTestCase {
                        "[Browser for websites: not chosen yet. Their own is Google Chrome.]")
         XCTAssertEqual(AeroInstructions.browser(.hench, theirs: chrome),
                        "[Browser for websites: Hench's browser, as they chose. Their own is Google Chrome.]")
-        XCTAssertEqual(AeroInstructions.browser(.theirs, theirs: chrome), "[Browser for websites: their own, Google Chrome, as they chose.]")
+        XCTAssertEqual(AeroInstructions.browser(.theirs, theirs: chrome), "[Browser for websites: their own, Google Chrome.]")
         XCTAssertTrue(AeroInstructions.browser(.theirs, theirs: firefox).contains("open_url"), "a browser without tab tools opens pages by link")
 
         let line = AeroInstructions.browser(.ask, theirs: chrome)

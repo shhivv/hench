@@ -630,7 +630,7 @@ public enum AeroInstructions {
         switch choice {
         case .ask: return "[Browser for websites: not chosen yet. Their own is \(own).]"
         case .hench: return "[Browser for websites: Hench's browser, as they chose. Their own is \(own).]"
-        case .theirs: return "[Browser for websites: their own, \(own), as they chose.]"
+        case .theirs: return "[Browser for websites: their own, \(own).]"
         }
     }
 
