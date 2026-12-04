@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Hench</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="bar">
+      <a class="wordmark" href="/">HENCH</a>
+      <nav><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+    </header>
+
+    <main class="doc">
+      <h1>Privacy</h1>
+      <p class="updated">Effective December 4, 2026</p>
+
+      <p>Hench is a personal assistant made of two apps: Hench for iPhone, which you text, and Hench for Mac, which does
+      the work. This page explains what data they use, where it goes, and what we, the people who make Hench, can see.
+      The short version: <strong>Hench has no servers, no accounts with us and no analytics. We never see your messages
+      or your data.</strong></p>
+
+      <h2>Where your data lives</h2>
+      <ul>
+        <li><strong>On your Mac.</strong> Your conversation with Hench, what it remembers about you (plain files in the
+        Hench folder in your home folder, which you can read, change or delete), files it saved for you, its settings,
+        and the sign-ins you made in Hench’s Browser.</li>
+        <li><strong>In your own iCloud.</strong> So your iPhone can reach your Mac when you’re away, the two apps exchange
+        messages through your private iCloud database. The content of those messages is end-to-end encrypted with keys
+        in your iCloud Keychain, so Apple can’t read it, and neither can we.</li>
+        <li><strong>On your iPhone.</strong> A copy of your conversation, and the pass that lets it connect to your Mac,
+        kept in the iPhone’s Keychain.</li>
+      </ul>
+
+      <h2>Claude, by Anthropic</h2>
+      <p>Hench thinks with Claude, an AI model made by Anthropic. To answer you, Hench sends Anthropic what you text it,
+      what it remembers about you that’s relevant, and what it reads or sees while it helps, such as an email, a calendar
+      event, a web page or a picture of a window. This goes through your own Claude Code, signed in with your own Claude
+      account, or through your own Anthropic API key if you add one. Anthropic handles it under your agreement with them
+      and <a href="https://www.anthropic.com/legal/privacy">Anthropic’s privacy policy</a>. Hench doesn’t send it anywhere
+      else.</p>
+
+      <h2>Apple services</h2>
+      <ul>
+        <li><strong>iCloud (CloudKit)</strong> carries messages between your iPhone and Mac, as above, and delivers
+        notifications.</li>
+        <li><strong>Apple Maps and Weather</strong> answer questions like how long a trip takes or whether it’ll rain.
+        Hench sends them the place or route you asked about.</li>
+      </ul>
+      <p>Apple’s use of this data is covered by <a href="https://www.apple.com/legal/privacy/">Apple’s privacy
+      policy</a>.</p>
+
+      <h2>What Hench can access, and why</h2>
+      <ul>
+        <li><strong>On your Mac:</strong> Accessibility and Screen Recording to use apps for you; control of apps such as
+        Mail and your browser, which macOS asks you about; and your calendars, reminders and contacts when a task needs
+        them. Hench uses these only to do what you ask, and only on your Mac.</li>
+        <li><strong>On your iPhone:</strong> the camera, only to scan a pairing code; the local network, to reach your
+        Mac directly; Face ID, to confirm risky actions, which stays on your phone; your location, only when you ask
+        about something nearby; and timers and alarms when you ask for one.</li>
+        <li><strong>Websites.</strong> When you ask Hench to use a site, it visits that site in its own browser or in
+        yours, as you choose, and the site sees that visit as it would any other.</li>
+      </ul>
+      <p>Hench asks before it sends, buys, books or deletes anything. Claude never sees or types your passwords: you sign
+      in to sites yourself, and what you fill from your iPhone goes straight into the page.</p>
+
+      <h2>What we collect</h2>
+      <p>Nothing. Hench has no analytics, no tracking and no advertising, and it doesn’t send your data to us. If you test
+      Hench through Apple’s TestFlight, Apple shares with us the crash reports and the feedback you choose to send, under
+      <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>.</p>
+
+      <h2>Deleting your data</h2>
+      <p>In Hench for Mac, <strong>Settings › Your Data › Erase everything</strong> deletes your conversation, what Hench
+      remembers, its files, your paired iPhones and its settings, on your Mac and in your iCloud. Deleting the iPhone app
+      removes its copy. Anything Anthropic holds is managed in your Claude or Anthropic account.</p>
+
+      <h2>Children</h2>
+      <p>Hench isn’t meant for children under 13, and we don’t knowingly collect anything from them. In fact, we don’t
+      collect anything at all.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, we’ll update this page and its date. Big changes will also be mentioned in the app’s
+      release notes.</p>
+
+      <h2>Contact</h2>
+      <!-- CONTACT_EMAIL: replace before publishing. -->
+      <p>Questions about privacy: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>.</p>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span>Hench</span>
+      <span><a href="/">Home</a><a href="/support">Support</a></span>
+    </div>
+  </footer>
+</body>
+</html>
