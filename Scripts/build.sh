@@ -47,6 +47,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The Liquid Glass icon (macOS 26 and later), compiled from Resources/AppIcon.icon by Scripts/make-icon.sh.
 cp Resources/Assets.car "$APP/Contents/Resources/Assets.car"
+# The lid helper's launchd property list (Sources/Aero/LidHelper.swift), where SMAppService looks for it.
+mkdir -p "$APP/Contents/Library/LaunchDaemons"
+cp Resources/LaunchDaemons/com.getaero.app.lid.plist "$APP/Contents/Library/LaunchDaemons/"
 # Aero drives apps with its own Swift code (Aero SDK). The Python arc-cua runtime earlier builds shipped is no longer
 # used; take it out of a bundle left from one, so it isn't signed into this build.
 rm -rf "$APP/Contents/Resources/arc-cua"

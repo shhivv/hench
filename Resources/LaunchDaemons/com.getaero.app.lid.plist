@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hench's lid helper (Sources/Aero/LidHelper.swift): the app's own binary, run by launchd as root, that keeps the
+  computer awake with its lid closed while the app asks. Registered with SMAppService.daemon(plistName:) when the
+  person turns on "Keep working with the lid closed"; they allow it once in System Settings › Login Items.
+  RunAtLoad: at startup it turns sleep back on, whatever was left.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.getaero.app.lid</string>
+    <key>BundleProgram</key>
+    <string>Contents/MacOS/Hench</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>Hench</string>
+        <string>--lid-helper</string>
+    </array>
+    <key>MachServices</key>
+    <dict>
+        <key>com.getaero.app.lid</key>
+        <true/>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>AssociatedBundleIdentifiers</key>
+    <array>
+        <string>com.getaero.app</string>
+    </array>
+</dict>
+</plist>

@@ -36,6 +36,8 @@ final class HostRuntime {
     private let phone = PhoneActions()
     /// Keeps this computer awake for Aero: plugged in, always ("Stay awake while plugged in"); on battery, while it works.
     let stayAwake = StayAwake()
+    /// "Keep working with the lid closed": its root helper keeps the computer awake when the lid closes.
+    let lidAwake = LidAwake(keeper: LidHelperClient.shared)
     /// Signing in to sites in Aero's browser from the iPhone (the `request_sign_in` operation), while the person's work
     /// runs; the browser needs no screen, so it works while the computer is locked.
     private let signIns = SignInRelay(filling: BrowserSignIn())
@@ -101,6 +103,7 @@ final class HostRuntime {
             }
             await link.start()
             stayAwake.start()
+            lidAwake.start()
             self.link = link
             linkStarted(link)
             Log.info("Hench Link listening for iPhones")
@@ -167,6 +170,7 @@ final class HostRuntime {
         await cloud?.stop()
         await link?.stop()
         stayAwake.stop()
+        await lidAwake.stop()
         prompter?.stop()
         await server?.shutdown()
         server = nil

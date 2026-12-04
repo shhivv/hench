@@ -2,6 +2,7 @@ import AeroBrowser
 import AeroLink
 import AppKit
 import SwiftUI
+import ServiceManagement
 
 /// Hench's colours on the Mac, from design/palette.json like the iPhone app's: black and white, hairline borders,
 /// colour only for status.
@@ -228,6 +229,16 @@ private struct SettingsView: View {
                     row(setup.staysAwake, "Stay awake while plugged in", setup.staysAwakeLine) {
                         Toggle("", isOn: Binding(get: { setup.staysAwake }, set: { setup.setStaysAwake($0) }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
+                    row(setup.lidState == .on, "Keep working with the lid closed", setup.lidLine) {
+                        HStack(spacing: 8) {
+                            if setup.lidState == .needsApproval {
+                                Button("Open…") { SMAppService.openSystemSettingsLoginItems() }
+                                    .buttonStyle(PillButtonStyle())
+                            }
+                            Toggle("", isOn: Binding(get: { setup.keepsWorkingLidClosed }, set: { setup.setKeepsWorkingLidClosed($0) }))
+                                .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        }
                     }
                 }
 

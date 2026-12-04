@@ -4,7 +4,7 @@ import Foundation
 import HostEngine
 import MCP
 
-// The app's one binary has four ways to run:
+// The app's one binary has five ways to run:
 //
 //   Aero              the app, which also serves the action host on its socket
 //   Aero --host       the app without windows (started by the bridge): just the host, under the app's permissions
@@ -12,11 +12,17 @@ import MCP
 //                          starting the app first when it is not running
 //   Aero claude-key   set (the key on standard input), clear or status: the Anthropic API key Aero's own planner
 //                          uses instead of Claude Code (kept in the Keychain, for this app only; restart Aero after)
+//   Aero --lid-helper the root LaunchDaemon that keeps the computer awake with its lid closed (LidHelper.swift),
+//                          started by launchd once the person allows it
 //
 // The host always runs inside the signed app, where macOS has granted Accessibility and Screen Recording.
 // The bridge only relays bytes, so it needs no permission of its own.
 
 let launchArguments = Array(CommandLine.arguments.dropFirst())
+
+// The helper runs as root: before anything that reads or moves the person's files or preferences.
+if launchArguments.first == LidHelperNames.argument { LidHelperDaemon.run() }
+
 HostPaths.adoptLegacyDirectory()
 HostPaths.adoptLegacyPreferences()
 HostPaths.forgetRetiredPreferences()

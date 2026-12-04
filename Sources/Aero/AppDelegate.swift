@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var textsFirst = UserDefaults.standard.object(forKey: ProactiveEngine.textsFirstKey) as? Bool ?? true
     /// "Stay awake while plugged in": this computer doesn't sleep when idle, so Aero can answer.
     @Published var staysAwake = HostRuntime.shared.stayAwake.whilePluggedIn
+    /// "Keep working with the lid closed", and where it stands (its helper needs allowing once).
+    @Published var keepsWorkingLidClosed = HostRuntime.shared.lidAwake.isEnabled
+    @Published var lidState = HostRuntime.shared.lidAwake.state
 
     /// Claude can think for Aero here: Claude Code installed and signed in, or a Claude API key saved. Not known yet
     /// counts as ready, so setup isn't asked for while Aero is still checking.
@@ -50,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         didStart = true
         HostRuntime.shared.linkStarted = { [weak self] link in self?.work.follow(link) }
         HostRuntime.shared.approvalWindow = { [weak self] in self?.approvalWindow ?? ApprovalPrompter.Window() }
+        HostRuntime.shared.lidAwake.onChange = { [weak self] state in
+            Log.info("Lid closed: \(state)")
+            Task { @MainActor in self?.lidState = state }
+        }
         HostRuntime.shared.start()
         // CloudKit's pushes tell Aero Cloud a phone left a command. Only a copy signed for iCloud can receive them.
         if CloudEntitlement.missing == nil { NSApp.registerForRemoteNotifications() }
@@ -62,7 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         closeEmptySettingsWindow()
         refreshPermissions()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshPermissions() }
+            Task { @MainActor in
+                self?.refreshPermissions()
+                // Allowing the lid helper happens in System Settings: notice it as soon as it does.
+                if self?.lidState == .needsApproval { HostRuntime.shared.lidAwake.nudge() }
+            }
         }
         if !accessibilityReady, !HostLaunch.headless { showSetup() }
 
@@ -108,6 +119,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     func setStaysAwake(_ on: Bool) {
         staysAwake = on
         HostRuntime.shared.stayAwake.setWhilePluggedIn(on)
+    }
+
+    /// Turns "Keep working with the lid closed" on (asking macOS for its helper, the first time) or off. Off only lets
+    /// the computer sleep again: the helper stays allowed, so turning it back on needs nothing more.
+    func setKeepsWorkingLidClosed(_ on: Bool) {
+        keepsWorkingLidClosed = on
+        let lid = HostRuntime.shared.lidAwake
+        lid.setEnabled(on)
+        guard on else { return }
+        do {
+            let setup = try LidHelperClient.shared.register()
+            Log.info("Lid helper: \(setup)")
+        } catch {
+            Log.info("Lid helper not registered: \(error.localizedDescription)")
+            lidState = .failed("macOS didn't take Hench's helper: \(error.localizedDescription)")
+        }
+        lid.nudge()
+    }
+
+    var lidLine: String {
+        switch lidState {
+        case .off:
+            return keepsWorkingLidClosed ? "Starting…" : "Off: closing the lid puts your Mac to sleep, and Hench with it"
+        case .needsApproval:
+            return "Allow Hench in System Settings › General › Login Items, under Allow in the Background"
+        case .on:
+            return "Closing the lid or choosing Sleep won't put your Mac to sleep. On battery, until \(LidAwake.batteryFloor)%"
+        case .paused(let why):
+            return "Sleeping as usual for now: \(why.prefix(1).lowercased() + why.dropFirst())"
+        case .failed(let why):
+            return why
+        }
     }
 
     var staysAwakeLine: String {

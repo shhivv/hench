@@ -356,6 +356,29 @@ runs. It follows the power source (IOKit's power source notification) and lets g
 never prevents sleep from closing the lid, choosing Sleep or a low battery, and the display still sleeps and locks as
 usual. While it's in use, a task's own process activity only keeps App Nap away (`userInitiatedAllowingIdleSystemSleep`).
 
+### Lid closed
+
+A closed lid sleeps a laptop whatever assertions apps hold; only `pmset -a disablesleep 1`, which needs root, keeps it
+awake. Settings › Power › "Keep working with the lid closed" (`KeepWorkingWithLidClosed`, off by default) does that
+through a helper:
+
+- **The helper** is the app's own binary run as root by launchd (`Hench --lid-helper`, `LidHelper.swift`), from
+  `Contents/Library/LaunchDaemons/com.getaero.app.lid.plist`. Turning the setting on registers it with
+  `SMAppService.daemon`; the person allows it once in System Settings › General › Login Items (Allow in the
+  Background), which Hench opens for them. Turning the setting off only lets the computer sleep; the helper stays
+  allowed.
+- **What it does**, over XPC on the Mach service `com.getaero.app.lid`: `hold` (sleep off), `checkIn` and `release`
+  (sleep back on). It takes no arguments, runs nothing else, and accepts only a process signed exactly like itself
+  (its own designated requirement); the app checks the helper the same way. Sleep goes back on when the helper starts
+  (at boot, or after a crash), when the app's connection ends (quit, crash), and when the app hasn't checked in for
+  150 seconds (a hung app).
+- **When** (`LidAwake`, every 45 seconds and on power changes): while the setting is on and the helper allowed;
+  plugged in, always; on battery, until 20%; never while the Mac is critically hot. Then closing the lid, or choosing
+  Sleep, doesn't sleep the Mac; the display still turns off and locks, so work that needs the screen waits for it to
+  be unlocked as when locked.
+
+If Hench is deleted while it holds, `sudo pmset -a disablesleep 0` turns sleep back on.
+
 ### Memory and files
 
 Hench's memory and files are plain files on the Mac, in a folder the user can open: `~/Hench/`.
