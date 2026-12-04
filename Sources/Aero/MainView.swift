@@ -394,6 +394,7 @@ private struct Sidebar: View {
                 .moves(with: work.records.map(\.id))
                 .moves(with: work.answering != nil)
             }
+            .clipped()
 
             Spacer(minLength: 0)
             SettingsRow(selected: setup.showingSettings, ready: setup.isReady(work)) {

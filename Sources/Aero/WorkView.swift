@@ -25,6 +25,9 @@ struct WorkView: View {
             .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
             .frame(height: 52, alignment: .bottom)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+            // Over the list: on macOS 26 a scroll view draws its content past its top edge, into the toolbar's area.
+            .background(Theme.background)
+            .zIndex(1)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -55,6 +58,7 @@ struct WorkView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollContentBackground(.hidden)
+            .clipped()
         }
     }
 
