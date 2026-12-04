@@ -82,7 +82,7 @@ function FlightCard({ card, colors }: { card: Of<'flight'>; colors: Palette }) {
       <View style={styles.header}>
         <Icon name="airplane" size={13} weight="semibold" color={colors.secondaryLabel} />
         <Text style={[type.footnote, styles.flex, { color: colors.secondaryLabel }]} numberOfLines={1}>
-          {[card.airline, card.number].filter(Boolean).join(' · ')}
+          {[card.number, card.airline].filter(Boolean).join(' · ')}
         </Text>
         {status ? (
           <View style={[styles.pill, { backgroundColor: `${status.color}29` }]}>
@@ -94,16 +94,16 @@ function FlightCard({ card, colors }: { card: Of<'flight'>; colors: Palette }) {
         <Airport airport={card.from} align="left" colors={colors} />
         <View style={styles.path}>
           <View style={styles.pathLine}>
-            <View style={[styles.rule, { backgroundColor: colors.separator }]} />
+            <View style={[styles.rule, { backgroundColor: colors.fill }]} />
             <Icon name="airplane" size={14} color={colors.label} />
-            <View style={[styles.rule, { backgroundColor: colors.separator }]} />
+            <View style={[styles.rule, { backgroundColor: colors.fill }]} />
           </View>
           {card.duration ? <Text style={[type.caption, { color: colors.secondaryLabel }]}>{card.duration}</Text> : null}
         </View>
         <Airport airport={card.to} align="right" colors={colors} />
       </View>
       {facts.length ? (
-        <View style={[styles.footer, { borderTopColor: colors.separator }]}>
+        <View style={[styles.footer, { borderTopColor: colors.fill }]}>
           {facts.map((fact) => (
             <Text key={fact} style={[type.footnote, { color: colors.secondaryLabel }]}>
               {fact}
@@ -174,7 +174,7 @@ function WeatherCard({ card, colors }: { card: Of<'weather'>; colors: Palette })
       </View>
       {range ? <Text style={[type.footnote, { color: colors.secondaryLabel }]}>{range}</Text> : null}
       {card.hourly?.length ? (
-        <View style={[styles.hours, { borderTopColor: colors.separator }]}>
+        <View style={[styles.hours, { borderTopColor: colors.fill }]}>
           {card.hourly.slice(0, 6).map((hour) => (
             <View key={hour.time} style={styles.hour}>
               <Text style={[type.caption, { color: colors.secondaryLabel }]}>{hour.time}</Text>
@@ -227,15 +227,19 @@ function PlaceCard({ card, colors }: { card: Of<'place'>; colors: Palette }) {
 
 function CardButton({ icon, label, url, colors }: { icon: SymbolName; label: string; url: string; colors: Palette }) {
   return (
-    <Pressable
-      onPress={() => void Linking.openURL(url).catch(() => undefined)}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.button, { backgroundColor: colors.fill, opacity: pressed ? 0.6 : 1 }]}
-    >
-      <Icon name={icon} size={13} color={colors.label} />
-      <Text style={[type.footnote, styles.buttonText, { color: colors.label }]}>{label}</Text>
-    </Pressable>
+    <View style={styles.slot}>
+      <Pressable
+        onPress={() => void Linking.openURL(url).catch(() => undefined)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={({ pressed }) => [styles.button, { backgroundColor: colors.fill, opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Icon name={icon} size={17} color={colors.label} />
+        <Text style={[type.caption, styles.buttonText, { color: colors.label }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          {label}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -298,8 +302,10 @@ const styles = StyleSheet.create({
   hourTemp: { fontWeight: '600' },
   placeFacts: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-  button: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
+  // As in Maps: side by side, the same width, the symbol over its name.
+  actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  slot: { flex: 1, minWidth: 0 },
+  button: { alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 4, paddingVertical: 9 },
   buttonText: { fontWeight: '600' },
   event: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   tile: { width: 48, height: 52, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

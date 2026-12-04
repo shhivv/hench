@@ -1,4 +1,3 @@
-import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useIsFocused } from 'expo-router';
@@ -14,6 +13,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect as SvgRect, Stop } from 'react-native-svg';
 
 import { allowAll, dismissWanted, useAllowOffer } from '@/device/access';
 import { link } from '@/link/controller';
@@ -571,10 +571,20 @@ export function ChatView({
         <Animated.View
           // It grows and shrinks as a banner or a line under Aero's name comes and goes.
           layout={layoutSpring}
-          style={[styles.overlay, { borderBottomColor: colors.separator }]}
+          style={styles.overlay}
           onLayout={(event) => setOverlay(Math.round(event.nativeEvent.layout.height))}
         >
-          <BlurView tint="systemChromeMaterial" intensity={100} style={StyleSheet.absoluteFill} />
+          {/* As in Messages on iOS 26: no bar or line, the conversation fades out at the header's edge. */}
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Defs>
+              <LinearGradient id="headerFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
+                <Stop offset={overlay > 0 ? Math.max(0, 1 - FADE / overlay) : 0.85} stopColor={colors.background} stopOpacity={1} />
+                <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <SvgRect x="0" y="0" width="100%" height="100%" fill="url(#headerFade)" />
+          </Svg>
           {header}
           {banner}
         </Animated.View>
@@ -583,10 +593,13 @@ export function ChatView({
   );
 }
 
+/** How tall the fade at the bottom of the header is, within its bottom padding. */
+const FADE = 18;
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   banner: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 },
-  overlay: { position: 'absolute', top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: FADE },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Inverted: the top padding is at the bottom of the screen.
   content: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 16 },
