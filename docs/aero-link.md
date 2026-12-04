@@ -238,6 +238,7 @@ type Event = {id: string, seq: number, at: number, task_id?: string} & (
      note?: string, expires_at: number}                          // note: "Didn't work, try again"
   | {kind: "task", status: "running" | "waiting" | "done" | "failed" | "stopped",  // waiting: for an unlock
      summary?: string, error?: string, started_at: number, ended_at?: number}
+  | {kind: "card", card: Card, text: string}                    // details shown as a component (Cards, below); text says it in words
   | {kind: "notice", level: "info" | "warning" | "error", text: string,
      action?: {kind: "open_settings_on_mac", pane: "accessibility" | "screen_recording" | "automation"}}
 )
@@ -381,6 +382,25 @@ Hench writes like a good concierge texting a guest it knows well: warm, short, p
 it"), with no preamble and no butler talk, and it offers the obvious next step when there is one. It works on the Mac
 only when a message needs it, says in a few words what it is about to do, and reports the result. When it acts for the
 user (a reply, a booking), it does it as the user would, in their voice.
+
+## Cards
+
+Some answers read best as a component rather than words: a flight, the weather, a place, an event. The planner shows
+one with the `show_card` operation (up to 6 a turn), filling a ready-made card the phone draws natively, then replies
+with only what the card doesn't say. The Mac checks each card and keeps only the fields of its kind (`LinkCard`): a
+card missing what it needs (a flight's number and both airports' codes; a place's name) is refused, so the planner
+hears why. Text is trimmed short, ratings kept to 0-5, and links only `https`, `http` or `maps`. The call becomes a
+`card` event where it happened in the turn (no step), with `text`, the card in words, for previews, notifications
+and phones that don't draw that kind.
+
+    Card = {kind: "flight", number, airline?, date?, status?, delay_minutes?, duration?, seat?, confirmation?, aircraft?, note?,
+            from: {code, city?, time?, date?, terminal?, gate?}, to: {code, city?, time?, date?, terminal?, gate?}}
+         | {kind: "weather", place, now, condition, high?, low?, feels_like?, note?, hourly?: {time, temp, condition?}[]}
+         | {kind: "place", name, category?, address?, rating?, reviews?, price?, hours?, distance?, phone?, url?, maps_url?, note?}
+         | {kind: "event", title, date, time?, location?, address?, url?, note?}
+
+Every value is display text, written as the person would say it ("9:40 AM", "18°", "$$"), except `rating`,
+`reviews` and `delay_minutes`, which are numbers.
 
 ## Approvals
 

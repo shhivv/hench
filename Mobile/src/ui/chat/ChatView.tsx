@@ -45,6 +45,7 @@ import {
 import { Appear, arrive, NO_ARRIVALS, rowKey, type Arrivals } from './Appear';
 import { plainText } from './markdown';
 import { MessageMenu, type MenuAction, type MenuTarget } from './MessageMenu';
+import { CardView } from './cards/CardView';
 import { SignInCard } from './SignInCard';
 import { WorkBubble } from './WorkBubble';
 
@@ -422,6 +423,12 @@ export function ChatView({
           return (
             <Appear enter={enter} kind="lift" style={styles.block}>
               <ApprovalLine event={item.event} />
+            </Appear>
+          );
+        case 'card':
+          return (
+            <Appear enter={enter} kind="settle" origin="left bottom">
+              <CardView event={item.event} />
             </Appear>
           );
         case 'sign_in':

@@ -683,6 +683,11 @@ async function run(thread, taskId, texts) {
         if (i + 3 < parts.length) await sleep(60 + Math.random() * 50);
       }
     },
+    /** A card in the conversation (docs/aero-link.md, Cards), as show_card makes one. */
+    card(name) {
+      const sample = SAMPLE_CARDS[name];
+      if (sample) emit(thread, { id: id('ev'), kind: 'card', task_id: taskId, card: sample.card, text: sample.text });
+    },
     async step(tool, title, app, { ms = 900, frame, fail: failure, window } = {}) {
       touchMac();
       const began = Date.now();
@@ -899,8 +904,56 @@ function sendFrame(conn, ctx) {
 // Most messages are only words, as with a person. Work on the Mac happens only when a message needs it: an email, an
 // order, tidying files. Several messages answered together are read as one.
 
+/** One of each card, as Hench fills them in. */
+const SAMPLE_CARDS = {
+  flight: {
+    card: {
+      kind: 'flight', number: 'BA 287', airline: 'British Airways', date: 'Sat 5 Dec', status: 'delayed', delay_minutes: 35,
+      from: { code: 'SFO', city: 'San Francisco', time: '7:45 PM', terminal: 'I', gate: 'A9' },
+      to: { code: 'LHR', city: 'London', time: '2:10 PM', terminal: '5' },
+      duration: '10h 25m', seat: '32K', confirmation: 'XK4P2Q',
+    },
+    text: 'British Airways BA 287 San Francisco (SFO) → London (LHR). Sat 5 Dec, departs 7:45 PM, arrives 2:10 PM. Delayed.',
+  },
+  weather: {
+    card: {
+      kind: 'weather', place: 'San Francisco', now: '64°', condition: 'Foggy', high: '71°', low: '55°', feels_like: '62°',
+      hourly: [
+        { time: 'Now', temp: '64°', condition: 'Fog' }, { time: '1 PM', temp: '67°', condition: 'Partly cloudy' },
+        { time: '2 PM', temp: '70°', condition: 'Sunny' }, { time: '3 PM', temp: '71°', condition: 'Sunny' },
+        { time: '4 PM', temp: '69°', condition: 'Partly cloudy' }, { time: '5 PM', temp: '66°', condition: 'Cloudy' },
+      ],
+    },
+    text: 'San Francisco: 64°, foggy. High 71°, low 55°.',
+  },
+  place: {
+    card: {
+      kind: 'place', name: 'Zuni Café', category: 'Mediterranean', price: '$$$', distance: '0.8 mi', rating: 4.5, reviews: 3812,
+      hours: 'Open until 11 PM', address: '1658 Market St, San Francisco', phone: '+1 415 552 2522', url: 'https://zunicafe.com',
+    },
+    text: 'Zuni Café. 4.5★, $$$, Open until 11 PM. 1658 Market St, San Francisco',
+  },
+  event: {
+    card: { kind: 'event', title: 'Dinner with Sam', date: 'Sat 6 Dec', time: '7:30 PM', location: 'Zuni Café', address: '1658 Market St' },
+    text: 'Dinner with Sam: Sat 6 Dec, 7:30 PM, at Zuni Café.',
+  },
+};
+
+/** Hench showing a card: what show_card does, with a line after it. */
+async function cardScenario(s, text) {
+  const t = text.toLowerCase();
+  const name = /\bflight\b/.test(t) ? 'flight' : /\b(dinner|restaurant|place|cafe|café)\b/.test(t) ? 'place' : 'event';
+  await s.think(400);
+  await s.web('web_search', name === 'flight' ? 'Searching the web for “BA 287 status”' : 'Searching the web');
+  await s.think(300);
+  s.card(name);
+  await s.sleep(200);
+  await s.say(name === 'flight' ? 'It’s running 35 minutes late. Want me to push your car back?' : 'Here you go.');
+}
+
 function pick(text) {
   const t = text.toLowerCase();
+  if (/\b(flight|dinner spot|restaurant|my calendar|what's on)\b/.test(t)) return cardScenario;
   if (/\b(github|sign in|log in|login)\b/.test(t)) return signInScenario;
   if (/\b(timer|alarm|wake me|where am i|where i am|directions|navigate|take me to)\b/.test(t)) return phoneScenario;
   if (/\b(buy|order|purchase|checkout)\b/.test(t)) return safariScenario;
@@ -1141,6 +1194,7 @@ function help() {
   Commands:
     code           make a new pairing code and print its link
     say <words>    Hench texts first, in the main chat
+    card [kind]    Hench shows a card: flight, weather, place, event, or all
     action <name> [json]  ask the iPhone to do something, e.g. action iphone_timer {"seconds":60}
     planner        make the planner unavailable / available
     perm <name>    toggle a permission: accessibility, screen_recording, input_monitoring
@@ -1161,6 +1215,17 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     case 'say':
       if (rest.length) void texting(rest.join(' '));
       break;
+    case 'card': {
+      // Hench shows cards in the main chat: card flight|weather|place|event, or all.
+      const names = !arg || arg === 'all' ? Object.keys(SAMPLE_CARDS) : [arg];
+      const thread = state.threads[MAIN];
+      for (const name of names) {
+        const sample = SAMPLE_CARDS[name];
+        if (!sample) return console.log('  card flight|weather|place|event|all');
+        emit(thread, { id: id('ev'), kind: 'card', card: sample.card, text: sample.text });
+      }
+      break;
+    }
     case 'action': {
       if (!arg) return console.log('  action iphone_timer|iphone_alarm|iphone_location|iphone_open [json args]');
       let args = {};

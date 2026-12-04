@@ -5,6 +5,7 @@ import {
   type ApprovalEvent,
   type AssistantEvent,
   type BranchEvent,
+  type CardEvent,
   type Event,
   type ImageRef,
   type MemoryEvent,
@@ -138,6 +139,8 @@ export type ChatItem =
   | { type: 'approval'; key: string; event: ApprovalEvent }
   /** Aero asks them to sign in to a site: a card in the conversation, where it asked. */
   | { type: 'sign_in'; key: string; event: SignInEvent }
+  /** Details Hench shows as a component: a flight, the weather, a place, an event. */
+  | { type: 'card'; key: string; event: CardEvent }
   | { type: 'time'; key: string; at: number };
 
 /** A gap this long between two messages shows the time between them, as Messages does. */
@@ -265,6 +268,15 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
         break;
       case 'notice':
         items.push({ type: 'notice', key: event.id, event });
+        break;
+      case 'card':
+        items.push({ type: 'card', key: event.id, event });
+        if (event.task_id) {
+          // A card answers, as words do: the typing dots and the end of the task come after it.
+          const task = info(event.task_id);
+          task.hasWords = true;
+          task.endIndex = items.length;
+        }
         break;
       case 'sign_in':
         items.push({ type: 'sign_in', key: event.id, event });
@@ -532,6 +544,7 @@ function itemTime(item: ChatItem): number | undefined {
     case 'notice':
     case 'approval':
     case 'sign_in':
+    case 'card':
       return item.event.at;
     case 'work':
       return item.startedAt ?? item.at;

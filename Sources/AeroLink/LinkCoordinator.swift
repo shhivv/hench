@@ -99,6 +99,9 @@ public actor LinkCoordinator: LinkServerDelegate {
         var checkedTheMac = false
         /// `wait_for_unlock` calls in flight, by call id: what's left to do.
         var unlockCalls: [String: String] = [:]
+        /// show_card calls under way: the card each will show once it's checked.
+        var cardCalls: [String: JSONValue] = [:]
+        var cardsShown = 0
         /// What's left to do once the screen is unlocked, when the planner asked to wait for it.
         var waitsForUnlock: String?
         /// Calls refused at once because the screen is locked: kept out of the steps.
@@ -834,6 +837,11 @@ public actor LinkCoordinator: LinkServerDelegate {
             emitText(id, text, streaming: false, run: run)
         case .toolStarted(let id, let tool, let input):
             let name = StepDescriber.bareName(tool)
+            if name == CardOperation.name {
+                // Not work on the Mac: a card in the conversation, once the operation has checked it.
+                if let card = try? LinkCard.make(input) { run.cardCalls[id] = card }
+                return
+            }
             if name == UnlockOperation.name {
                 // Not work on the Mac: the text and the wait come when the turn ends.
                 run.unlockCalls[id] = (input["task"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -892,6 +900,15 @@ public actor LinkCoordinator: LinkServerDelegate {
                 run.liveBrowser = false
             }
         case .toolFinished(let id, let output, let isError):
+            if let card = run.cardCalls.removeValue(forKey: id) {
+                guard !isError, run.cardsShown < LinkCard.mostPerTurn else { return }
+                run.cardsShown += 1
+                var event = LinkEvent(id: "\(taskID)-card-\(id)", kind: "card", taskID: taskID)
+                event.card = card
+                event.text = LinkCard.summary(card)
+                emit(event, in: run.threadID)
+                return
+            }
             if let task = run.unlockCalls.removeValue(forKey: id) {
                 // Asked twice in a turn for different things: both wait.
                 if !isError, !task.isEmpty, run.waitsForUnlock != task {

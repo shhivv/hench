@@ -196,6 +196,57 @@ export type NoticeEvent = EventBase & {
   action?: { kind: 'open_settings_on_mac'; pane: SettingsPane };
 };
 
+/** An airport at one end of a flight. Every value is display text ("9:40 AM"). */
+export type CardAirport = { code: string; city?: string; time?: string; date?: string; terminal?: string; gate?: string };
+
+/** Details Hench shows as a ready-made component (docs/aero-link.md, Cards). Values are display text unless numbers. */
+export type Card =
+  | {
+      kind: 'flight';
+      number: string;
+      airline?: string;
+      date?: string;
+      status?: string;
+      delay_minutes?: number;
+      duration?: string;
+      seat?: string;
+      confirmation?: string;
+      aircraft?: string;
+      note?: string;
+      from: CardAirport;
+      to: CardAirport;
+    }
+  | {
+      kind: 'weather';
+      place: string;
+      now: string;
+      condition: string;
+      high?: string;
+      low?: string;
+      feels_like?: string;
+      note?: string;
+      hourly?: { time: string; temp: string; condition?: string }[];
+    }
+  | {
+      kind: 'place';
+      name: string;
+      category?: string;
+      address?: string;
+      rating?: number;
+      reviews?: number;
+      price?: string;
+      hours?: string;
+      distance?: string;
+      phone?: string;
+      url?: string;
+      maps_url?: string;
+      note?: string;
+    }
+  | { kind: 'event'; title: string; date: string; time?: string; location?: string; address?: string; url?: string; note?: string };
+
+/** A card in the conversation; `text` says it in words. */
+export type CardEvent = EventBase & { kind: 'card'; card: Card; text: string };
+
 export type Event =
   | UserEvent
   | BranchEvent
@@ -205,7 +256,8 @@ export type Event =
   | ApprovalEvent
   | SignInEvent
   | TaskEvent
-  | NoticeEvent;
+  | NoticeEvent
+  | CardEvent;
 export type EventKind = Event['kind'];
 
 // MARK: Authentication

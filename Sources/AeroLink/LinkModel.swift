@@ -1,4 +1,5 @@
 import Foundation
+import HostKit
 
 // The types of docs/aero-link.md, as they go over the wire (snake_case, times in milliseconds since 1970).
 
@@ -53,6 +54,8 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     public var queued: Bool?
     /// user: the photos they sent with it.
     public var images: [LinkImage]?
+    /// card: what it shows (`LinkCard`); `text` says it in words.
+    public var card: JSONValue?
     // branch: the message a side thread started from, and whose it was ("user" or "assistant").
     public var from: LinkEventRef?
     public var role: String?
@@ -89,7 +92,7 @@ public struct LinkEvent: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, at, kind, text, streaming, queued, images, from, role, tool, title, detail, app, status, error, risks, image, summary,
+        case id, seq, at, kind, text, streaming, queued, images, card, from, role, tool, title, detail, app, status, error, risks, image, summary,
              level, action
         case taskID = "task_id", windowID = "window_id", elapsedMs = "elapsed_ms", approvalID = "approval_id",
              expiresAt = "expires_at", startedAt = "started_at", endedAt = "ended_at"

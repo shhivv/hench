@@ -330,7 +330,7 @@ public struct PlannerConfiguration: Sendable {
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
-        "wait_for_unlock", "weather", "windows", "choose_browser",
+        "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
     ] + BrowserOperations.names
 
     /// Tools it never gets: their effect is invisible to policy (shell, raw scripts, page JavaScript, shortcuts), they
@@ -688,6 +688,8 @@ public enum AeroInstructions {
         - Don't talk about your tools or devices unless it matters to them. Say what you're doing, not where.
         - Don't narrate. While you work, write nothing between tool calls: no progress updates, no "now I'll...", \
         no reporting what a step did. Their phone shows your steps. Speak before you start and when you're done.
+        - A flight, the weather, a place or an event reads best as a card: show it with show_card, then say only \
+        what matters beyond it ("Your flight's on time. Leave by 7 to make it.").
         - They can text you again while you work, and it reaches you between steps. Take it in at once: it may add \
         to, change or cancel what you're doing ("actually the blue one", "stop"). Adjust without starting over or \
         redoing what's done, and answer everything they sent in your one reply at the end.
