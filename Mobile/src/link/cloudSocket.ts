@@ -47,7 +47,12 @@ type Pending = { requestId: string; name: string; message: Record<string, unknow
  * reach the Mac, which handles commands whenever it wakes. Sending the same message again takes the old one back, so it
  * isn't said twice.
  */
-const unanswered = new Map<string, { name: string; text: string; threadId?: string; at: number }>();
+const unanswered = new Map<string, { name: string; text: string; images: string; threadId?: string; at: number }>();
+
+/** A message's photos, as one string to compare: a repeat is the same words with the same photos. */
+function imagesOf(message: Record<string, unknown>): string {
+  return Array.isArray(message.images) ? message.images.join(',') : '';
+}
 const UNANSWERED_FOR_MS = 24 * 60 * 60_000;
 
 /** Opens a connection through iCloud to the Mac `macId`; rejects when iCloud can't reach it from this iPhone. */
@@ -175,7 +180,7 @@ export class CloudSocket {
     for (const [uuid, entry] of unanswered) {
       if (now - entry.at > UNANSWERED_FOR_MS) {
         unanswered.delete(uuid);
-      } else if (entry.text === message.text && entry.threadId === message.thread_id) {
+      } else if (entry.text === message.text && entry.threadId === message.thread_id && entry.images === imagesOf(message)) {
         unanswered.delete(uuid);
         await cloud.cancelCommand(entry.name).catch(() => undefined);
       }
@@ -201,6 +206,7 @@ export class CloudSocket {
       unanswered.set(uuid, {
         name: entry.name,
         text: request.text,
+        images: imagesOf(request),
         threadId: typeof request.thread_id === 'string' ? request.thread_id : undefined,
         at: Date.now(),
       });

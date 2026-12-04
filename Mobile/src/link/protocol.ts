@@ -67,7 +67,10 @@ export type AppRef = { name: string; bundle_id?: string; pid?: number };
 export type EventBase = { id: string; seq: number; at: number; task_id?: string };
 
 /** `queued`: waiting for Aero to be free; sent again with `queued: false` and the `task_id` when its task starts. */
-export type UserEvent = EventBase & { kind: 'user'; text: string; queued?: boolean };
+/** A photo in a message of theirs: `image.get` fetches one this phone doesn't have. */
+export type ImageRef = { id: string; width: number; height: number };
+
+export type UserEvent = EventBase & { kind: 'user'; text: string; queued?: boolean; images?: ImageRef[] };
 
 /** A side thread's first event: the message it branched from. */
 export type BranchEvent = EventBase & { kind: 'branch'; from: MessageRef; role: 'user' | 'assistant'; text: string };
@@ -244,9 +247,14 @@ export type Requests = {
   status: { fields: Record<string, never>; data: Status };
   /** Adds the user's message to a thread (omit `thread_id` for the main thread). No `task_id` when it waits its turn. */
   'message.send': {
-    fields: { text: string; thread_id?: string };
+    /** `images`: photos already sent with `image.upload`; `text` may then be empty. */
+    fields: { text: string; thread_id?: string; images?: string[] };
     data: { thread_id: string; event_id: string; task_id?: string };
   };
+  /** A photo, sent on its own before the message that carries it (a JPEG, base64, under 1 MB). */
+  'image.upload': { fields: { image_id: string; data: string }; data: { image_id: string; width: number; height: number } };
+  /** A photo this phone doesn't have. */
+  'image.get': { fields: { image_id: string }; data: { image_id: string; data: string } };
   /** The main thread first, then side threads, newest first. */
   'threads.list': { fields: { limit?: number }; data: { threads: ThreadSummary[] } };
   'thread.get': { fields: { thread_id: string }; data: Thread };

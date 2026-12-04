@@ -6,6 +6,7 @@ import {
   type AssistantEvent,
   type BranchEvent,
   type Event,
+  type ImageRef,
   type MemoryEvent,
   type NoticeEvent,
   type SignInEvent,
@@ -27,6 +28,8 @@ export type MineItem = {
   type: 'mine';
   key: string;
   text: string;
+  /** Photos sent with it. */
+  images?: ImageRef[];
   at: number;
   /**
    * - `sending`: on its way to the Mac.
@@ -331,6 +334,7 @@ export function foldThread(events: readonly Event[], outbox: readonly OutboxMess
       type: 'mine',
       key: message.localId,
       text: message.text,
+      images: message.images,
       at: message.at,
       state: message.state === 'failed' ? 'failed' : 'sending',
       local: message,
@@ -396,6 +400,7 @@ function mineItem(event: UserEvent): MineItem {
     type: 'mine',
     key: event.id,
     text: event.text,
+    images: event.images,
     at: event.at,
     state: event.queued ? 'queued' : 'sent',
     event,

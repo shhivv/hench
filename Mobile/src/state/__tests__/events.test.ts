@@ -72,6 +72,18 @@ describe('summarize', () => {
     kind: 'side',
   };
 
+  it('reads "Photo" for a photo sent without words', () => {
+    const photo = summarize(summary, {
+      id: 'p',
+      seq: 1,
+      at: 20,
+      kind: 'user',
+      text: '',
+      images: [{ id: 'photo-aaaa1111', width: 1568, height: 1176 }],
+    });
+    expect(photo.preview).toBe('Photo');
+  });
+
   it('follows the task status and the latest words', () => {
     const running = summarize(summary, {
       id: 'task',

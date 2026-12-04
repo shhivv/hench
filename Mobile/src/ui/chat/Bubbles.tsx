@@ -29,10 +29,17 @@ import { Icon } from '../Icon';
 import { entrance, fadeIn, fadeOut, SPRING } from '../motion';
 import { type, usePalette, type Palette } from '../theme';
 import { Markdown } from './MarkdownView';
+import { Photos } from './Photo';
 import { dayAndTime } from '../time';
 
 export type Side = 'me' | 'aero';
 export type Rect = { x: number; y: number; width: number; height: number };
+
+/** "Photo, " or "3 photos, " before what a message says, for VoiceOver. */
+function photosLabel(images: readonly unknown[] | undefined): string {
+  if (!images?.length) return '';
+  return images.length === 1 ? 'Photo, ' : `${images.length} photos, `;
+}
 
 /** Space above a bubble: a little within a run from one side, more between runs. */
 export function gapAbove(position: GroupPosition): number {
@@ -168,15 +175,22 @@ export const MineBubble = memo(function MineBubble({
         <Pressable
           ref={ref}
           onPress={failed ? () => onPressFailed(item) : undefined}
-          onLongPress={open}
+          // The menu lifts the words; photos alone have none to copy or reply to yet.
+          onLongPress={item.text ? open : undefined}
           delayLongPress={280}
           style={styles.mineBubble}
           accessible
-          accessibilityLabel={`You: ${item.text}${state}`}
+          accessibilityLabel={`You: ${photosLabel(item.images)}${item.text}${state}`}
           accessibilityActions={canBranch ? MESSAGE_ACTIONS : COPY_ONLY}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <BubbleBody side="me" text={item.text} position={item.position} queued={queued} colors={colors} />
+          {/* Photos above the words, as Messages shows them; the tail goes on the words, or the photos alone. */}
+          {item.images?.length ? <Photos photos={item.images} dimmed={queued} /> : null}
+          {item.text ? (
+            <View style={item.images?.length ? styles.afterPhotos : undefined}>
+              <BubbleBody side="me" text={item.text} position={item.position} queued={queued} colors={colors} />
+            </View>
+          ) : null}
         </Pressable>
       </View>
       {item.showStatus ? (
@@ -486,6 +500,7 @@ export function TimeLine({ at, now }: { at: number; now: number }) {
 const styles = StyleSheet.create({
   bubble: { borderRadius: 19, paddingHorizontal: 13, paddingVertical: 8 },
   tail: { position: 'absolute', bottom: -8, width: 26, height: 11 },
+  afterPhotos: { marginTop: 3, alignItems: 'flex-end' },
   thoughtBig: { position: 'absolute', left: -1, bottom: -3, width: 14, height: 14, borderRadius: 7 },
   thoughtSmall: { position: 'absolute', left: -6, bottom: -9, width: 6, height: 6, borderRadius: 3 },
   tailAero: { left: 0 },

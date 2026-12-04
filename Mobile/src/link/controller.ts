@@ -39,6 +39,7 @@ import {
   savePairing,
   type MacRecord,
 } from './vault';
+import { photoData, type Photo } from '@/state/photos';
 
 const HEARTBEAT_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 8_000;
@@ -228,11 +229,12 @@ class LinkController {
    * Sends a message. It shows in the thread at once (from the outbox) and gives way to the Mac's `user` event when that
    * arrives; if the Mac doesn't take it, it stays, marked as not delivered, to send again or delete.
    */
-  send(text: string, threadId: string = MAIN_THREAD_ID) {
+  send(text: string, threadId: string = MAIN_THREAD_ID, images: Photo[] = []) {
     const message: OutboxMessage = {
       localId: `local-${Date.now().toString(36)}-${++this.localIds}`,
       threadId,
       text,
+      ...(images.length ? { images } : {}),
       at: macNow(),
       state: 'sending',
     };
@@ -258,10 +260,16 @@ class LinkController {
   private async deliver(message: OutboxMessage) {
     const { threadId, localId } = message;
     try {
-      const result = await this.request(
-        'message.send',
-        threadId === MAIN_THREAD_ID ? { text: message.text } : { text: message.text, thread_id: threadId },
-      );
+      // Each photo goes up on its own first, so every request stays small; the message then names them.
+      const images = message.images ?? [];
+      for (const photo of images) {
+        await this.request('image.upload', { image_id: photo.id, data: await photoData(photo.id) });
+      }
+      const result = await this.request('message.send', {
+        text: message.text,
+        ...(threadId === MAIN_THREAD_ID ? {} : { thread_id: threadId }),
+        ...(images.length ? { images: images.map((photo) => photo.id) } : {}),
+      });
       this.sentThisSession = true;
       const arrived = (get().events[threadId] ?? []).some((event) => event.id === result.event_id);
       patchOutbox(threadId, (list) =>

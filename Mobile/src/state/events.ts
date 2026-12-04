@@ -41,7 +41,7 @@ export function summarize(summary: ThreadSummary, event: Event): ThreadSummary {
   if (event.kind === 'task') {
     status = event.status === 'running' ? 'running' : event.status === 'failed' ? 'failed' : 'idle';
   } else if (event.kind === 'user' || event.kind === 'assistant') {
-    preview = event.text;
+    preview = event.kind === 'user' && !event.text && event.images?.length ? 'Photo' : event.text;
   }
   const updated_at = Math.max(summary.updated_at, event.at);
   if (status === summary.status && preview === summary.preview && updated_at === summary.updated_at) return summary;

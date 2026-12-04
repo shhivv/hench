@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { PairingParseResult } from '@/link/pairing';
 import type { ApprovalEvent, Event, FramePush, Status, TaskSummary, ThreadSummary } from '@/link/protocol';
 import type { MacRecord } from '@/link/vault';
+import type { Photo } from './photos';
 
 /**
  * - `booting`: reading the Keychain.
@@ -22,6 +23,8 @@ export type OutboxMessage = {
   localId: string;
   threadId: string;
   text: string;
+  /** Photos with it, kept on this phone until they're sent. */
+  images?: Photo[];
   at: number;
   state: 'sending' | 'sent' | 'failed';
   /** The Mac's `user` event, once `message.send` answered. */

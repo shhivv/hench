@@ -546,8 +546,8 @@ export function ChatView({
           />
         )}
         <Composer
-          onSend={(text) => {
-            link.send(text, threadId);
+          onSend={(text, photos) => {
+            link.send(text, threadId, photos);
             // Like Messages: what you just sent is in view.
             list.current?.scrollToOffset({ offset: 0, animated: true });
           }}
@@ -556,6 +556,7 @@ export function ChatView({
           offline={phase !== 'online'}
           placeholder={placeholder}
           keyboardOpen={keyboardOpen}
+          photos
         />
         <MessageMenu target={menu} onClose={() => setMenu(null)} />
       </KeyboardAvoidingView>

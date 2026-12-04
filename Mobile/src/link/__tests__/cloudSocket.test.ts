@@ -272,6 +272,21 @@ describe('openCloudConnection', () => {
     expect(mockNative.commands).toHaveLength(3);
   });
 
+  it('takes back a repeated photo only when it is the same photo, not just another with no words', async () => {
+    const { connection } = await open();
+    const first = connection.request('message.send', { text: '', images: ['photo-aaaa1111'] }).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(COMMAND_TIMEOUT_MS);
+    await first;
+
+    void connection.request('message.send', { text: '', images: ['photo-bbbb2222'] }).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockNative.cancelled).toHaveLength(0);
+
+    void connection.request('message.send', { text: '', images: ['photo-aaaa1111'] }).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockNative.cancelled).toEqual([`command.${MAC}.uuid-1`]);
+  });
+
   it('pushes events, status and frames as their records arrive', async () => {
     const { pushes } = await open();
     const later = user('later', 2, 20);
