@@ -90,7 +90,14 @@ export function MessageMenu({ target, onClose }: { target: MenuTarget | null; on
           shown.side === 'me' ? styles.alignEnd : styles.alignStart,
         ]}
       >
-        <BubbleBody side={shown.side} text={shown.text} position="single" queued={shown.queued} colors={colors} />
+        <BubbleBody
+          side={shown.side}
+          text={shown.text}
+          position="single"
+          queued={shown.queued}
+          colors={colors}
+          tail={false}
+        />
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal

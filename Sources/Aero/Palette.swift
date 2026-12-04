@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Hench's colours: black and white, the same as the iPhone app's.
 enum Palette {
-    /// Windows and screens: near-black. `#0A0A0A`
-    static let background = Color(.sRGB, red: 0.0392, green: 0.0392, blue: 0.0392)
+    /// Windows and screens: black, as Messages is. `#000000`
+    static let background = Color(.sRGB, red: 0.0000, green: 0.0000, blue: 0.0000)
     /// The Mac's sidebar. `#0F0F0F`
     static let sidebar = Color(.sRGB, red: 0.0588, green: 0.0588, blue: 0.0588)
     /// Sheets and grouped areas. `#141414`
@@ -31,10 +31,12 @@ enum Palette {
     static let failure = Color(.sRGB, red: 0.8510, green: 0.4667, blue: 0.4157)
     /// Needs you: amber. `#D9A65A`
     static let attention = Color(.sRGB, red: 0.8510, green: 0.6510, blue: 0.3529)
-    /// Your message bubbles and the send button: iMessage blue. `#0A84FF`
-    static let myBubble = Color(.sRGB, red: 0.0392, green: 0.5176, blue: 1.0000)
+    /// Your message bubbles and the send button: iMessage blue, as Messages draws it in the dark. `#4390F7`
+    static let myBubble = Color(.sRGB, red: 0.2627, green: 0.5647, blue: 0.9686)
     /// Text on your bubbles. `#FFFFFF`
     static let onMyBubble = Color(.sRGB, red: 1.0000, green: 1.0000, blue: 1.0000)
     /// Hench's message bubbles: iMessage grey. `#262629`
     static let henchBubble = Color(.sRGB, red: 0.1490, green: 0.1490, blue: 0.1608)
+    /// Glass controls where the iPhone doesn't draw Liquid Glass: Messages' header buttons and field. `#202020`
+    static let glass = Color(.sRGB, red: 0.1255, green: 0.1255, blue: 0.1255)
 }

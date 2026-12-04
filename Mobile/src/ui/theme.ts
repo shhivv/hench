@@ -2,6 +2,13 @@ import type { TextStyle } from 'react-native';
 
 import { palette } from './palette';
 
+/** `hex` laid over `under` at `amount`, as a solid colour. */
+function mix(hex: string, under: string, amount: number): string {
+  const channel = (from: string, at: number) => parseInt(from.slice(at, at + 2), 16);
+  const value = (at: number) => Math.round(channel(hex, at) * amount + channel(under, at) * (1 - amount));
+  return `#${[1, 3, 5].map((at) => value(at).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
 /** A colour from the palette at some opacity. */
 function alpha(hex: string, opacity: number): string {
   const channel = (at: number) => parseInt(hex.slice(at, at + 2), 16);
@@ -35,8 +42,10 @@ const hench = {
   onMyBubble: palette.onMyBubble,
   /** Hench's bubbles, like an incoming message in iMessage. */
   incoming: palette.henchBubble,
-  /** A message waiting for Hench to be free. */
-  queued: alpha(palette.myBubble, 0.45),
+  /** A message waiting to send: the blue, dimmed. Solid, so the tail drawn over the bubble's corner doesn't show. */
+  queued: mix(palette.myBubble, palette.background, 0.5),
+  /** Messages' glass, where the iPhone doesn't draw Liquid Glass. */
+  glass: palette.glass,
   green: palette.success,
   red: palette.failure,
   redSoft: alpha(palette.failure, 0.16),

@@ -20,6 +20,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 
 import type { AssistantEvent, BranchEvent, TaskEvent } from '@/link/protocol';
 import type { GroupPosition, MemoryItem, MineItem, WebItem } from '@/state/fold';
@@ -35,17 +36,29 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 /** Space above a bubble: a little within a run from one side, more between runs. */
 export function gapAbove(position: GroupPosition): number {
-  return position === 'middle' || position === 'last' ? 2 : 10;
+  return position === 'middle' || position === 'last' ? 3 : 16;
 }
 
-/** Rounded like Messages; the corners that face the bubbles next to it in a run are tighter. */
-function corners(side: Side, position: GroupPosition): ViewStyle {
-  const tight = 6;
-  const top = position === 'middle' || position === 'last';
-  const bottom = position === 'first' || position === 'middle';
-  return side === 'me'
-    ? { borderTopRightRadius: top ? tight : 19, borderBottomRightRadius: bottom ? tight : 19 }
-    : { borderTopLeftRadius: top ? tight : 19, borderBottomLeftRadius: bottom ? tight : 19 };
+/** The last bubble of a run has Messages' tail: it ends the run, as in a conversation in Messages. */
+function hasTail(position: GroupPosition): boolean {
+  return position === 'last' || position === 'single';
+}
+
+/**
+ * Messages' tail on iOS 26: a curl that hangs below the bubble's bottom corner, about 8 points down and 8 in from
+ * its side. Drawn for Hench's side (bottom left) and mirrored for yours. It overlaps the bubble by 3 points, so the two
+ * join without a seam; where they meet, the bubble's round corner leaves the small notch Messages has.
+ */
+const TAIL_PATH = 'M10.5 0C11.5 4.5 11.2 8 8.2 10.6C7.9 10.9 8.3 11.1 8.7 10.9C14 10 19 7.5 24 3L24 0Z';
+
+function Tail({ side, color }: { side: Side; color: string }) {
+  return (
+    <View pointerEvents="none" style={[styles.tail, side === 'me' ? styles.tailMine : styles.tailAero]}>
+      <Svg width={26} height={11} viewBox="0 0 26 11">
+        <Path d={TAIL_PATH} fill={color} />
+      </Svg>
+    </View>
+  );
 }
 
 /** The bubble itself, without behaviour: used in the chat and lifted into the message menu. */
@@ -55,22 +68,21 @@ export function BubbleBody({
   position,
   queued,
   colors,
+  tail = true,
 }: {
   side: Side;
   text: string;
   position: GroupPosition;
   queued?: boolean;
   colors: Palette;
+  /** Off where the bubble isn't on the screen's black (lifted into the message menu). */
+  tail?: boolean;
 }) {
   const mine = side === 'me';
+  const fill = mine ? (queued ? colors.queued : colors.myBubble) : colors.incoming;
   return (
-    <View
-      style={[
-        styles.bubble,
-        corners(side, position),
-        { backgroundColor: mine ? (queued ? colors.queued : colors.myBubble) : colors.incoming },
-      ]}
-    >
+    <View style={[styles.bubble, { backgroundColor: fill }]}>
+      {tail && hasTail(position) ? <Tail side={side} color={fill} /> : null}
       {mine ? (
         <Text style={[type.body, { color: colors.onMyBubble }]}>{text}</Text>
       ) : (
@@ -293,8 +305,11 @@ export function TypingBubble({ position, delayed }: { position: GroupPosition; d
     <View style={[styles.aeroRow, { marginTop: gapAbove(position) }]} accessible accessibilityLabel="Hench is typing">
       <Animated.View
         entering={entrance('pop', reduced)}
-        style={[styles.typing, corners('aero', position), { backgroundColor: colors.incoming }, styles.fromBottomLeft]}
+        style={[styles.typing, { backgroundColor: colors.incoming }, styles.fromBottomLeft]}
       >
+        {/* Messages' typing bubble trails two small rounds from its corner, like a thought. */}
+        <View pointerEvents="none" style={[styles.thoughtBig, { backgroundColor: colors.incoming }]} />
+        <View pointerEvents="none" style={[styles.thoughtSmall, { backgroundColor: colors.incoming }]} />
         {[0, 1, 2].map((index) => (
           <TypingDot key={index} cycle={cycle} index={index} color={colors.secondaryLabel} still={reduced} />
         ))}
@@ -470,15 +485,21 @@ export function TimeLine({ at, now }: { at: number; now: number }) {
 
 const styles = StyleSheet.create({
   bubble: { borderRadius: 19, paddingHorizontal: 13, paddingVertical: 8 },
+  tail: { position: 'absolute', bottom: -8, width: 26, height: 11 },
+  thoughtBig: { position: 'absolute', left: -1, bottom: -3, width: 14, height: 14, borderRadius: 7 },
+  thoughtSmall: { position: 'absolute', left: -6, bottom: -9, width: 6, height: 6, borderRadius: 3 },
+  tailAero: { left: 0 },
+  tailMine: { right: 0, transform: [{ scaleX: -1 }] },
   mineRow: { alignItems: 'flex-end' },
   mineLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', maxWidth: '80%' },
   mineBubble: { flexShrink: 1 },
   failedIcon: { marginRight: 8 },
   aeroRow: { alignItems: 'flex-start' },
   aeroBubble: { maxWidth: '80%' },
-  status: { marginTop: 3, marginRight: 4, marginLeft: 48, textAlign: 'right' },
-  receipt: { marginTop: 3, marginRight: 4, fontWeight: '500' },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginRight: 4 },
+  // Below the tail, which hangs 8 points under the bubble.
+  status: { marginTop: 10, marginRight: 4, marginLeft: 48, textAlign: 'right' },
+  receipt: { marginTop: 10, marginRight: 4, fontWeight: '500' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10, marginRight: 4 },
   replies: { marginTop: 4, paddingVertical: 2 },
   repliesMine: { alignSelf: 'flex-end', marginRight: 6 },
   repliesAero: { alignSelf: 'flex-start', marginLeft: 6 },

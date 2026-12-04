@@ -13,7 +13,7 @@
       "supportsTablet": false,
       "icon": "./assets/Hench.icon",
       "infoPlist": {
-        "NSCameraUsageDescription": "Hench scans the code Hench shows on your computer, to connect to it.",
+        "NSCameraUsageDescription": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
         "NSLocalNetworkUsageDescription": "Hench connects to your computer on this network.",
         "NSFaceIDUsageDescription": "Hench asks for Face ID before it buys or deletes anything for you.",
         "NSAlarmKitUsageDescription": "Hench sets timers and alarms when you ask it to.",
@@ -32,7 +32,8 @@
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
           "remote-notification"
-        ]
+        ],
+        "NSPhotoLibraryUsageDescription": "Hench opens your photos when you choose one to send it."
       },
       "entitlements": {
         "com.apple.developer.icloud-container-identifiers": [
@@ -57,9 +58,17 @@
       ],
       "expo-secure-store",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Hench opens your photos when you choose one to send it.",
+          "cameraPermission": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-camera",
         {
-          "cameraPermission": "Hench scans the code Hench shows on your computer, to connect to it.",
+          "cameraPermission": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

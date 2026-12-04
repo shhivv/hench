@@ -7,6 +7,7 @@ import { MAIN_THREAD_ID } from '@/link/protocol';
 import { useMacAway } from '@/state/hooks';
 import { useLink, type Phase } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
+import { Glass } from '@/ui/Glass';
 import { ChatView } from '@/ui/chat/ChatView';
 import { Icon } from '@/ui/Icon';
 import { fadeIn, fadeOut } from '@/ui/motion';
@@ -47,36 +48,41 @@ function statusLine(phase: Phase, away: boolean): string | null {
   }
 }
 
-/** Like the top of a conversation in Messages: Aero's picture and name, which open its details. */
+/**
+ * Like the top of a conversation in Messages on iOS 26: Hench's picture, its name in a glass pill over it, both
+ * opening its details, and a glass button for its settings where Messages has FaceTime. No back button: this is the
+ * one conversation.
+ */
 function AeroHeader() {
   const colors = usePalette();
   const insets = useSafeAreaInsets();
   const phase = useLink((state) => state.phase);
   const away = useMacAway();
   const status = statusLine(phase, away);
+  const open = () => router.push('/aero');
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 2 }]}>
+    <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
+      <View style={styles.side} />
       <Pressable
-        onPress={() => router.push('/aero')}
+        onPress={open}
         accessibilityRole="button"
         accessibilityLabel={status ? `Hench, ${status}` : 'Hench'}
         accessibilityHint="Shows Hench’s details"
-        hitSlop={{ left: 40, right: 40, top: 4, bottom: 4 }}
-        style={({ pressed }) => [styles.who, { opacity: pressed ? 0.6 : 1 }]}
+        style={({ pressed }) => [styles.who, { opacity: pressed ? 0.7 : 1 }]}
       >
-        <Avatar size={44} />
-        <View style={styles.name}>
-          <Text style={[type.caption, styles.nameText, { color: colors.label }]} maxFontSizeMultiplier={1.4}>
+        <Avatar size={58} />
+        <Glass style={styles.pill}>
+          <Text style={[styles.name, { color: colors.label }]} maxFontSizeMultiplier={1.3}>
             Hench
           </Text>
-          <Icon name="chevron.right" size={8} weight="bold" color={colors.tertiaryLabel} />
-        </View>
+          <Icon name="chevron.right" size={10} weight="semibold" color={colors.secondaryLabel} />
+        </Glass>
         {status ? (
           <Animated.Text
             key={status}
             entering={fadeIn}
             exiting={fadeOut}
-            style={[type.caption, { color: colors.secondaryLabel }]}
+            style={[type.caption, styles.status, { color: colors.secondaryLabel }]}
             numberOfLines={1}
             maxFontSizeMultiplier={1.4}
             accessibilityElementsHidden
@@ -85,13 +91,40 @@ function AeroHeader() {
           </Animated.Text>
         ) : null}
       </Pressable>
+      <View style={styles.side}>
+        <Glass interactive style={styles.circle}>
+          <Pressable
+            onPress={open}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            accessibilityHint="Shows what Hench can use, its memory and how it thinks"
+            hitSlop={6}
+            style={styles.circleHit}
+          >
+            <Icon name="gearshape" size={20} color={colors.label} />
+          </Pressable>
+        </Glass>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { alignItems: 'center', paddingBottom: 6 },
-  who: { alignItems: 'center', gap: 3 },
-  name: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  nameText: { fontWeight: '500' },
+  header: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingBottom: 8 },
+  side: { width: 48, alignItems: 'flex-end', paddingTop: 12 },
+  who: { flex: 1, alignItems: 'center' },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: -12,
+    paddingLeft: 14,
+    paddingRight: 11,
+    height: 32,
+    borderRadius: 16,
+  },
+  name: { fontSize: 17, fontWeight: '600' },
+  status: { marginTop: 4 },
+  circle: { width: 46, height: 46, borderRadius: 23 },
+  circleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

@@ -2,8 +2,8 @@
 
 /** Hench's colours: black and white, the same as the Mac app's. */
 export const palette = {
-  /** Windows and screens: near-black. */
-  background: '#0A0A0A',
+  /** Windows and screens: black, as Messages is. */
+  background: '#000000',
   /** The Mac's sidebar. */
   sidebar: '#0F0F0F',
   /** Sheets and grouped areas. */
@@ -30,10 +30,12 @@ export const palette = {
   failure: '#D9776A',
   /** Needs you: amber. */
   attention: '#D9A65A',
-  /** Your message bubbles and the send button: iMessage blue. */
-  myBubble: '#0A84FF',
+  /** Your message bubbles and the send button: iMessage blue, as Messages draws it in the dark. */
+  myBubble: '#4390F7',
   /** Text on your bubbles. */
   onMyBubble: '#FFFFFF',
   /** Hench's message bubbles: iMessage grey. */
   henchBubble: '#262629',
+  /** Glass controls where the iPhone doesn't draw Liquid Glass: Messages' header buttons and field. */
+  glass: '#202020',
 } as const;

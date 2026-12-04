@@ -2,8 +2,8 @@
   "about": "Hench's colours, the same in the Mac app, the iPhone app and the website: black and white, dark only, with colour only for status and, like iMessage, for the conversation's bubbles. Edit here, then run: node Scripts/palette.mjs",
   "colors": {
     "background": {
-      "hex": "#0A0A0A",
-      "use": "Windows and screens: near-black"
+      "hex": "#000000",
+      "use": "Windows and screens: black, as Messages is"
     },
     "sidebar": {
       "hex": "#0F0F0F",
@@ -58,8 +58,8 @@
       "use": "Needs you: amber"
     },
     "myBubble": {
-      "hex": "#0A84FF",
-      "use": "Your message bubbles and the send button: iMessage blue"
+      "hex": "#4390F7",
+      "use": "Your message bubbles and the send button: iMessage blue, as Messages draws it in the dark"
     },
     "onMyBubble": {
       "hex": "#FFFFFF",
@@ -68,6 +68,10 @@
     "henchBubble": {
       "hex": "#262629",
       "use": "Hench's message bubbles: iMessage grey"
+    },
+    "glass": {
+      "hex": "#202020",
+      "use": "Glass controls where the iPhone doesn't draw Liquid Glass: Messages' header buttons and field"
     }
   }
 }
