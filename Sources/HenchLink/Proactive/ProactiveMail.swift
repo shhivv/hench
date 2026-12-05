@@ -26,9 +26,17 @@ public struct ProactiveMail: Codable, Hashable, Sendable {
                   subject: envelope.subject, date: envelope.date, snippet: envelope.snippet)
     }
 
+    /// Mail's Message-ID header, which Gmail finds with `rfc822msgid:`.
+    public var messageID: String? { MailMessageID(token: id)?.messageID }
+
     /// Mail no person wrote to them, judged cheaply from what the summary shows, so the planner never sees it: no-reply
-    /// senders, notifications and newsletters, and junk.
+    /// senders, notifications and newsletters, and junk. Not mail about plans of theirs (a flight, a booking, tickets),
+    /// which comes from no-reply senders too.
     public var looksBulk: Bool {
+        let box = mailbox.lowercased()
+        if box.contains("junk") || box.contains("spam") { return true }
+        let text = (subject + "\n" + snippet).lowercased()
+        if Self.plans.contains(where: text.contains) { return false }
         let address = MailAddress(parsing: from).address.lowercased()
         let parts = address.split(separator: "@", maxSplits: 1).map(String.init)
         let local = parts.first ?? "", domain = parts.count > 1 ? parts[1] : ""
@@ -37,13 +45,18 @@ public struct ProactiveMail: Codable, Hashable, Sendable {
         let words = Set(local.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
         if !words.isDisjoint(with: Self.bulkSenders) { return true }
         if Self.bulkDomains.contains(where: { domain.hasPrefix($0) || domain.contains("." + $0) }) { return true }
-        let box = mailbox.lowercased()
-        if box.contains("junk") || box.contains("spam") { return true }
-        let text = (subject + "\n" + snippet).lowercased()
         return Self.bulkPhrases.contains(where: text.contains)
     }
 
     static let noReply = ["noreply", "donotreply", "mailerdaemon"]
+    /// What mail about a plan of theirs says near its top: travel, bookings, tickets, appointments.
+    static let plans = [
+        "booking confirm", "booking reference", "booking number", "your booking", "booking is confirmed", "confirmation number",
+        "confirmation code", "reservation confirm", "your reservation", "reservation is confirmed", "itinerary", "e-ticket", "eticket",
+        "boarding pass", "check-in is open", "check in now", "online check-in", "your flight", "flight confirm", "flight details",
+        "flight to ", "your trip", "trip to ", "your stay", "your tickets", "your ticket", "your appointment", "appointment confirm",
+        "pnr",
+    ]
     /// Sender names that only machines and mailing lists use.
     static let bulkSenders: Set<String> = [
         "notification", "notifications", "notify", "newsletter", "newsletters", "news", "marketing", "promo", "promos", "promotions",

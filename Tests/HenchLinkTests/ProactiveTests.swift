@@ -149,7 +149,7 @@ final class ProactiveTests: XCTestCase {
 
     // MARK: New mail
 
-    func testNewMailIsGatheredForTwoMinutesAndBulkMailNeverReachesThePlanner() async throws {
+    func testNewMailIsGatheredForAMinuteAndBulkMailNeverReachesThePlanner() async throws {
         answer("Sam wants to move dinner to 8. Say yes?")
         await source.deliver([
             mail("Dinner Friday?"),
@@ -158,13 +158,13 @@ final class ProactiveTests: XCTestCase {
             mail("Big sale", from: "Shop <hello@shop.example>", snippet: "View this email in your browser. 40% off"),
         ])
         await engine.look()
-        XCTAssertTrue(harness.started.isEmpty, "the first message starts two minutes of gathering")
-        clock.advance(60)
+        XCTAssertTrue(harness.started.isEmpty, "the first message starts a minute of gathering")
+        clock.advance(30)
         await source.deliver([mail("Lease renewal", from: "Kim <kim@example.com>")])
         await engine.look()
         XCTAssertTrue(harness.started.isEmpty)
 
-        clock.advance(61)
+        clock.advance(31)
         await engine.look()
         let starts = harness.started
         XCTAssertEqual(starts.count, 1, "one turn for everything gathered")
@@ -691,6 +691,13 @@ final class ProactiveTests: XCTestCase {
         XCTAssertTrue(looksBulk("Writer <writer@substack.com>"))
         XCTAssertTrue(looksBulk("Sam <sam@example.com>", mailbox: "Junk"))
         XCTAssertTrue(looksBulk("Shop <hi@shop.example>", snippet: "Having trouble? View this email in your browser"))
+        // Plans of theirs come from no-reply senders too, and always get a look.
+        XCTAssertFalse(looksBulk("Qantas <noreply@qantas.com.au>", subject: "Your booking confirmation: Sydney to New York"))
+        XCTAssertFalse(looksBulk("Airline <no-reply@fly.example>", subject: "Check-in is open for your flight to Tokyo"))
+        XCTAssertFalse(looksBulk("Hotels <reservations@email.hotels.example>", subject: "Your reservation is confirmed",
+                                 snippet: "Unsubscribe"), "a booking, even from a mailing service")
+        XCTAssertTrue(looksBulk("Qantas <noreply@qantas.com.au>", subject: "Your booking confirmation", mailbox: "Junk"), "junk stays junk")
+        XCTAssertTrue(looksBulk("Airline <deals@fly.example>", subject: "Fares from $99 to Bali!", snippet: "Unsubscribe"), "an airline's sale isn't a plan")
         XCTAssertEqual(ProactiveEngine.textToSend("  [quiet] "), nil)
         XCTAssertEqual(ProactiveEngine.textToSend("Nothing worth it. [QUIET]"), nil)
         XCTAssertEqual(ProactiveEngine.textToSend(" Sam wrote. "), "Sam wrote.")
@@ -702,7 +709,8 @@ final class ProactiveTests: XCTestCase {
         configuration.tools = ProactiveEngine.tools
         let arguments = configuration.arguments(session: "s", resume: false)
         let allowed = arguments.drop(while: { $0 != "--allowedTools" }).dropFirst().prefix(while: { $0 != "--disallowedTools" })
-        XCTAssertEqual(Set(allowed), Set(["WebSearch"] + ProactiveEngine.tools.map { "mcp__hench__\($0)" }))
+        XCTAssertEqual(Set(allowed), Set(["WebSearch"] + ProactiveEngine.tools.map { "mcp__hench__\($0)" }
+                                         + Connectors.gmailReading.map(Connectors.gmailTool)), "and Gmail's reading tools")
         let denied = arguments.drop(while: { $0 != "--disallowedTools" }).dropFirst().prefix(while: { !$0.hasPrefix("--") })
         for tool in ["email_send", "email_reply", "act", "click_at", "type_text", "file_write", "shell_run", "web_click", "web_type"] {
             XCTAssertTrue(denied.contains("mcp__hench__\(tool)"), "\(tool) is denied")

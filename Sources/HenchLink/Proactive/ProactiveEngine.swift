@@ -29,8 +29,8 @@ public enum ProactiveTurnEnd: Equatable, Sendable {
 /// never makes the person wait: it runs only while Hench is free, and their message stops a turn of its own (the same
 /// news is tried again later).
 ///
-/// - New mail: what isn't obviously bulk is gathered for two minutes, then looked at in one turn; at most one such
-///   turn every ten minutes, none in quiet hours (it waits for the morning), and at most six texts about mail a day.
+/// - New mail: what isn't obviously bulk is gathered for a minute, then looked at in one turn; at most one such
+///   turn every five minutes, none in quiet hours (it waits for the morning), and at most six texts about mail a day.
 /// - Follow-ups: a reminder they asked for goes out at its time, in quiet hours too, and so does work they asked for at
 ///   a time (kind task); a check of Hench's own, and a watch's check, wait out quiet hours.
 /// - The morning brief: once a day at their time (8:00 unless they change it), what the day holds.
@@ -52,7 +52,7 @@ public actor ProactiveEngine {
         public var lookEvery: TimeInterval
         public var timeZone: TimeZone
 
-        public init(quietFrom: Int = 22 * 60 + 30, quietUntil: Int = 7 * 60 + 30, mailBatch: TimeInterval = 120, mailGap: TimeInterval = 600,
+        public init(quietFrom: Int = 22 * 60 + 30, quietUntil: Int = 7 * 60 + 30, mailBatch: TimeInterval = 60, mailGap: TimeInterval = 300,
                     mailTextsPerDay: Int = 6, settle: TimeInterval = 60, lookEvery: TimeInterval = 15,
                     timeZone: TimeZone = .autoupdatingCurrent) {
             self.quietFrom = quietFrom; self.quietUntil = quietUntil; self.mailBatch = mailBatch; self.mailGap = mailGap
@@ -467,14 +467,19 @@ public actor ProactiveEngine {
                 line += "\nSubject: \(message.subject.isEmpty ? "(none)" : StepDescriber.trim(message.subject, 200))"
                 let start = message.snippet.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
                 if !start.isEmpty { line += "\nIt starts: \(start.count > 300 ? String(start.prefix(299)) + "…" : start)" }
-                line += "\n(id for email_read: \(message.id))"
+                line += "\n(id for email_read: \(message.id)\(message.messageID.map { "; in Gmail: search_threads rfc822msgid:\($0)" } ?? ""))"
                 lines.append(line)
             }
             lines.append("""
 
             Is any of it worth texting them about now? If not, answer exactly \(Self.quiet). If it is, answer with the \
-            text to send them: short, in your voice; they see only that. You may read more first (email_read, your \
-            memory, the web). \(limits)]
+            text to send them: short, in your voice; they see only that. You may read more first (email_read, Gmail's \
+            tools, your memory, the web).
+            Mail about plans of theirs is worth it: a flight, a booking, a reservation, tickets, an appointment. Read it \
+            first for the details. Then say what it is in a line, and offer, as a question, what they'd want next: \
+            adding it to their calendar if it isn't there yet (calendar_events), and the obvious next thing (for a \
+            flight: somewhere to stay there, a way to the airport; for a dinner booking: how to get there). Don't do any \
+            of it yet: they'll answer. \(limits)]
             """)
             return lines.joined(separator: "\n")
         case .followUps(let items):
