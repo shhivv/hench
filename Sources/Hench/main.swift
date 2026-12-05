@@ -72,4 +72,7 @@ for path in movedFromEarlierName { Log.info("Moved to \(path)") }
 // anything opens a file. Only the app does it: the bridge and claude-key never touch Hench's data.
 if HostRuntime.finishErase() { Log.info("Erased everything") }
 HostLaunch.headless = launchArguments.contains("--host")
+// Hench reopens no windows of its own accord. Without this, after it ends abnormally macOS asks whether to reopen
+// them, and Hench can't finish starting, or answer the iPhone, until someone at the Mac answers.
+UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
 HenchApp.main()
