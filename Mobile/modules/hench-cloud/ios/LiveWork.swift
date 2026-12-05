@@ -41,7 +41,7 @@ final class LiveWork: @unchecked Sendable {
 
   /// Tools whose steps the chat keeps quiet (Mobile/src/link/protocol.ts, QUIET_TOOLS).
   private static let quietTools: Set<String> = [
-    "follow_up", "reminders_create", "iphone_timer", "iphone_alarm", "iphone_location", "iphone_open", "maps_search",
+    "follow_up", "morning_brief", "reminders_create", "iphone_timer", "iphone_alarm", "iphone_location", "iphone_open", "maps_search",
     "maps_directions", "weather",
   ]
 

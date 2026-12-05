@@ -101,6 +101,7 @@ export const WEB_TOOLS: readonly string[] = ['web_search', 'web_fetch', 'WebSear
  */
 export const QUIET_TOOLS: readonly string[] = [
   'follow_up',
+  'morning_brief',
   'reminders_create',
   'iphone_timer',
   'iphone_alarm',

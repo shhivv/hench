@@ -170,7 +170,7 @@ final class WorkFoldTests: XCTestCase {
 
     func testStepsWhoseResultHenchSaysInWordsAreNotWork() {
         // The phone's QUIET_TOOLS (Mobile/src/link/protocol.ts): the same list here.
-        XCTAssertEqual(LinkThread.quietTools, ["follow_up", "reminders_create", "iphone_timer", "iphone_alarm", "iphone_location",
+        XCTAssertEqual(LinkThread.quietTools, ["follow_up", "morning_brief", "reminders_create", "iphone_timer", "iphone_alarm", "iphone_location",
                                                "iphone_open", "maps_search", "maps_directions", "weather"])
         for tool in LinkThread.quietTools {
             XCTAssertTrue(records([
