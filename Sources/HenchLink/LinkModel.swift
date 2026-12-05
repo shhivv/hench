@@ -289,7 +289,8 @@ public struct LinkThread: Codable, Hashable, Sendable {
 
     public static let webTools: Set<String> = ["web_search", "web_fetch", "WebSearch", "WebFetch"]
     /// Tools whose steps are not work on the Mac (docs/hench-device.md): Hench's reply says what they did.
-    public static let quietTools: Set<String> = Set([FollowUpOperation.name, "reminders_create", "weather", "maps_search", "maps_directions"]
+    public static let quietTools: Set<String> = Set([FollowUpOperation.name, MorningBriefOperation.name, "reminders_create", "weather",
+                                                     "maps_search", "maps_directions"]
                                                     + PhoneOperations.names)
 
     static func trimmedTitle(_ text: String) -> String {

@@ -79,6 +79,8 @@ final class ProactiveTests: XCTestCase {
         store = FollowUpStore(file: root.appendingPathComponent("follow-ups.json"))
         suite = "hench-proactive-tests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
+        // The morning brief would come due at 10:00; the tests about it turn it on.
+        defaults.set(false, forKey: ProactiveEngine.morningBriefKey)
         engine = makeEngine()
         await engine.start()
     }
@@ -455,6 +457,203 @@ final class ProactiveTests: XCTestCase {
         XCTAssertTrue(source.watching)
     }
 
+
+    // MARK: Following through
+
+    private func followUpOperation() throws -> (JSONValue) async throws -> JSONValue {
+        let registry = OperationRegistry()
+        let clock = clock!
+        FollowUpOperation.register(registry, store: store, now: { clock.now }, timeZone: Self.utc)
+        let operation = try XCTUnwrap(registry.operation(named: "follow_up"))
+        let context = OperationContext(caller: Caller(.local, name: "mcp:test"), scope: "session-s", ledger: NoLedger(),
+                                       policy: PolicyEngine(config: HostConfig()) { _ in nil })
+        return { args in try await operation.handler(Arguments(args.objectValue ?? [:]), context).structured }
+    }
+
+    func testAWatchIsCheckedUntilItHappensAndItsLastCheckSaysHowItStands() async throws {
+        let call = try followUpOperation()
+        let watch = try await call(["action": "schedule", "kind": "watch", "every": "2 hours", "until": "in 5 hours",
+                                    "about": "Sony WH-1000XM6 under $300 at https://example.com/headphones"])
+        XCTAssertEqual(watch["scheduled"]?["every"], "2 hours")
+        XCTAssertEqual(watch["scheduled"]?["when"], "12:00", "the first check is `every` from now")
+        XCTAssertEqual(watch["scheduled"]?["until_when"], "15:00")
+        let id = try XCTUnwrap(watch["scheduled"]?["id"]?.stringValue)
+
+        clock.set(Self.time("2026-12-03T12:00:10Z"))
+        answer("[quiet]")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 1)
+        let first = harness.started[0].request
+        XCTAssertTrue(first.contains("Something they asked you to watch for (since 10:00, checked every 2 hours, until 15:00; id \(id))"), first)
+        XCTAssertTrue(first.contains("web_open and web_read"), "it may look at the page itself")
+        XCTAssertTrue(first.contains("answer exactly [quiet]"), "nothing yet: nothing to send")
+        XCTAssertFalse(first.contains("last check"))
+        await assertTexts([])
+        var waiting = await store.all()
+        XCTAssertEqual(waiting.map(\.id), [id], "still watching")
+        XCTAssertEqual(waiting.first?.at, Self.time("2026-12-03T14:00:10Z"), "checked again in two hours")
+
+        clock.set(Self.time("2026-12-03T14:00:20Z"))
+        answer("[quiet]")
+        await engine.look()
+        waiting = await store.all()
+        XCTAssertEqual(waiting.first?.at, Self.time("2026-12-03T15:00:00Z"), "the last check is at its end")
+
+        clock.set(Self.time("2026-12-03T15:00:05Z"))
+        answer("Still $329 at example.com, so I've stopped watching. Want me to keep an eye on it for another week?")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 3)
+        let last = harness.started[2].request
+        XCTAssertTrue(last.contains("This is its last check."), last)
+        XCTAssertFalse(last.contains("answer exactly [quiet]"), "the last check always tells them how it stands")
+        await assertTexts(["Still $329 at example.com, so I've stopped watching. Want me to keep an eye on it for another week?"])
+        await assertNoFollowUps("the watch is over")
+    }
+
+    func testAWatchThatSaysDoStartsTheWorkTheyAskedForInTheMainConversation() async throws {
+        let call = try followUpOperation()
+        _ = try await call(["action": "schedule", "kind": "watch", "every": "1 day", "until": "2026-12-05T09:00",
+                            "about": "Has Sam replied to the invoice email? Due Friday 9:00", "then": "email Sam a short, friendly nudge about the invoice"])
+        clock.set(Self.time("2026-12-04T10:00:00Z"))
+        answer("[do] Sam hasn't replied, so I'm nudging him now.")
+        await engine.look()
+        let check = try XCTUnwrap(harness.started.first?.request)
+        XCTAssertTrue(check.contains("When it's time, they asked you to: email Sam a short, friendly nudge about the invoice"), check)
+        XCTAssertTrue(check.contains("answer [do]"), check)
+        XCTAssertEqual(harness.started.first?.tools, ProactiveEngine.tools, "the check itself only reads")
+
+        answer("Nudged Sam about the invoice.")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 2, "the work starts at the next look")
+        let work = harness.started[1]
+        XCTAssertNil(work.tools, "work they asked for gets everything a conversation with them does")
+        XCTAssertTrue(work.request.contains("do this now: email Sam a short, friendly nudge about the invoice"), work.request)
+        try await free()
+        let main = await link.allThreads().first { $0.isMain }
+        let said = (main?.events ?? []).filter { $0.kind == "assistant" }.compactMap(\.text)
+        XCTAssertEqual(said, ["Sam hasn't replied, so I'm nudging him now.", "Nudged Sam about the invoice."],
+                       "they see why Hench started, then what it did")
+        XCTAssertTrue((main?.events ?? []).contains { $0.kind == "task" && $0.status == "done" }, "as work in the main thread")
+        await assertNoFollowUps("the watch and its work are done")
+    }
+
+    func testWorkTheyAskedForAtATimeRunsThenAndWaitsWhileHenchIsBusy() async throws {
+        let call = try followUpOperation()
+        let task = try await call(["action": "schedule", "kind": "task", "at": "2026-12-03T23:00", "about": "send Kim the Q3 report"])
+        XCTAssertEqual(task["scheduled"]?["kind"], "task")
+        XCTAssertEqual(StepDescriber.followUpTitle(["action": "schedule", "kind": "task", "at": "2026-12-03T23:00"], now: clock.now,
+                                                   timeZone: Self.utc), "Set for 23:00")
+
+        harness.then(.init(updates: [.textEnded(id: "t1", text: "On it.")], waits: true))
+        _ = try await send("What's on today?")
+        clock.set(Self.time("2026-12-03T23:00:30Z"))
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 1, "Hench is busy with them: the work waits")
+        harness.current?.release()
+        try await free()
+
+        answer("Sent Kim the Q3 report.")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 2, "in quiet hours too: they chose the time")
+        XCTAssertTrue(harness.started[1].request.contains("do this now: send Kim the Q3 report"), harness.started[1].request)
+        try await free()
+        await assertTexts(["Doing what you asked: send Kim the Q3 report"])
+        await assertNoFollowUps("done once")
+    }
+
+    func testTheMorningBriefGoesOnceADayAtItsTimeAndAMissedOneIsSkipped() async throws {
+        defaults.set(true, forKey: ProactiveEngine.morningBriefKey)
+        defaults.set(7 * 60 + 45, forKey: ProactiveEngine.morningBriefAtKey)
+        clock.set(Self.time("2026-12-04T07:44:00Z"))
+        await engine.look()
+        XCTAssertTrue(harness.started.isEmpty)
+
+        clock.set(Self.time("2026-12-04T07:45:00Z"))
+        answer("Morning! Dentist at 3, and Kim needs the report signed today.")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 1)
+        let request = harness.started[0].request
+        XCTAssertTrue(request.contains("time for their morning brief (each day at 7:45)"), request)
+        XCTAssertTrue(request.contains("calendar_events") && request.contains("follow_up list"), request)
+        await assertTexts(["Morning! Dentist at 3, and Kim needs the report signed today."])
+        clock.advance(3600)
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 1, "once a day")
+
+        clock.set(Self.time("2026-12-05T12:00:00Z"))
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 1, "more than four hours late: skipped, not sent at noon")
+        clock.set(Self.time("2026-12-06T07:46:00Z"))
+        answer("[quiet]")
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 2, "and the next day's comes on time")
+
+        await engine.setTextsFirst(false)
+        clock.set(Self.time("2026-12-07T07:46:00Z"))
+        await engine.look()
+        XCTAssertEqual(harness.started.count, 2, "no brief with Text me first off")
+    }
+
+    func testTheMorningBriefIsMovedAndTurnedOffWhenTheyAsk() async throws {
+        let registry = OperationRegistry()
+        MorningBriefOperation.register(registry, suiteName: suite)
+        let operation = try XCTUnwrap(registry.operation(named: "morning_brief"))
+        let context = OperationContext(caller: Caller(.local, name: "mcp:test"), scope: "session-s", ledger: NoLedger(),
+                                       policy: PolicyEngine(config: HostConfig()) { _ in nil })
+        func call(_ args: [String: JSONValue]) async throws -> JSONValue { try await operation.handler(Arguments(args), context).structured }
+
+        let moved = try await call(["action": "set", "at": "7am"])
+        XCTAssertEqual(moved["at"], "7:00")
+        XCTAssertEqual(moved["on"], true)
+        XCTAssertEqual(defaults.integer(forKey: ProactiveEngine.morningBriefAtKey), 7 * 60)
+        let off = try await call(["action": "off"])
+        XCTAssertEqual(off["on"], false)
+        defaults.set(false, forKey: ProactiveEngine.textsFirstKey)
+        let on = try await call(["action": "on"])
+        XCTAssertNotNil(on["note"], "it says the brief needs Text me first")
+        do {
+            _ = try await call(["action": "set", "at": "25:00"])
+            XCTFail("not a time of day")
+        } catch let error as HostError {
+            XCTAssertFalse(error.message.isEmpty)
+        }
+
+        for (text, minute) in [("7:30", 450), ("07:30", 450), ("19:05", 1145), ("7", 420), ("7am", 420), ("7:30 pm", 1170),
+                               ("12am", 0), ("12pm", 720), ("noon", 720)] {
+            XCTAssertEqual(MorningBriefOperation.minuteOfDay(text), minute, text)
+        }
+        for text in ["24:00", "7:5", "13pm", "soon", ""] { XCTAssertNil(MorningBriefOperation.minuteOfDay(text), text) }
+    }
+
+    func testWatchIntervalsAreReadAndSaidAsAPersonWould() async throws {
+        XCTAssertEqual(FollowUpTime.interval("2 hours"), 7200)
+        XCTAssertEqual(FollowUpTime.interval("every 30 minutes"), 1800)
+        XCTAssertEqual(FollowUpTime.interval("daily"), 86_400)
+        XCTAssertEqual(FollowUpTime.interval("90m"), 5400)
+        XCTAssertNil(FollowUpTime.interval("often"))
+        XCTAssertEqual(FollowUpTime.span(1800), "30 minutes")
+        XCTAssertEqual(FollowUpTime.span(3600), "1 hour")
+        XCTAssertEqual(FollowUpTime.span(5400), "1.5 hours")
+        XCTAssertEqual(FollowUpTime.span(2 * 86_400), "2 days")
+
+        let call = try followUpOperation()
+        for wrong: JSONValue in [
+            ["action": "schedule", "kind": "watch", "about": "price", "every": "5 minutes"],
+            ["action": "schedule", "kind": "watch", "about": "price"],
+            ["action": "schedule", "kind": "watch", "about": "price", "every": "1 day", "until": "in 200 days"],
+            ["action": "schedule", "kind": "watch", "about": "price", "every": "1 day", "until": "2026-12-01T09:00"],
+        ] {
+            do {
+                _ = try await call(wrong)
+                XCTFail("\(wrong) should fail")
+            } catch let error as HostError {
+                XCTAssertFalse(error.message.isEmpty)
+            }
+        }
+        let reopened = await FollowUpStore(file: store.file).all()
+        XCTAssertTrue(reopened.isEmpty)
+    }
+
     // MARK: Pieces
 
     func testTimesAreReadAsGivenAndSaidAsAPersonWould() {
@@ -505,9 +704,10 @@ final class ProactiveTests: XCTestCase {
         let allowed = arguments.drop(while: { $0 != "--allowedTools" }).dropFirst().prefix(while: { $0 != "--disallowedTools" })
         XCTAssertEqual(Set(allowed), Set(["WebSearch"] + ProactiveEngine.tools.map { "mcp__hench__\($0)" }))
         let denied = arguments.drop(while: { $0 != "--disallowedTools" }).dropFirst().prefix(while: { !$0.hasPrefix("--") })
-        for tool in ["email_send", "email_reply", "email_draft", "act", "click_at", "type_text", "file_write", "shell_run"] {
+        for tool in ["email_send", "email_reply", "act", "click_at", "type_text", "file_write", "shell_run", "web_click", "web_type"] {
             XCTAssertTrue(denied.contains("mcp__hench__\(tool)"), "\(tool) is denied")
         }
+        XCTAssertTrue(allowed.contains("mcp__hench__email_draft"), "a draft for them to look over is allowed: it sends nothing")
         XCTAssertTrue(Set(ProactiveEngine.tools).isSubset(of: PlannerConfiguration.allowedTools))
     }
 }

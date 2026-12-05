@@ -141,6 +141,8 @@ private struct SettingsView: View {
     @ObservedObject var work: WorkLog
     /// Which browser Hench uses for websites; Hench also keeps it when they tell it to always use one.
     @AppStorage(WebBrowserChoice.key) private var browserChoice = WebBrowserChoice.theirs.rawValue
+    @AppStorage(ProactiveEngine.morningBriefKey) private var morningBrief = true
+    @AppStorage(ProactiveEngine.morningBriefAtKey) private var morningBriefAt = ProactiveEngine.morningBriefDefault
     @State private var defaultBrowser = DefaultBrowser.current()
 
     var body: some View {
@@ -250,6 +252,18 @@ private struct SettingsView: View {
                         Toggle("", isOn: Binding(get: { setup.textsFirst }, set: { setup.setTextsFirst($0) }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
+                    divider
+                    row(setup.textsFirst && morningBrief, "Morning brief", morningBriefLine) {
+                        HStack(spacing: 8) {
+                            if morningBrief {
+                                DatePicker("", selection: briefTime, displayedComponents: .hourAndMinute)
+                                    .labelsHidden().datePickerStyle(.field).fixedSize()
+                            }
+                            Toggle("", isOn: $morningBrief)
+                                .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        }
+                        .disabled(!setup.textsFirst)
+                    }
                 }
 
                 section("Websites") {
@@ -319,6 +333,21 @@ private struct SettingsView: View {
     }
 
     /// What the browser choice means, in a line.
+    /// The brief's time, as the time picker shows it: today at that time.
+    private var briefTime: Binding<Date> {
+        Binding(get: {
+            Calendar.current.startOfDay(for: Date()).addingTimeInterval(TimeInterval(morningBriefAt * 60))
+        }, set: { date in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            morningBriefAt = (parts.hour ?? 8) * 60 + (parts.minute ?? 0)
+        })
+    }
+
+    private var morningBriefLine: String {
+        guard setup.textsFirst else { return "Needs “Text me first”" }
+        return morningBrief ? "Each morning, Hench texts you what the day holds" : "Off"
+    }
+
     private var browserLine: String {
         let theirs = defaultBrowser?.name ?? "your browser"
         switch WebBrowserChoice(rawValue: browserChoice) ?? .theirs {

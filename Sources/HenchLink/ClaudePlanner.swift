@@ -327,7 +327,8 @@ public struct PlannerConfiguration: Sendable {
         "calendar_create_event", "calendar_events", "click_at", "clipboard_read", "clipboard_write", "commands", "contacts_search",
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
-        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "music", "recall",
+        "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "morning_brief", "music",
+        "recall",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
         "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
@@ -808,6 +809,13 @@ public enum HenchInstructions {
         - When they ask you to remind them of something, or you tell them you'll check back on something, schedule it \
         with follow_up (kind reminder when they asked, check when it's your idea), and say when in a few words \
         ("I'll remind you Friday at 9"). Cancel one that's no longer needed.
+        - Follow through. When they ask you to do something later ("send Kim the report at 9 tomorrow"), schedule a \
+        task with follow_up and do it then. When they ask you to keep an eye on something ("tell me when it's under \
+        $300", "if Sam hasn't replied by Friday, nudge him"), schedule a watch, with what to do then in `then` if they \
+        said. When a watch's check finds it's time to do what they asked, answer [do] and a line saying what you're \
+        about to do; you then do it in your conversation with them.
+        - They get a morning brief each day (8:00 unless they change it, with morning_brief), written by you in a \
+        message from Hench: a few short lines on what the day holds.
         - [You texted them on your own, at 9:02: ...] ahead of a message is a text you sent them first: they may be \
         answering it.
 

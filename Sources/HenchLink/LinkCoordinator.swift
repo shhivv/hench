@@ -338,6 +338,19 @@ public actor LinkCoordinator: LinkServerDelegate {
         return threads[threadID]?.event(event.id) ?? event
     }
 
+    /// Hench starts work of its own in the main thread, as it would for a message of theirs: something they asked it
+    /// to do later (a follow-up of kind task, a watch's next step). `announce` is posted first, as a message from Hench,
+    /// so they see why it started; `request` is what the planner is told, and they don't see it. The work is ordinary
+    /// work on the Mac: its steps show, and anything risky waits for their approval on the phone. Returns false, and
+    /// starts nothing, unless Hench is free.
+    @discardableResult
+    public func startOwnWork(_ request: String, announce: String) throws -> Bool {
+        guard running == nil, waitingMessages().isEmpty else { return false }
+        if !planner.available { throw LinkError("planner_unavailable", planner.detail ?? "Claude isn't ready on your computer.") }
+        try post(announce)
+        return try startTask(in: LinkThread.mainID, request: request) != nil
+    }
+
     // MARK: Hench's own turns
 
     /// Whether Hench is busy with the person (a turn of theirs running, or messages waiting), and how many of their
@@ -703,10 +716,11 @@ public actor LinkCoordinator: LinkServerDelegate {
     /// Answers the thread's unanswered messages (the one just sent, or all those waiting) in one task, or picks up work
     /// that waited for an unlock (`resuming`), as the same task. Returns its id. `tools` narrows the planner's tools
     /// (Hench's own turns).
-    private func startTask(in threadID: String, tools: [String]? = nil, resuming wait: LinkUnlockWait? = nil) throws -> String? {
+    private func startTask(in threadID: String, tools: [String]? = nil, resuming wait: LinkUnlockWait? = nil,
+                           request: String? = nil) throws -> String? {
         guard running == nil, var thread = threads[threadID] else { return nil }
         let messages = wait != nil ? [] : thread.events.filter { $0.kind == "user" && ($0.queued == true || $0.taskID == nil) }
-        guard !messages.isEmpty || wait != nil else { return nil }
+        guard !messages.isEmpty || wait != nil || request != nil else { return nil }
         let taskID = wait?.taskID ?? UUID().uuidString.lowercased()
         let resume = thread.plannerSession != nil
         let session = thread.plannerSession ?? UUID().uuidString.lowercased()
@@ -726,6 +740,7 @@ public actor LinkCoordinator: LinkServerDelegate {
         }
         if let context = branchContext(thread) { parts.append(context) }
         if let wait { parts.append(HenchInstructions.unlocked(wait.task)) }
+        if let request { parts.append(request) }
         if !messages.isEmpty { parts.append(messages.map(plannerText).joined(separator: "\n\n")) }
         let instructions = HenchInstructions.make(macName: server.macName, home: home, signIn: signIns != nil)
         let run = try harness.start(parts.joined(separator: "\n\n"), photos: photoFiles(messages), instructions: instructions,

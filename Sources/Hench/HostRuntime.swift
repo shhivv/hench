@@ -62,6 +62,7 @@ final class HostRuntime {
         HostSetup.install(on: host)
         // Before the server lists the operations as tools.
         FollowUpOperation.register(host.operations, store: followUps)
+        MorningBriefOperation.register(host.operations)
         PhoneOperations.register(host.operations, actions: phone)
         UnlockOperation.register(host.operations, screen: host.screen)
         BrowserChoiceOperation.register(host.operations)

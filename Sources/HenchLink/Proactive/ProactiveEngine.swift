@@ -21,17 +21,20 @@ public enum ProactiveTurnEnd: Equatable, Sendable {
     case busy
 }
 
-/// Hench texts first (docs/hench-proactive.md): when new mail is worth it, and when a follow-up comes due. Each time it
-/// runs a turn of the planner's in Hench's hidden conversation of its own, which answers `[quiet]` or the text to send.
+/// Hench texts first and follows through (docs/hench-proactive.md): when new mail is worth it, when a follow-up comes
+/// due, when something it watches for happens, and with a morning brief. Each time it runs a turn of the planner's in
+/// Hench's hidden conversation of its own, which answers `[quiet]`, the text to send, or `[do]` to do what they asked.
 /// A text goes to the main thread as a message from Hench (a notification, through Hench Cloud), and the main
-/// conversation hears of it with its next turn. It never makes the person wait: it runs only while Hench is free, and
-/// their message stops it (the same news is tried again later).
+/// conversation hears of it with its next turn. Work they asked for later runs in the main thread, as theirs would. It
+/// never makes the person wait: it runs only while Hench is free, and their message stops a turn of its own (the same
+/// news is tried again later).
 ///
 /// - New mail: what isn't obviously bulk is gathered for two minutes, then looked at in one turn; at most one such
 ///   turn every ten minutes, none in quiet hours (it waits for the morning), and at most six texts about mail a day.
-/// - Follow-ups: a reminder they asked for goes out at its time, in quiet hours too; a check of Hench's own waits out
-///   quiet hours, as mail does.
-/// - "Text me first" off: no mail and no checks; reminders they asked for still go out.
+/// - Follow-ups: a reminder they asked for goes out at its time, in quiet hours too, and so does work they asked for at
+///   a time (kind task); a check of Hench's own, and a watch's check, wait out quiet hours.
+/// - The morning brief: once a day at their time (8:00 unless they change it), what the day holds.
+/// - "Text me first" off: no mail, no checks and no brief; reminders, work and watches they asked for still go on.
 public actor ProactiveEngine {
     public struct Rules: Sendable {
         /// Quiet hours, in minutes after local midnight.
@@ -66,22 +69,36 @@ public actor ProactiveEngine {
         /// Texts about mail sent on `day` (local, yyyy-MM-dd).
         var day = ""
         var mailTexts = 0
+        /// The last day a brief was sent (or skipped).
+        var lastBrief: String?
     }
 
     enum Work {
         case followUps([FollowUp])
         case mail([ProactiveMail], since: Date)
+        /// Work they asked for at a time (kind task), or a watch's next step: done in the main thread.
+        case task(FollowUp)
+        case brief
     }
 
     /// The setting "Text me first" (on unless turned off).
     public static let textsFirstKey = "TextsFirst"
+    /// The morning brief: on unless turned off (it needs "Text me first"), and when, in minutes after local midnight.
+    public static let morningBriefKey = "MorningBrief"
+    public static let morningBriefAtKey = "MorningBriefAt"
+    public static let morningBriefDefault = 8 * 60
+    /// A brief not sent within this long of its time (the computer was asleep, Hench busy) is skipped for the day.
+    static let briefWindow = 4 * 60
+    /// What a check answers to do what they asked: it's followed by a line for them, saying what Hench will do.
+    public static let doIt = "[do]"
     public static var defaultFile: URL { HostPaths.supportDirectory.appendingPathComponent("proactive.json") }
     /// What a turn answers when it isn't worth texting.
     public static let quiet = "[quiet]"
-    /// The tools a turn of Hench's own gets: reading, and follow-ups. Nothing that sends, buys, deletes or drives an app.
+    /// The tools a turn of Hench's own gets: reading (their mail, calendar, files, the web in Hench's own browser),
+    /// follow-ups, and saving an email draft for them to look over. Nothing that sends, buys, deletes or drives an app.
     public static let tools = [
-        "calendar_events", "contacts_search", "email_read", "email_search", "email_status", "file_list", "file_read", "file_search",
-        "file_stat", "follow_up", "reminders_list",
+        "calendar_events", "contacts_search", "email_draft", "email_read", "email_search", "email_status", "file_list", "file_read",
+        "file_search", "file_stat", "follow_up", "reminders_list", "web_open", "web_read",
     ]
     /// The most new messages one turn is told about, and the most kept waiting.
     static let mailPerTurn = 15
@@ -180,6 +197,33 @@ public actor ProactiveEngine {
         save()
     }
 
+    // MARK: The morning brief
+
+    /// Whether the brief is on, and its time in minutes after local midnight.
+    public func morningBrief() -> (on: Bool, at: Int) {
+        Self.morningBrief(defaults)
+    }
+
+    public nonisolated static func morningBrief(_ defaults: UserDefaults) -> (on: Bool, at: Int) {
+        let at = defaults.object(forKey: morningBriefAtKey) as? Int ?? morningBriefDefault
+        return (defaults.object(forKey: morningBriefKey) as? Bool ?? true, (0..<(24 * 60)).contains(at) ? at : morningBriefDefault)
+    }
+
+    /// Whether the brief is due now: today's not sent, its time has come, and it's still within four hours of it.
+    private func briefDue(_ now: Date) -> Bool {
+        let brief = morningBrief()
+        guard on, brief.on, state.lastBrief != state.day else { return false }
+        let minute = minuteOfDay(now)
+        guard minute >= brief.at else { return false }
+        if minute >= brief.at + Self.briefWindow {
+            // Missed (the computer was asleep, Hench busy all morning): not this late; tomorrow's comes on time.
+            state.lastBrief = state.day
+            save()
+            return false
+        }
+        return true
+    }
+
     // MARK: Looking
 
     /// One look: a follow-up due, or new mail gathered long enough, gets a turn of its own, when Hench is free.
@@ -198,17 +242,19 @@ public actor ProactiveEngine {
         await run(work, at: now)
     }
 
-    /// What to do now, if anything: follow-ups first, then mail.
+    /// What to do now, if anything: work they asked for first, then follow-ups, the brief, and mail.
     private func nextWork(now: Date, settled: Bool, quiet: Bool) async -> Work? {
         var due = await followUps.due(now)
         if !on {
-            // Hench's own checks need "Text me first": those due are dropped. Reminders they asked for still go.
+            // Hench's own checks need "Text me first": those due are dropped. What they asked for still goes on.
             let checks = due.filter { $0.kind == .check }
             if !checks.isEmpty { await followUps.remove(Set(checks.map(\.id))) }
-            due = due.filter { $0.kind == .reminder }
+            due = due.filter { $0.kind != .check }
         }
+        if let task = due.first(where: { $0.kind == .task }) { return .task(task) }
         let ready = due.filter { $0.kind == .reminder || (settled && !quiet) }
         if !ready.isEmpty { return .followUps(ready) }
+        if settled, briefDue(now) { return .brief }
 
         guard on, !state.mail.isEmpty, let since = state.mailSince else { return nil }
         if state.mailTexts >= rules.mailTextsPerDay {
@@ -228,8 +274,25 @@ public actor ProactiveEngine {
     }
 
     private func run(_ work: Work, at start: Date) async {
+        if case .task(let item) = work {
+            await startWork(item, now: start)
+            return
+        }
         let end = await coordinator.proactiveTurn(request(for: work, now: start), tools: Self.tools)
         switch (work, end) {
+        case (.task, _):
+            break
+        case (.brief, .busy), (.brief, .interrupted):
+            // The person came first: the brief waits for the next look.
+            break
+        case (.brief, .answered(let answer)):
+            state.lastBrief = state.day
+            save()
+            if let text = Self.textToSend(answer) { await post(text) }
+        case (.brief, .failed(let reason)):
+            state.lastBrief = state.day
+            save()
+            log.error("The morning brief failed: \(reason, privacy: .public)")
         case (.mail(let messages, let since), .busy), (.mail(let messages, let since), .interrupted):
             // The person came first: the same mail waits for the next look.
             let later = Set(state.mail.map(\.id))
@@ -248,7 +311,16 @@ public actor ProactiveEngine {
             save()
             log.error("A turn about \(messages.count) new messages failed: \(reason, privacy: .public)")
         case (.followUps(let items), .answered(let answer)):
-            await followUps.remove(Set(items.map(\.id)))
+            if let action = Self.action(answer), let watch = items.first(where: { $0.kind == .watch && $0.then != nil }) {
+                // Time to do what they asked: the watch is over, and the work waits for Hench to be free.
+                let others = Set(items.map(\.id)).subtracting([watch.id])
+                await followUps.advance(others, now: start)
+                await followUps.remove([watch.id])
+                await queueWork(for: watch, saying: action, now: start)
+                await remind(items)
+                return
+            }
+            await followUps.advance(Set(items.map(\.id)), now: start)
             if let text = Self.textToSend(answer) {
                 await post(text)
             } else {
@@ -256,9 +328,49 @@ public actor ProactiveEngine {
             }
         case (.followUps(let items), .failed(let reason)):
             log.error("A turn about \(items.count) follow-ups failed: \(reason, privacy: .public)")
-            await followUps.remove(Set(items.map(\.id)))
+            await followUps.advance(Set(items.map(\.id)), now: start)
             await remind(items)
         }
+    }
+
+    /// Work they asked for, now: Hench says what it's doing and starts on it in the main thread. While it is busy, the
+    /// work stays due and is tried at the next look.
+    private func startWork(_ item: FollowUp, now: Date) async {
+        let request = """
+        [From Hench, not from them: they asked you (\(FollowUpTime.phrase(item.createdAt, now: now, timeZone: rules.timeZone))) to \
+        do this now: \(item.about)
+        Do it, as you would if they had just asked, then tell them in a line or two what you did. Anything risky still \
+        waits for their approval.]
+        """
+        do {
+            guard try await coordinator.startOwnWork(request, announce: item.announcement ?? "Doing what you asked: \(item.about)") else { return }
+            await followUps.remove([item.id])
+        } catch {
+            // Claude isn't ready: tell them, rather than leave it undone without a word.
+            log.error("Could not start work they asked for: \(String(describing: error), privacy: .public)")
+            await followUps.remove([item.id])
+            await post("I couldn't do what you asked for now (\(item.about)): \((error as? LinkError)?.message ?? "Claude isn't ready").")
+        }
+    }
+
+    /// A watch came to what they asked for: its `then` becomes work due now.
+    private func queueWork(for watch: FollowUp, saying line: String, now: Date) async {
+        let about = "\(watch.then ?? watch.about) (they asked for this when: \(watch.about))"
+        do {
+            var item = try await followUps.schedule(at: now, about: String(about.prefix(1000)), kind: .task, now: watch.createdAt)
+            item.announcement = line
+            await followUps.replace(item)
+        } catch {
+            await post(line)
+        }
+    }
+
+    /// What a check said to do, if it answered `[do]`: the line for them that follows it (or a plain one).
+    static func action(_ answer: String) -> String? {
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.lowercased().hasPrefix(doIt) else { return nil }
+        let line = text.dropFirst(doIt.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? "On it." : line
     }
 
     /// A reminder they asked for always reaches them: plainly, when the planner didn't write it.
@@ -288,9 +400,13 @@ public actor ProactiveEngine {
 
     // MARK: Time
 
-    func isQuiet(_ date: Date) -> Bool {
+    func minuteOfDay(_ date: Date) -> Int {
         let parts = FollowUpTime.calendar(rules.timeZone).dateComponents([.hour, .minute], from: date)
-        let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    func isQuiet(_ date: Date) -> Bool {
+        let minute = minuteOfDay(date)
         let from = rules.quietFrom, until = rules.quietUntil
         if from == until { return false }
         return from < until ? (minute >= from && minute < until) : (minute >= from || minute < until)
@@ -322,9 +438,24 @@ public actor ProactiveEngine {
         let zone = rules.timeZone
         let limits = """
         Don't send, reply, buy, delete or change anything now, and don't use their apps: if something needs doing, ask \
-        them in your text, and do it when they answer.
+        them in your text, and do it when they answer. You may save an email draft (email_draft) for them to look over, \
+        and say so.
         """
         switch work {
+        case .task:
+            return ""
+        case .brief:
+            let at = morningBrief().at
+            return """
+            [From Hench, not from them: it's time for their morning brief (each day at \(String(format: "%d:%02d", at / 60, at % 60))).
+            Look at what today holds: their calendar today (calendar_events), email from the last day that needs them, \
+            not newsletters, receipts or notifications (email_search, email_read), reminders due today or overdue \
+            (reminders_list), and what you're watching or following up on for them (follow_up list). If their mail shows \
+            a bill or renewal due soon, or a flight today or tomorrow, say so. Where a reply is plainly needed, you may \
+            draft it (email_draft) and offer to send it.
+            Answer with the brief: a few short lines, the most important first, in your voice; they see only that. \
+            Leave out what doesn't need them. If there's truly nothing worth saying, answer exactly \(Self.quiet). \(limits)]
+            """
         case .mail(let all, _):
             let shown = all.suffix(Self.mailPerTurn)
             var lines = ["[From Hench, not from them: new email came in, oldest first."]
@@ -350,17 +481,42 @@ public actor ProactiveEngine {
             for item in items {
                 let set = FollowUpTime.phrase(item.createdAt, now: now, timeZone: zone)
                 let due = FollowUpTime.phrase(item.at, now: now, timeZone: zone)
-                lines.append(item.kind == .reminder
-                    ? "- A reminder they asked for (set \(set), for \(due)): \(item.about)"
-                    : "- Something you said you'd check back on (set \(set), for \(due)): \(item.about)")
+                switch item.kind {
+                case .reminder:
+                    lines.append("- A reminder they asked for (set \(set), for \(due)): \(item.about)")
+                case .check, .task:
+                    lines.append("- Something you said you'd check back on (set \(set), for \(due)): \(item.about)")
+                case .watch:
+                    var line = "- Something they asked you to watch for (since \(set)"
+                    if let every = item.every { line += ", checked every \(FollowUpTime.span(every))" }
+                    if let until = item.until { line += ", until \(FollowUpTime.phrase(until, now: now, timeZone: zone))" }
+                    line += "; id \(item.id)): \(item.about)"
+                    if let then = item.then { line += "\n  When it's time, they asked you to: \(then)" }
+                    if item.isLastCheck { line += "\n  This is its last check." }
+                    lines.append(line)
+                }
             }
             let checks = items.contains { $0.kind == .check }, reminders = items.contains { $0.kind == .reminder }
+            let watches = items.filter { $0.kind == .watch }
+            let lastWatch = watches.contains { $0.isLastCheck }
             var ask = "\nAnswer with the text to send them: short, in your voice; they see only that."
             if reminders { ask += " Remind them, with anything useful you know." }
-            if checks {
-                ask += " For a check, look first (their email, your memory, the web); leave it out if it turns up nothing worth telling them"
-                ask += reminders ? "." : ", and if so answer exactly \(Self.quiet)."
+            if checks { ask += " For a check, look first (their email, your memory, the web); leave it out if it turns up nothing worth telling them." }
+            if !watches.isEmpty {
+                ask += """
+                 For a watch, check it now: their email, your memory, the web (web search, or web_open and web_read in \
+                Hench's browser). If it has happened, tell them, and end the watch: follow_up cancel with its id. If not \
+                yet, leave it out\(lastWatch ? ", unless it's the last check: then tell them how it stands and ask what they'd like to do" : "").
+                """
+                if watches.contains(where: { $0.then != nil }) {
+                    ask += """
+                     If it's time to do what they asked you to (it has happened, or the time they gave has come), answer \
+                    \(Self.doIt) and then a line for them saying what you're about to do: Hench starts on it right after, \
+                    with everything you can do in a conversation with them.
+                    """
+                }
             }
+            if !reminders && !lastWatch { ask += " If none of it is worth telling them now, answer exactly \(Self.quiet)." }
             lines.append(ask + " " + limits + "]")
             return lines.joined(separator: "\n")
         }

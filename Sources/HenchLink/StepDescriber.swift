@@ -174,6 +174,15 @@ public struct StepDescriber: Sendable {
         case FollowUpOperation.name:
             let title = Self.followUpTitle(input, now: Date())
             return Step(title: title, detail: input["about"]?.stringValue.map { Self.trim($0, 80) }, app: nil, windowID: nil, foldKey: nil)
+        case MorningBriefOperation.name:
+            switch input["action"]?.stringValue {
+            case "on": return step("Morning brief on")
+            case "off": return step("Morning brief off")
+            case "set":
+                let at = input["at"]?.stringValue.flatMap(MorningBriefOperation.minuteOfDay).map(MorningBriefOperation.clock)
+                return step(at.map { "Morning brief at \($0)" } ?? "Morning brief moved")
+            default: return step("Checking the morning brief")
+            }
         case PhoneOperations.timer, PhoneOperations.alarm, PhoneOperations.location, PhoneOperations.open, "weather", "maps_search",
              "maps_directions":
             return Self.describeAway(name, input, now: Date())
@@ -322,15 +331,24 @@ public struct StepDescriber: Sendable {
         return "Alarm set for \(time) \(days)"
     }
 
-    /// "Reminder set for Friday 9:00", "Follow-up set for tomorrow 9:00", "Checking follow-ups", "Reminder cancelled".
+    /// "Reminder set for Friday 9:00", "Follow-up set for tomorrow 9:00", "Set for tomorrow 9:00", "Watching: the price
+    /// of the headphones", "Checking follow-ups", "Reminder cancelled".
     static func followUpTitle(_ input: JSONValue, now: Date, timeZone: TimeZone = .autoupdatingCurrent) -> String {
         switch input["action"]?.stringValue {
         case "list": return "Checking follow-ups"
         case "cancel": return "Reminder cancelled"
         default:
-            let what = input["kind"]?.stringValue == "check" ? "Follow-up" : "Reminder"
-            guard let at = input["at"]?.stringValue.flatMap({ FollowUpTime.parse($0, now: now, timeZone: timeZone) }) else { return "\(what) set" }
-            return "\(what) set for \(FollowUpTime.phrase(at, now: now, timeZone: timeZone))"
+            let kind = input["kind"]?.stringValue
+            if kind == "watch" {
+                let about = input["about"]?.stringValue.map { trim($0, 40) }
+                return about.map { "Watching: \($0)" } ?? "Watching for it"
+            }
+            let what = kind == "check" ? "Follow-up" : kind == "task" ? "Set" : "Reminder"
+            guard let at = input["at"]?.stringValue.flatMap({ FollowUpTime.parse($0, now: now, timeZone: timeZone) }) else {
+                return kind == "task" ? "Set for later" : "\(what) set"
+            }
+            return kind == "task" ? "Set for \(FollowUpTime.phrase(at, now: now, timeZone: timeZone))"
+                                  : "\(what) set for \(FollowUpTime.phrase(at, now: now, timeZone: timeZone))"
         }
     }
 
