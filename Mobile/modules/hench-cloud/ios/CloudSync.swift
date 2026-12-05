@@ -327,10 +327,13 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
         .operationCancelled, .requestRateLimited:
         // The engine tries these again itself.
         break
-      case .batchRequestFailed, .accountTemporarilyUnavailable, .serverResponseLost, .internalError
-      where resend(id.recordName):
+      case .batchRequestFailed where resend(id.recordName),
+        .accountTemporarilyUnavailable where resend(id.recordName),
+        .serverResponseLost where resend(id.recordName),
+        .internalError where resend(id.recordName):
         // Turned away for a moment (another record in its batch failed, or iCloud wasn't ready right after the
-        // iPhone was unlocked): sent again, a few times at most.
+        // iPhone was unlocked): sent again, a few times at most. (A `where` binds to one pattern only, so each has
+        // its own: one after the list would cap only the last.)
         retry.append(.saveRecord(id))
       default:
         forgetSignIn(id.recordName)

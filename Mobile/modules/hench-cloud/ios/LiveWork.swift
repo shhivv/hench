@@ -83,7 +83,8 @@ final class LiveWork: @unchecked Sendable {
           Date().timeIntervalSince(at) < 120, enabled
         else { return }
         state = HenchWorkAttributes.ContentState(status: "running", line: title, app: app, steps: 0, approval: nil)
-        start(task: task, mac: mac, state: state!)
+        // Not shown (not allowed, or iOS said no): nothing is kept, so the next step tries again.
+        guard start(task: task, mac: mac, state: state!) else { return }
       }
       guard var state else { return }
       if app != nil, stepsSeen[task, default: []].insert(id).inserted { state.steps += 1 }
@@ -179,7 +180,9 @@ final class LiveWork: @unchecked Sendable {
     return activity.content.state
   }
 
-  private func start(task: String, mac: String, state: HenchWorkAttributes.ContentState) {
+  /// Shows one for `task`. Returns whether iOS took it.
+  @discardableResult
+  private func start(task: String, mac: String, state: HenchWorkAttributes.ContentState) -> Bool {
     // One at a time, as the computer works on one task at a time: any other (ended a moment ago, or whose end
     // wasn't heard) gives way at once.
     for other in Activity<HenchWorkAttributes>.activities where other.attributes.task != task {
@@ -191,8 +194,10 @@ final class LiveWork: @unchecked Sendable {
     do {
       _ = try Activity.request(attributes: attributes, content: content(state), pushType: nil)
       states[task] = state
+      return true
     } catch {
       // Not allowed, or the app isn't in front: the conversation still shows it.
+      return false
     }
   }
 
