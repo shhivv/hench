@@ -5,6 +5,17 @@ Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`, App Stor
 https://hench-eight.vercel.app (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`) until
 usehench.com is bought.
 
+## Where it stands
+
+- 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
+  the external group **Public Beta**. Its public link, live once Apple approves the build:
+  https://testflight.apple.com/join/cQtjvKzJ (no tester limit, feedback on).
+- App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
+  through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
+  page and submit.
+- Upload: `xcodebuild -exportArchive` with `method` `app-store-connect` and `destination` `upload` needs Xcode
+  signed in to the team (Xcode › Settings › Accounts).
+
 ## App information
 
 - **Name:** Hench: Personal Concierge
