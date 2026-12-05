@@ -48,8 +48,7 @@ function lookFor(setup: CloudSetup): Look {
 }
 
 /**
- * Setting up, in the conversation, under Hench's first message, while there's no computer yet (the demo answers what
- * they text meanwhile): first that what they text goes to Claude, by Anthropic, then the computer Hench works on,
+ * Setting up from the demo (chosen on Set Up), under Hench's first message in the conversation: first that what they text goes to Claude, by Anthropic, then the computer Hench works on,
  * found through their Apple ID (docs/hench-cloud.md). A code to scan is the Connect screen.
  */
 export function SetupCards() {

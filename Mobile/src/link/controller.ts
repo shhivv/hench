@@ -108,7 +108,7 @@ class LinkController {
     void keepNotificationsCurrent();
     const saved = await loadPairing();
     if (!saved) {
-      await this.startSetup();
+      set({ phase: 'unpaired' });
       return;
     }
     this.token = saved.token;
@@ -131,7 +131,7 @@ class LinkController {
         () => generation !== this.generation,
       );
     } catch (error) {
-      if (fromDemo) void this.startSetup();
+      if (fromDemo) void this.resumeDemo();
       throw explainPairingError(error, offer.macName);
     }
     try {
@@ -158,7 +158,7 @@ class LinkController {
       return mac;
     } catch (error) {
       connection.close('pairing failed');
-      if (fromDemo) void this.startSetup();
+      if (fromDemo) void this.resumeDemo();
       throw explainPairingError(error, offer.macName);
     }
   }
@@ -180,7 +180,7 @@ class LinkController {
       await connection.hello(previous?.device_id ?? id, previous?.demo ? '' : (this.token ?? ''), appVersion());
     } catch (error) {
       // The demo carries on (its conversation too) until a computer is set up.
-      if (previous?.demo) void this.startSetup();
+      if (previous?.demo) void this.resumeDemo();
       throw explainCloudError(error, found.name);
     }
     // Already paired with this Mac (by its code): keep the local-network credential.
@@ -231,11 +231,8 @@ class LinkController {
     return mac;
   }
 
-  /**
-   * No computer yet: the conversation, where Hench sets them up (`ui/setup/SetupCards.tsx`) and the demo answers
-   * meanwhile. Only if the demo can't start is it `unpaired`: the conversation then shows setting up with nothing to text.
-   */
-  private async startSetup() {
+  /** Setting up a computer from the demo failed: the demo carries on, or, if it can't, it's back to Set Up. */
+  private async resumeDemo() {
     try {
       await this.startDemo();
     } catch {
@@ -261,8 +258,8 @@ class LinkController {
         void startCloudActions();
         void this.connect();
       } else {
-        // Starting over: the demo afresh.
-        await this.startSetup();
+        // Leaving the demo: back to Set Up.
+        set({ ...initialData, mac: null, phase: 'unpaired' });
       }
       return;
     }
@@ -275,7 +272,6 @@ class LinkController {
     cloud.setShareTarget(null);
     cloud.endLiveWork();
     set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });
-    await this.startSetup();
   }
 
   // MARK: Requests

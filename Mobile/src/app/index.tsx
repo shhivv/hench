@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { Redirect, router, Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,10 +19,10 @@ const GREETING = [
   'I’ll look things up, keep track of what matters to you, handle your email, and take care of things on your computer. I’ll always check with you before I send, buy or delete anything.',
 ];
 
-/** Before there's a computer: Hench sets them up itself, in the conversation, and the demo answers meanwhile. */
-const SETUP_GREETING = [
+/** The demo (chosen on Set Up): Hench without a computer, with setting one up under its first message. */
+const DEMO_GREETING = [
   'Hi, I’m Hench, your personal concierge. Text me whatever you need, and I’ll take care of it, on your Mac when it has to be.',
-  'Let’s get you set up. Until then, try me: I’ll answer as a demo.',
+  'This is a demo, so nothing here is real. Try me, and set up your Mac below when you’re ready.',
 ];
 
 /** What the demo knows (link/demo.ts). */
@@ -34,14 +34,16 @@ const DEMO_SUGGESTIONS: Suggestion[] = [
 ];
 
 /**
- * The conversation with Hench: one ongoing thread, like texting a person in Messages. It's the first screen too: with
- * no computer yet, Hench sets them up in it.
+ * The conversation with Hench: one ongoing thread, like texting a person in Messages. With no computer yet, Set Up
+ * (`connect.tsx`) comes first; in the demo, setting one up is under Hench's first message.
  */
 export default function Conversation() {
   const phase = useLink((state) => state.phase);
-  const settingUp = useLink((state) => state.mac === null || state.mac.demo === true);
+  const paired = useLink((state) => state.mac !== null);
+  const demo = useLink((state) => state.mac?.demo === true);
 
   if (phase === 'booting') return null;
+  if (phase === 'unpaired' || !paired) return <Redirect href="/connect" />;
 
   return (
     <>
@@ -49,9 +51,9 @@ export default function Conversation() {
       <ChatView
         threadId={MAIN_THREAD_ID}
         placeholder="Message"
-        greeting={settingUp ? SETUP_GREETING : GREETING}
-        intro={settingUp ? <SetupCards /> : undefined}
-        suggestions={settingUp ? DEMO_SUGGESTIONS : undefined}
+        greeting={demo ? DEMO_GREETING : GREETING}
+        intro={demo ? <SetupCards /> : undefined}
+        suggestions={demo ? DEMO_SUGGESTIONS : undefined}
         header={<HenchHeader />}
       />
     </>
