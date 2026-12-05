@@ -4,7 +4,7 @@
 const path = require('path');
 const { withDangerousMod, withXcodeProject } = require('expo/config-plugins');
 
-const { addExtensionTarget, extensionInfoPlist, writeExtensionFolder } = require('./extensionTarget');
+const { APP_GROUP_DEFAULTS, addExtensionTarget, extensionInfoPlist, writeExtensionFolder } = require('./extensionTarget');
 
 const NAME = 'HenchShare';
 const SOURCES = [path.join(__dirname, 'hench-share', 'ShareViewController.swift')];
@@ -47,6 +47,8 @@ function withHenchShare(config) {
           },
         }),
         entitlements,
+        // It reads which Mac to send to from the app group.
+        privacy: [APP_GROUP_DEFAULTS],
       });
       return modConfig;
     },

@@ -40,6 +40,7 @@ import {
   savePairing,
   type MacRecord,
 } from './vault';
+import { withdraw } from '@/state/consent';
 import { photoData, preparePhoto, type Photo } from '@/state/photos';
 
 const HEARTBEAT_MS = 20_000;
@@ -242,7 +243,9 @@ class LinkController {
 
   /**
    * Forgets the pairing: asks the Mac to forget this iPhone too (when it can be reached; otherwise it stays listed on the
-   * Mac until removed there), closes the connection and deletes the Mac's record and the token.
+   * Mac until removed there), closes the connection and deletes the Mac's record and the token. The agreement to send
+   * what they text to Claude goes with it, so Set Up asks again before connecting (the privacy policy's way to take it
+   * back).
    */
   async forget() {
     if (get().mac?.demo) {
@@ -269,6 +272,7 @@ class LinkController {
     this.stop();
     this.token = null;
     await forgetPairing();
+    await withdraw();
     cloud.setShareTarget(null);
     cloud.endLiveWork();
     set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });

@@ -539,7 +539,7 @@ function NoComputerYet({ colors, onDemo }: { colors: Palette; onDemo: () => void
         <Pressable onPress={() => void Linking.openURL(SITE_URL)} accessibilityRole="link" hitSlop={8}>
           {({ pressed }) => (
             <Text style={[type.footnote, styles.bold, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
-              About Hench for Mac
+              Get Hench for Mac
             </Text>
           )}
         </Pressable>

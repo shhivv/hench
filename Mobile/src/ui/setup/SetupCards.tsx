@@ -221,7 +221,7 @@ function ComputerCard() {
           <Links
             colors={colors}
             links={[
-              { label: 'About Hench for Mac', onPress: () => void Linking.openURL(SITE_URL), role: 'link' },
+              { label: 'Get Hench for Mac', onPress: () => void Linking.openURL(SITE_URL), role: 'link' },
               { label: 'Scan a Code', onPress: scan },
             ]}
           />
@@ -252,7 +252,7 @@ function ComputerCard() {
           </View>
           <Links
             colors={colors}
-            links={[{ label: 'About Hench for Mac', onPress: () => void Linking.openURL(SITE_URL), role: 'link' }]}
+            links={[{ label: 'Get Hench for Mac', onPress: () => void Linking.openURL(SITE_URL), role: 'link' }]}
           />
         </>
       ) : (

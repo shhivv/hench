@@ -4,15 +4,29 @@
 const fs = require('fs');
 const path = require('path');
 
+/** The privacy manifest's name, which has to be the same in every bundle. */
+const PRIVACY_MANIFEST = 'PrivacyInfo.xcprivacy';
+
+/** Reading the defaults the app shares with its extensions (the app group): a reason Apple asks for. */
+const APP_GROUP_DEFAULTS = {
+  NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+  NSPrivacyAccessedAPITypeReasons: ['1C8F.1'],
+};
+
 /**
- * Writes the extension's folder under the generated `ios/`: `sources` (absolute paths) copied in, and its Info.plist
- * and entitlements (when given) written out.
+ * Writes the extension's folder under the generated `ios/`: `sources` (absolute paths) copied in, and its Info.plist,
+ * privacy manifest (`privacy`: the required-reason APIs it uses, none by default) and entitlements (when given)
+ * written out.
  */
-function writeExtensionFolder(platformProjectRoot, { name, sources, infoPlist, entitlements }) {
+function writeExtensionFolder(platformProjectRoot, { name, sources, infoPlist, entitlements, privacy = [] }) {
   const dir = path.join(platformProjectRoot, name);
   fs.mkdirSync(dir, { recursive: true });
   for (const source of sources) fs.copyFileSync(source, path.join(dir, path.basename(source)));
   fs.writeFileSync(path.join(dir, `${name}-Info.plist`), plist(infoPlist));
+  fs.writeFileSync(
+    path.join(dir, PRIVACY_MANIFEST),
+    plist({ NSPrivacyAccessedAPITypes: privacy, NSPrivacyCollectedDataTypes: [], NSPrivacyTracking: false }),
+  );
   if (entitlements) fs.writeFileSync(path.join(dir, `${name}.entitlements`), plist(entitlements));
 }
 
@@ -43,7 +57,7 @@ function addExtensionTarget(
   // An app extension: embedded in the app's PlugIns, and built before it.
   const target = project.addTarget(name, 'app_extension', name, bundleId);
   project.addBuildPhase(swiftFiles, 'PBXSourcesBuildPhase', 'Sources', target.uuid);
-  project.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
+  const resources = project.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
   project.addBuildPhase([], 'PBXFrameworksBuildPhase', 'Frameworks', target.uuid);
 
   const configurations = project.pbxXCBuildConfigurationSection();
@@ -66,6 +80,22 @@ function addExtensionTarget(
     if (settings.GCC_PREPROCESSOR_DEFINITIONS) settings.SWIFT_OPTIMIZATION_LEVEL = '"-Onone"';
   }
   if (team) project.addTargetAttribute('DevelopmentTeam', team, target);
+
+  // The privacy manifest, in the extension's resources. Added by hand: the library finds files by name, so every
+  // extension's PrivacyInfo.xcprivacy would be the first one's.
+  const fileRef = project.generateUuid();
+  const buildFile = project.generateUuid();
+  objects.PBXFileReference[fileRef] = {
+    isa: 'PBXFileReference',
+    lastKnownFileType: 'text.xml',
+    path: PRIVACY_MANIFEST,
+    sourceTree: '"<group>"',
+  };
+  objects.PBXFileReference[`${fileRef}_comment`] = PRIVACY_MANIFEST;
+  objects.PBXBuildFile[buildFile] = { isa: 'PBXBuildFile', fileRef, fileRef_comment: PRIVACY_MANIFEST };
+  objects.PBXBuildFile[`${buildFile}_comment`] = `${PRIVACY_MANIFEST} in Resources`;
+  group.pbxGroup.children.push({ value: fileRef, comment: PRIVACY_MANIFEST });
+  resources.buildPhase.files.push({ value: buildFile, comment: `${PRIVACY_MANIFEST} in Resources` });
 
   // The library leaves unset properties as `undefined`, which it writes out literally (an `explicitFileType` of
   // "undefined" would stop Xcode compiling the Swift file).
@@ -120,4 +150,4 @@ function plist(value) {
   );
 }
 
-module.exports = { addExtensionTarget, extensionInfoPlist, plist, writeExtensionFolder };
+module.exports = { APP_GROUP_DEFAULTS, addExtensionTarget, extensionInfoPlist, plist, writeExtensionFolder };

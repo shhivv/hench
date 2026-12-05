@@ -13,7 +13,7 @@
       "supportsTablet": false,
       "icon": "./assets/Hench.icon",
       "infoPlist": {
-        "NSCameraUsageDescription": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
+        "NSCameraUsageDescription": "Hench uses the camera only to scan the setup code your Mac shows.",
         "NSLocalNetworkUsageDescription": "Hench connects to your computer on this network.",
         "NSFaceIDUsageDescription": "Hench asks for Face ID before it buys or deletes anything for you.",
         "NSAlarmKitUsageDescription": "Hench sets timers and alarms when you ask it to.",
@@ -47,6 +47,14 @@
           "group.com.getaero.app.mobile"
         ],
         "aps-environment": "development"
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1", "1C8F.1"]
+          }
+        ]
       }
     },
     "plugins": [
@@ -64,14 +72,14 @@
         "expo-image-picker",
         {
           "photosPermission": "Hench opens your photos when you choose one to send it.",
-          "cameraPermission": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
+          "cameraPermission": "Hench uses the camera only to scan the setup code your Mac shows.",
           "microphonePermission": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Hench uses the camera to scan the code your computer shows, and to take photos you send it.",
+          "cameraPermission": "Hench uses the camera only to scan the setup code your Mac shows.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

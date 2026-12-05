@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { IOSConfig, withDangerousMod, withInfoPlist, withXcodeProject } = require('expo/config-plugins');
 
-const { addExtensionTarget, extensionInfoPlist, writeExtensionFolder } = require('./extensionTarget');
+const { APP_GROUP_DEFAULTS, addExtensionTarget, extensionInfoPlist, writeExtensionFolder } = require('./extensionTarget');
 
 const NAME = 'HenchAlarms';
 const LIVE = path.join(__dirname, 'hench-live');
@@ -41,6 +41,8 @@ function withHenchAlarms(config) {
         name: NAME,
         sources: SOURCES,
         infoPlist: extensionInfoPlist(modConfig, { NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' }),
+        // Answering from the Live Activity (AnswerHenchIntent) reads which Mac it is from the app group.
+        privacy: [APP_GROUP_DEFAULTS],
       });
       const appFolder = path.join(root, modConfig.modRequest.projectName);
       for (const source of SHARED_WITH_APP) fs.copyFileSync(source, path.join(appFolder, path.basename(source)));

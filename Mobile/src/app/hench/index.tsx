@@ -1,12 +1,13 @@
 import * as Device from 'expo-device';
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { accessRows, openSettings, refreshAccess, requestAccess, useAccess, type AccessRow, type Capability } from '@/device/access';
 import { link } from '@/link/controller';
 import type { ThreadSummary } from '@/link/protocol';
 import { appVersion } from '@/link/vault';
+import { PRIVACY_URL, SITE_URL } from '@/state/consent';
 import { isMainThread } from '@/state/events';
 import { useMacAway, useMissingPermissions, useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
@@ -209,6 +210,13 @@ export default function HenchDetails() {
 
       <View style={styles.section}>
         <View style={[styles.group, { backgroundColor: colors.card }]}>
+          <LinkRow label="Hench for Mac" url={SITE_URL} colors={colors} />
+          <LinkRow label="Privacy Policy" url={PRIVACY_URL} colors={colors} last />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <View style={[styles.group, { backgroundColor: colors.card }]}>
           <Pressable
             onPress={forget}
             accessibilityRole="button"
@@ -244,6 +252,24 @@ function Section({
       <View style={[styles.group, { backgroundColor: colors.card }]}>{children}</View>
       {footer ? <Text style={[type.footnote, styles.footer, { color: colors.secondaryLabel }]}>{footer}</Text> : null}
     </View>
+  );
+}
+
+/** A page on Hench's site, opened in Safari. */
+function LinkRow({ label, url, colors, last }: { label: string; url: string; colors: Palette; last?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => void Linking.openURL(url).catch(() => undefined)}
+      accessibilityRole="link"
+      style={({ pressed }) => [
+        styles.row,
+        { opacity: pressed ? 0.5 : 1 },
+        !last && { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
+      ]}
+    >
+      <Text style={[type.body, styles.rowLabel, { color: colors.label }]}>{label}</Text>
+      <Icon name="chevron.right" size={12} weight="semibold" color={colors.tertiaryLabel} />
+    </Pressable>
   );
 }
 

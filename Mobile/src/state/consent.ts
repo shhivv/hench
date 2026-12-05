@@ -29,3 +29,9 @@ export async function agree(): Promise<void> {
   agreed = true;
   await SecureStore.setItemAsync(KEY, new Date().toISOString(), OPTIONS).catch(() => undefined);
 }
+
+/** Takes it back (Forget This iPhone): Set Up asks again before this iPhone connects to a computer. */
+export async function withdraw(): Promise<void> {
+  agreed = false;
+  await SecureStore.deleteItemAsync(KEY, OPTIONS).catch(() => undefined);
+}
