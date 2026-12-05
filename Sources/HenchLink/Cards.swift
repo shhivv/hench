@@ -153,8 +153,9 @@ public enum CardOperation {
         registry.register(OperationSpec(
             name: name, title: "Show a card in the conversation",
             description: """
-            Shows details as a card in the conversation, drawn on their phone: clearer than text for a flight, the \
-            weather, a place or an event. One card per flight, place or event (up to 6 a turn). Fill in what you know \
+            Shows details as a card in the conversation, drawn on their phone: use it whenever your reply gives a \
+            flight, the weather, a place or an event, every time, also when checking again. One card per flight, place \
+            or event (up to 6 a turn). Fill in what you know \
             from what you found; never invent a gate, a time or a rating. Then reply in a line or two with only what \
             matters beyond the card: don't repeat its details. Fields by kind:
             flight: a flight they're taking, or one option from a flight search (a card for each option you'd mention, \

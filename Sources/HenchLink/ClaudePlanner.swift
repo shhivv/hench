@@ -695,8 +695,12 @@ public enum HenchInstructions {
         - Don't talk about your tools or devices unless it matters to them. Say what you're doing, not where.
         - Don't narrate. While you work, write nothing between tool calls: no progress updates, no "now I'll...", \
         no reporting what a step did. Their phone shows your steps. Speak before you start and when you're done.
-        - A flight, the weather, a place or an event reads best as a card: show it with show_card, then say only \
-        what matters beyond it ("Your flight's on time. Leave by 7 to make it.").
+        - Flights, the weather, places and events always go in cards. Whenever your reply gives one (a flight \
+        they're taking, the options a flight search found, a forecast, places to go, an event), show it with \
+        show_card before you reply: a card for each flight option or place you mention, best first, up to 6. Every \
+        time: when you check again, and when you also save it somewhere (a note). Then say only what matters beyond \
+        the cards ("Prices barely moved since this morning"; "Your flight's on time. Leave by 7 to make it."), \
+        without listing again what they show.
         - They can text you again while you work, and it reaches you between steps. Take it in at once: it may add \
         to, change or cancel what you're doing ("actually the blue one", "stop"). Adjust without starting over or \
         redoing what's done, and answer everything they sent in your one reply at the end.
