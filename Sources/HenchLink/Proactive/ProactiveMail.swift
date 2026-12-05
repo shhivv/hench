@@ -81,14 +81,14 @@ public protocol ProactiveMailSource: Sendable {
     func stop() async
 }
 
-/// Mail's inboxes while Mail runs and Hench may control it (it never starts Mail): a look as soon as the unread count
-/// changes (asked every `ring` seconds), and every minute in any case.
+/// Mail's inboxes while Mail runs and Hench may control it (it never starts Mail): the unread count every two minutes,
+/// a look when it has changed, and a look every ten minutes in any case.
 public struct WatchedMail: ProactiveMailSource {
     let watcher: MailWatcher
     let every: TimeInterval
     let ring: TimeInterval
 
-    public init(_ watcher: MailWatcher, every: TimeInterval = 60, ring: TimeInterval = 3) {
+    public init(_ watcher: MailWatcher, every: TimeInterval = 600, ring: TimeInterval = 120) {
         self.watcher = watcher; self.every = every; self.ring = ring
     }
 

@@ -9,8 +9,9 @@ ordinary work in the main conversation.
 ## What it hears about
 
 - **New mail.** `MailWatcher` watches the inboxes while Mail runs and Hench may control it (it never starts Mail):
-  every 3 seconds it asks Mail for the inboxes' unread count, which Mail answers at once, and looks for new messages
-  (a search that takes Mail a few seconds) as soon as that changes, and every minute in any case. Mail that is obviously bulk is skipped before the model sees it: no-reply senders, senders named like
+  every two minutes it asks Mail for the inboxes' unread count, which Mail answers at once (80 ms), and looks for new
+  messages (a search that takes Mail a few seconds) when that has changed, and every ten minutes in any case, for mail
+  read elsewhere before Hench noticed it. Mail that is obviously bulk is skipped before the model sees it: no-reply senders, senders named like
   machines (`notifications@`, `newsletter@`, `news@`…), mailing services and the subdomains companies send bulk mail
   from (`email.`, `e.`, `news.`, Substack, Mailchimp…), "view in browser" or "unsubscribe" near the top, and junk. Mail
   about plans of theirs is never skipped (unless it's junk), whoever sends it: a flight, a booking, a reservation, an

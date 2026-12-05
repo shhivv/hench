@@ -72,10 +72,10 @@ public actor MailWatcher {
         return (new, next)
     }
 
-    /// Looks every `interval` seconds until `stop`, and as soon as the inboxes' unread count changes, which it asks
-    /// Mail for every `ring` seconds (Mail answers that at once, where a look searches the inboxes for seconds): new
-    /// mail reaches `onNew` within seconds of Mail getting it. A failed look is logged and tried again next time.
-    public func start(every interval: TimeInterval = 60, ring: TimeInterval = 3,
+    /// Asks Mail for the inboxes' unread count every `ring` seconds (Mail answers that at once, where a look searches
+    /// the inboxes for seconds) and looks when it has changed, and every `interval` seconds in any case (for mail
+    /// read elsewhere before it was noticed), until `stop`. A failed look is logged and tried again next time.
+    public func start(every interval: TimeInterval = 600, ring: TimeInterval = 120,
                       onNew: @escaping @Sendable ([MailEnvelope]) async -> Void) {
         guard loop == nil else { return }
         let pause = max(0.5, min(ring, interval))
@@ -90,7 +90,7 @@ public actor MailWatcher {
                 if count != nil, !heard {
                     heard = true
                     let ms = Int(Date().timeIntervalSince(asked) * 1000)
-                    HostLog.logger("mail").info("Mail answers the unread count in \(ms, privacy: .public) ms: new mail is looked at as it comes")
+                    HostLog.logger("mail").info("Mail answers the unread count in \(ms, privacy: .public) ms")
                 }
                 let now = Date()
                 let due = lastLook.map { now.timeIntervalSince($0) >= interval } ?? true

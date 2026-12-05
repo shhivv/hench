@@ -29,8 +29,8 @@ public enum ProactiveTurnEnd: Equatable, Sendable {
 /// never makes the person wait: it runs only while Hench is free, and their message stops a turn of its own (the same
 /// news is tried again later).
 ///
-/// - New mail: what isn't obviously bulk is looked at within seconds of reaching Mail (what comes in together, in one
-///   turn); at most one such turn every 30 seconds, none in quiet hours (it waits for the morning), and at most six texts about mail a day.
+/// - New mail: what isn't obviously bulk is looked at within about two minutes of reaching Mail (what comes in
+///   together, in one turn); at most one such turn every 30 seconds, none in quiet hours (it waits for the morning), and at most six texts about mail a day.
 /// - Follow-ups: a reminder they asked for goes out at its time, in quiet hours too, and so does work they asked for at
 ///   a time (kind task); a check of Hench's own, and a watch's check, wait out quiet hours.
 /// - The morning brief: once a day at their time (8:00 unless they change it), what the day holds.
@@ -53,7 +53,7 @@ public actor ProactiveEngine {
         public var timeZone: TimeZone
 
         public init(quietFrom: Int = 22 * 60 + 30, quietUntil: Int = 7 * 60 + 30, mailBatch: TimeInterval = 5, mailGap: TimeInterval = 30,
-                    mailTextsPerDay: Int = 6, settle: TimeInterval = 15, lookEvery: TimeInterval = 2,
+                    mailTextsPerDay: Int = 6, settle: TimeInterval = 15, lookEvery: TimeInterval = 15,
                     timeZone: TimeZone = .autoupdatingCurrent) {
             self.quietFrom = quietFrom; self.quietUntil = quietUntil; self.mailBatch = mailBatch; self.mailGap = mailGap
             self.mailTextsPerDay = mailTextsPerDay; self.settle = settle; self.lookEvery = lookEvery; self.timeZone = timeZone
