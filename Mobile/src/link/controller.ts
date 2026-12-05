@@ -691,7 +691,10 @@ class LinkController {
         if (error instanceof LinkError && error.code === 'not_found') return null;
         throw error;
       });
-      if (status) set({ status });
+      if (status) {
+        set({ status });
+        cloud.settleLiveWork(status.running_task?.task_id ?? null);
+      }
       const threadIds = new Set([MAIN_THREAD_ID, ...this.viewers.keys()]);
       if (status?.running_task) threadIds.add(status.running_task.thread_id);
       await Promise.all([
@@ -870,6 +873,7 @@ class LinkController {
         break;
       case 'status':
         set({ status: push.status });
+        cloud.settleLiveWork(push.status.running_task?.task_id ?? null);
         break;
       case 'action':
         // Something to do on this iPhone, answered on the same connection.

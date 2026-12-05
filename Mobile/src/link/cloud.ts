@@ -212,6 +212,15 @@ class CloudCopy {
     }
   }
 
+  /** What the computer runs now, from its status: a Live Activity for any other task is over. */
+  settleLiveWork(running: string | null) {
+    try {
+      HenchCloud?.settleLiveWork(running);
+    } catch {
+      // A build without Live Activities.
+    }
+  }
+
   removeShared(id: string) {
     try {
       HenchCloud?.removeShared(id);

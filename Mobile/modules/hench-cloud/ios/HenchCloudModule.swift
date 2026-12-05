@@ -128,6 +128,11 @@ public class HenchCloudModule: Module {
     Function("endLiveWork") {
       LiveWork.shared.endAll()
     }
+
+    /// The task running on the computer now, from its status (`nil`: none): other tasks' Live Activities end.
+    Function("settleLiveWork") { (running: String?) in
+      LiveWork.shared.settle(running: running)
+    }
   }
 
   static func accountStatus() async -> String {

@@ -131,9 +131,12 @@ events: the app passes each pushed event (`liveEvents`), and the native sync pas
 in the background too, so it keeps up while the app is suspended as far as iCloud's pushes wake it. One starts only
 from a pushed event with the app in front (iOS allows no other way without a server), at the first `running` step on
 the computer (a step with an app, not a quiet or web one) in the last two minutes; a thread read again only updates
-or ends one, so old work never shows. The task's `done`, `failed` or `stopped` ends it with Hench's last words (or the
-summary, or the error), shown five minutes more. With no news for 15 minutes it says to open Hench. Forgetting the Mac
-or leaving the demo ends every one.
+or ends one, so old work never shows. The task's `done`, `failed` or `stopped` ends it with Hench's last words (or the summary, or the error), shown two
+minutes more on the Lock Screen. With no news for 15 minutes it says to open Hench. There is only ever one, as the
+computer works on one task at a time: starting one ends any other at once, and whenever the phone hears the Mac's
+status (connecting, coming to the front, a status push), it ends any for a task that isn't running (one started in
+the last 30 seconds is left, as the status may not know of it yet): a task whose end it missed while away. Forgetting
+the Mac or leaving the demo ends every one.
 
 An approval shows its title and detail. When the Mac takes iPhones through iCloud (`share.cloud`, under "Sharing to
 Hench") and it isn't a purchase or a deletion, Allow and Don't Allow answer it from there: `AnswerHenchIntent`, a

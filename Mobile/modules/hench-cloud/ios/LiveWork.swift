@@ -133,6 +133,21 @@ final class LiveWork: @unchecked Sendable {
     }
   }
 
+  /// What runs on the computer now (`nil`: nothing), as the Mac's status says: another task's activity is over,
+  /// though its end wasn't heard (the app was away), and goes. One just started is left a moment, as the status may
+  /// not know of it yet.
+  func settle(running: String?) {
+    lock.lock()
+    defer { lock.unlock() }
+    for activity in Activity<HenchWorkAttributes>.activities
+    where Self.showing(activity) && activity.attributes.task != running
+      && Date().timeIntervalSince(activity.attributes.startedAt) > 30 {
+      states[activity.attributes.task] = nil
+      ended.insert(activity.attributes.task)
+      Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+  }
+
   /// Ends every one: Hench was forgotten, or another Mac set up.
   func endAll() {
     lock.lock()
@@ -147,8 +162,13 @@ final class LiveWork: @unchecked Sendable {
 
   // MARK: Activities
 
+  /// Still showing as work: running, or out of date (no news for a while) but not ended.
+  private static func showing(_ activity: Activity<HenchWorkAttributes>) -> Bool {
+    activity.activityState == .active || activity.activityState == .stale
+  }
+
   private func activity(_ task: String) -> Activity<HenchWorkAttributes>? {
-    Activity<HenchWorkAttributes>.activities.first { $0.attributes.task == task && $0.activityState == .active }
+    Activity<HenchWorkAttributes>.activities.first { $0.attributes.task == task && Self.showing($0) }
   }
 
   /// The state shown for a task: kept here, or read back from the activity (after the app was relaunched).
@@ -160,6 +180,12 @@ final class LiveWork: @unchecked Sendable {
   }
 
   private func start(task: String, mac: String, state: HenchWorkAttributes.ContentState) {
+    // One at a time, as the computer works on one task at a time: any other (ended a moment ago, or whose end
+    // wasn't heard) gives way at once.
+    for other in Activity<HenchWorkAttributes>.activities where other.attributes.task != task {
+      states[other.attributes.task] = nil
+      Task { await other.end(nil, dismissalPolicy: .immediate) }
+    }
     let attributes = HenchWorkAttributes(task: task, title: asked[task] ?? "Working on it", mac: mac, startedAt: Date(),
                                          cloud: SharedItems.reachesThroughCloud(mac: mac))
     do {
@@ -186,8 +212,8 @@ final class LiveWork: @unchecked Sendable {
     ended.insert(task)
     guard let activity = activity(task) else { return }
     let content = ActivityContent(state: state, staleDate: nil)
-    // How it ended stays a few minutes, then goes.
-    Task { await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(5 * 60))) }
+    // How it ended stays two minutes on the Lock Screen, then goes.
+    Task { await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(2 * 60))) }
   }
 
   /// Shown as out of date if nothing new comes for a while (the app suspended, and iCloud quiet).

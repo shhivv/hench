@@ -29,6 +29,8 @@ declare class HenchCloudModule extends NativeModule<HenchCloudModuleEvents> {
   liveEvents(mac: string, json: string, live: boolean): void;
   /** Ends every Live Activity. */
   endLiveWork(): void;
+  /** The task running on the computer now (`null`: none): other tasks' Live Activities end. */
+  settleLiveWork(running: string | null): void;
   /** Saves `command.<mac>.<uuid>` with `json` (encrypted) and sends it at once. */
   saveCommand(mac: string, device: string, uuid: string, json: string): Promise<void>;
   /**
