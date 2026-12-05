@@ -105,7 +105,7 @@ its first 200 characters; with `note`, that note's whole text. Planners are told
 where they would: something to note down goes in Notes, a to-do in Reminders, a date in their calendar.
 It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
 that can only be done in a window; Hench texts the person and starts the planner again once it's unlocked (see
-hench-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench` or `theirs`), which a planner
+hench-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench`, `theirs` or `auto`), which a planner
 calls once the person says which browser to always use for websites (see hench-link.md, "Which browser").
 
 The Hench app also offers its own browser (module `HenchBrowser`), which needs no screen and never shows anything:

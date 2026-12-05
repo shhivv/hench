@@ -75,4 +75,8 @@ HostLaunch.headless = launchArguments.contains("--host")
 // Hench reopens no windows of its own accord. Without this, after it ends abnormally macOS asks whether to reopen
 // them, and Hench can't finish starting, or answer the iPhone, until someone at the Mac answers.
 UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+// Asking the first time which browser to use gave way to Hench deciding: Settings shows that, not an empty choice.
+if UserDefaults.standard.string(forKey: WebBrowserChoice.key) == "ask" {
+    UserDefaults.standard.removeObject(forKey: WebBrowserChoice.key)
+}
 HenchApp.main()

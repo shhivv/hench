@@ -140,7 +140,7 @@ private struct SettingsView: View {
     @ObservedObject var setup: AppDelegate
     @ObservedObject var work: WorkLog
     /// Which browser Hench uses for websites; Hench also keeps it when they tell it to always use one.
-    @AppStorage(WebBrowserChoice.key) private var browserChoice = WebBrowserChoice.theirs.rawValue
+    @AppStorage(WebBrowserChoice.key) private var browserChoice = WebBrowserChoice.auto.rawValue
     @AppStorage(ProactiveEngine.morningBriefKey) private var morningBrief = true
     @AppStorage(ProactiveEngine.morningBriefAtKey) private var morningBriefAt = ProactiveEngine.morningBriefDefault
     @State private var defaultBrowser = DefaultBrowser.current()
@@ -285,11 +285,11 @@ private struct SettingsView: View {
                 }
 
                 section("Websites") {
-                    row(browserChoice != WebBrowserChoice.ask.rawValue, "Browser for websites", browserLine) {
+                    row(true, "Browser for websites", browserLine) {
                         Picker("", selection: $browserChoice) {
-                            Text(defaultBrowser?.name ?? "Your browser").tag(WebBrowserChoice.theirs.rawValue)
+                            Text("Hench Decides").tag(WebBrowserChoice.auto.rawValue)
                             Text("Hench’s Browser").tag(WebBrowserChoice.hench.rawValue)
-                            Text("Ask the first time").tag(WebBrowserChoice.ask.rawValue)
+                            Text(defaultBrowser?.name ?? "Your Browser").tag(WebBrowserChoice.theirs.rawValue)
                         }
                         .labelsHidden().pickerStyle(.menu).fixedSize()
                     }
@@ -368,8 +368,8 @@ private struct SettingsView: View {
 
     private var browserLine: String {
         let theirs = defaultBrowser?.name ?? "your browser"
-        switch WebBrowserChoice(rawValue: browserChoice) ?? .theirs {
-        case .ask: return "Hench asks the first time a task needs a website, and you can tell it to always use that one"
+        switch WebBrowserChoice(rawValue: browserChoice) ?? .auto {
+        case .auto: return "Hench’s Browser, which you never see, and \(theirs) only when a task needs it"
         case .hench: return "Works while this Mac is locked. You sign in to sites from your iPhone"
         case .theirs: return "\(theirs), where you’re already signed in. While this Mac is locked, Hench’s Browser for sites that need no sign-in"
         }

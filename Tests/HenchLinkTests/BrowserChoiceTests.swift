@@ -20,12 +20,12 @@ final class BrowserChoiceTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func testTheirOwnBrowserUntilTheyChooseAnother() {
-        XCTAssertEqual(WebBrowserChoice.current(defaults), .theirs, "they're already signed in there")
+    func testHenchDecidesUntilTheyChooseABrowser() {
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .auto)
         WebBrowserChoice.save(.hench, to: defaults)
         XCTAssertEqual(WebBrowserChoice.current(defaults), .hench)
-        WebBrowserChoice.save(.ask, to: defaults)
-        XCTAssertEqual(WebBrowserChoice.current(defaults), .ask, "asking is kept as a choice")
+        defaults.set("ask", forKey: WebBrowserChoice.key)
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .auto, "asking the first time, as it was, is Hench deciding now")
     }
 
     func testChooseBrowserKeepsWhatTheySaidToAlwaysUse() async throws {
@@ -39,6 +39,11 @@ final class BrowserChoiceTests: XCTestCase {
         let saved = try await operation.handler(Arguments(["browser": "Theirs"]), context)
         XCTAssertEqual(saved.structured["saved"], "theirs")
         XCTAssertEqual(WebBrowserChoice.current(defaults), .theirs)
+
+        let auto = try await operation.handler(Arguments(["browser": "auto"]), context)
+        XCTAssertEqual(auto.structured["saved"], "auto")
+        XCTAssertEqual(WebBrowserChoice.current(defaults), .auto)
+        _ = try await operation.handler(Arguments(["browser": "theirs"]), context)
 
         for wrong in ["ask", "firefox", ""] {
             do {
@@ -58,22 +63,25 @@ final class BrowserChoiceTests: XCTestCase {
         XCTAssertTrue(chrome.hasTabTools)
         XCTAssertFalse(firefox.hasTabTools)
 
-        XCTAssertEqual(HenchInstructions.browser(.ask, theirs: chrome),
-                       "[Browser for websites: not chosen yet. Their own is Google Chrome.]")
+        XCTAssertEqual(HenchInstructions.browser(.auto, theirs: chrome),
+                       "[Browser for websites: yours to pick for each task. Their own is Google Chrome.]")
         XCTAssertEqual(HenchInstructions.browser(.hench, theirs: chrome),
                        "[Browser for websites: Hench's browser, as they chose. Their own is Google Chrome.]")
         XCTAssertEqual(HenchInstructions.browser(.theirs, theirs: chrome), "[Browser for websites: their own, Google Chrome.]")
         XCTAssertTrue(HenchInstructions.browser(.theirs, theirs: firefox).contains("open_url"), "a browser without tab tools opens pages by link")
 
-        let line = HenchInstructions.browser(.ask, theirs: chrome)
+        let line = HenchInstructions.browser(.auto, theirs: chrome)
         XCTAssertTrue(HenchInstructions.turnContext(memory: nil, browser: line).contains(line))
         XCTAssertFalse(HenchInstructions.turnContext(memory: nil).contains("Browser for websites"))
     }
 
-    func testHenchAsksTheFirstTimeAndKeepsAnAlwaysAnswer() {
+    func testHenchPicksItsOwnBrowserUnlessTheTaskNeedsTheirs() {
         let instructions = HenchInstructions.make(userName: "Sam", macName: "Sam's Mac", home: HenchHome(root: root))
-        XCTAssertTrue(instructions.contains("whether to always use that"))
+        XCTAssertTrue(instructions.contains("When it's yours to pick, use Hench's browser"))
+        XCTAssertTrue(instructions.contains("\"log in to GitHub\" means signing in to it in Hench's browser"))
+        XCTAssertTrue(instructions.contains("Use their own browser only when they ask for it"))
+        XCTAssertTrue(instructions.contains("their browser never comes forward"))
+        XCTAssertTrue(instructions.contains("Don't ask which"))
         XCTAssertTrue(instructions.contains("call choose_browser"))
-        XCTAssertTrue(instructions.contains("ask again next time"))
     }
 }

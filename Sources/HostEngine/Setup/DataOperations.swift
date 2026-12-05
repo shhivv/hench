@@ -1,6 +1,9 @@
 import Foundation
 import HostKit
+import AppKit
+import CoreServices
 import MacData
+import MacScripting
 import MacSystem
 
 /// Tier 0: apps, URLs, files, the shell, defaults, the clipboard, calendars, reminders and contacts,
@@ -81,7 +84,7 @@ enum DataOperations {
         let opener = URLOpener()
         registry.register(OperationSpec(
             name: "open_url", title: "Open a URL",
-            description: "Open a URL (web page, mailto:, an app's own scheme, a file URL) in the background, optionally in a given app (bundle id).",
+            description: "Open a URL (web page, mailto:, an app's own scheme, a file URL) in the background, optionally in a given app (bundle id). A web page goes into a new tab of their running Safari or Chrome, behind the tab they're on.",
             inputSchema: Schema.object(["url": Schema.string(), "app": Schema.string("Bundle id of the app to open it in")], required: ["url"]),
             opClass: .data, group: .app, openWorld: true
         )) { args, context in
@@ -89,9 +92,32 @@ enum DataOperations {
             let bundleID = try args.optionalString("app")
             try await context.authorize(PolicyRequest(op: "open_url", opClass: .data, args: args.values, target: bundleID.map { PolicyTarget(bundleID: $0) },
                                                       paths: url.isFileURL ? [url.path] : []))
+            // Safari and Chrome bring themselves forward for a link from another app: a web page goes into a new tab
+            // of the running browser instead, behind the tab the user is on.
+            if let browser = backgroundBrowser(for: url, in: bundleID),
+               let opened = try? await BrowserTabs(ledger: context.ledger).open(url, in: browser, keep: true) {
+                return OperationResult([
+                    "url": .string(url.absoluteString), "handler_bundle_id": .string(browser.bundleID),
+                    "launched_handler": false, "frontmost_changed": false, "background_tab": true,
+                    "window_id": .number(Double(opened.windowID)), "tab_index": .number(Double(opened.tab.index)),
+                ], channel: ChannelUse(.scripting, "apple_event"))
+            }
             let result = try await opener.open(url, in: bundleID, background: true, ledger: context.ledger)
             return OperationResult(try Support.encode(result), channel: ChannelUse(.data, "workspace.open_url"))
         }
+    }
+
+    /// The scripted browser (Safari or Chrome) an http(s) `url` would open in, when it's running: `app`, or else the
+    /// default browser. Nil otherwise (another app, or a browser not running: opening it would show it anyway).
+    static func backgroundBrowser(for url: URL, in app: String?) -> Browser? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        let handler = app ?? LSCopyDefaultApplicationURLForURL(url as CFURL, .all, nil)
+            .flatMap { Bundle(url: $0.takeRetainedValue() as URL)?.bundleIdentifier }
+        // Only with Automation already allowed for it: asking would put a prompt in front of them instead.
+        guard let handler, let browser = Browser(bundleID: handler),
+              !NSRunningApplication.runningApplications(withBundleIdentifier: browser.bundleID).isEmpty,
+              AutomationConsent.status(for: .bundleID(browser.bundleID)) == .granted else { return nil }
+        return browser
     }
 
     // MARK: Files

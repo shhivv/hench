@@ -186,15 +186,20 @@ again without another text. `task.stop` on a waiting task stops it (`stopped`), 
 
 ### Which browser
 
-Which browser Hench uses for websites is the person's choice, kept in the app's preference `WebBrowserChoice`: `hench`
-(Hench's browser: works while the computer is locked, and they sign in from their iPhone), `theirs` (their default
-browser, in its window: already signed in, but only while the computer is unlocked), or nothing yet. Each message says
-which, with their default browser's name: `[Browser for websites: not chosen yet. Their own is Google Chrome.]`.
-Until they choose, the first task that needs a site (more than web search and fetch) starts with Claude asking which
-browser, and whether to always use it. An "always" answer is kept with `choose_browser`; a one-time answer counts for
-that task, and Claude asks again next time. Settings › Websites shows the choice and changes it, back to asking too.
-With `theirs` while the computer is locked, Claude uses Hench's browser for a site that needs no sign-in, and waits for
-an unlock otherwise.
+Which browser Hench uses for websites is kept in the app's preference `WebBrowserChoice`: `auto` (Hench decides, the
+default), `hench` (Hench's browser: works while the computer is locked, and they sign in from their iPhone) or `theirs`
+(their default browser, in its window: already signed in, but only while the computer is unlocked). Each message says
+which, with their default browser's name: `[Browser for websites: yours to pick for each task. Their own is Google
+Chrome.]`. Deciding, Claude uses Hench's browser, which never shows anything, for whatever it does on a site, signing
+in included ("log in to GitHub" is a sign-in from their iPhone), and their own only when they ask for it, want a page
+open to look at themselves, or a sign-in can't be done from the iPhone (no iPhone answers, or a passkey). It doesn't
+ask which. An "always use …" is kept with `choose_browser`. Settings › Websites shows the choice and changes it (`ask`,
+kept from when Claude asked the first time, reads as `auto` and is cleared at launch). With `theirs` while the
+computer is locked, Claude uses Hench's browser for a site that needs no sign-in, and waits for an unlock otherwise.
+
+Their own browser never comes forward: `browser_open_tab` opens a tab behind the one they're on, and `open_url` for a
+web page does the same in a running Safari or Chrome that Hench may already script (otherwise it opens the link as
+any app would, without asking for Automation, whose prompt would come forward instead).
 
 A wait is kept with its thread (`unlock_waits` in the thread's file, never sent to phones), so it outlives a restart:
 if the screen is unlocked when Hench starts, the work starts once the planner is available; if it's locked, it keeps
