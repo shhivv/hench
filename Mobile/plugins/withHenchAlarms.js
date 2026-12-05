@@ -15,7 +15,12 @@ const NAME = 'HenchAlarms';
 const LIVE = path.join(__dirname, 'hench-live');
 /** In the app as well as the extension. */
 const SHARED_WITH_APP = [path.join(LIVE, 'HenchWorkAttributes.swift'), path.join(LIVE, 'AnswerHenchIntent.swift')];
-const SOURCES = [path.join(__dirname, 'hench-alarms', 'AlarmCountdown.swift'), path.join(LIVE, 'WorkActivity.swift'), ...SHARED_WITH_APP];
+const SOURCES = [
+  path.join(__dirname, 'hench-alarms', 'AlarmCountdown.swift'),
+  path.join(LIVE, 'WorkActivity.swift'),
+  path.join(LIVE, 'HenchMark.swift'),
+  ...SHARED_WITH_APP,
+];
 const DEPLOYMENT_TARGET = '17.0';
 
 function withHenchAlarms(config) {

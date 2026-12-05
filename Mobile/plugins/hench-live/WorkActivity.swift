@@ -18,9 +18,12 @@ struct WorkActivity: Widget {
       let look = Work.Look(context.state)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Label("Hench", systemImage: look.symbol)
-            .font(.subheadline.weight(.semibold))
-            .padding(.leading, 4)
+          HStack(spacing: 6) {
+            HenchMark.sized(15)
+            Text("Hench")
+          }
+          .font(.subheadline.weight(.semibold))
+          .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
           if look.active {
@@ -29,6 +32,8 @@ struct WorkActivity: Widget {
               .foregroundStyle(.secondary)
               .multilineTextAlignment(.trailing)
               .frame(maxWidth: 64)
+          } else if let symbol = look.symbol {
+            Image(systemName: symbol).font(.subheadline)
           }
         }
         DynamicIslandExpandedRegion(.bottom) {
@@ -36,7 +41,7 @@ struct WorkActivity: Widget {
             .padding(.horizontal, 4)
         }
       } compactLeading: {
-        Image(systemName: look.symbol)
+        HenchMark.sized(15)
       } compactTrailing: {
         if context.state.approval != nil {
           Text("Allow?").font(.caption2.weight(.semibold))
@@ -44,11 +49,15 @@ struct WorkActivity: Widget {
           Text(context.attributes.startedAt, style: .timer)
             .monospacedDigit()
             .frame(maxWidth: 44)
-        } else {
-          Image(systemName: look.symbol)
+        } else if let symbol = look.symbol {
+          Image(systemName: symbol)
         }
       } minimal: {
-        Image(systemName: look.symbol)
+        if context.state.approval != nil {
+          Image(systemName: "hand.raised.fill")
+        } else {
+          HenchMark.sized(14)
+        }
       }
       .widgetURL(Work.link)
       .keylineTint(.white)
@@ -60,7 +69,8 @@ enum Work {
   static let link = URL(string: "hench://work")!
 
   struct Look {
-    let symbol: String
+    /// How it's going, when there's more to say than that Hench is on it: ended, or waiting.
+    let symbol: String?
     let active: Bool
 
     init(_ state: HenchWorkAttributes.ContentState) {
@@ -70,7 +80,7 @@ enum Work {
       case "failed": symbol = "exclamationmark.triangle.fill"
       case "stopped": symbol = "stop.circle.fill"
       case "waiting": symbol = state.approval != nil ? "hand.raised.fill" : "lock.fill"
-      default: symbol = "sparkles"
+      default: symbol = nil
       }
     }
   }
@@ -83,7 +93,7 @@ struct WorkLockScreen: View {
     let look = Work.Look(context.state)
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 6) {
-        Image(systemName: look.symbol)
+        HenchMark.sized(15)
         Text("Hench").fontWeight(.semibold)
         if let app = context.state.app {
           Text("· \(app)").foregroundStyle(.secondary).lineLimit(1)
@@ -95,6 +105,8 @@ struct WorkLockScreen: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.trailing)
             .frame(maxWidth: 64, alignment: .trailing)
+        } else if let symbol = look.symbol {
+          Image(systemName: symbol)
         }
       }
       .font(.subheadline)
