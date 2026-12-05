@@ -66,8 +66,9 @@ address for a minute.
 
 ### Before pairing: Set Up, Claude, and the demo
 
-With no computer yet, the app opens on Set Up (`Mobile/src/app/connect.tsx`). It first asks that they agree to what
-Hench sends Claude (Anthropic): what they text and what it reads to do the job, from their own computer, through their
+With no computer yet, the app opens on Set Up (`Mobile/src/app/connect.tsx`). It starts with Hench itself: a
+concierge they text, what it does, and that it asks before it sends, buys or deletes anything (**Get Started**). Then
+it asks that they agree to what Hench sends Claude (Anthropic), under "Hench uses Claude": what they text and what it reads to do the job, from their own computer, through their
 own Claude account (`Mobile/src/state/consent.ts`, kept in the Keychain; the privacy policy is linked). Then it looks
 on their Apple ID (docs/hench-cloud.md): with one Mac with Hench it connects, with more they pick, and with none it
 says to open Hench there and keeps looking. **Scan a Code** is the way when iCloud can't help: signed out, a Mac that

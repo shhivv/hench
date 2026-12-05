@@ -51,7 +51,7 @@ usehench.com is bought.
 
 > Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac,
 > see https://hench-eight.vercel.app). You don't need a Mac to review it: on the first screen, tap **Try without
-> a Mac** (under the Agree button, or at the bottom of Set Up), and Hench answers as a demo. The demo runs entirely
+> a Mac** (under Get Started), and Hench answers as a demo. The demo runs entirely
 > on the iPhone and uses every real screen. Tap a suggestion over the keyboard, or text "email Sam that I'm running late" (Hench works in Mail, shows
 > each step and a live picture, and asks you to allow sending), "order The Overstory" (a purchase, which asks for Face
 > ID; nothing is bought), "what's the weather?", "find a dinner spot" or "remember that Sam is vegetarian". Leave it from

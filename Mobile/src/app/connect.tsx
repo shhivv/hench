@@ -24,13 +24,15 @@ import { isPairingLink, parsePairingLink, type PairingOffer } from '@/link/pairi
 import { agree, agreedNow, hasAgreed, PRIVACY_URL, SITE_URL } from '@/state/consent';
 import { useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
-import { Icon } from '@/ui/Icon';
+import { Icon, type SymbolName } from '@/ui/Icon';
 import { entrance, fadeOut } from '@/ui/motion';
 import { type, usePalette, type Palette } from '@/ui/theme';
 
 type Step =
   /** Reading whether they agreed to Claude yet (a moment, at launch). */
   | { kind: 'starting' }
+  /** The first time: what Hench is, before anything about how it works. Then `next`. */
+  | { kind: 'intro'; next: Step }
   /** Once, before anything connects: what they text goes to Claude, by Anthropic. Then `next`. */
   | { kind: 'consent'; next: Step }
   /** Looking in the person's iCloud for the Macs with Hench. */
@@ -57,15 +59,20 @@ let settled = false;
 
 /** Steps under Hench's picture and name keep them in place; the rest each have their own screen. */
 function stage(step: Step): string {
-  return step.kind === 'starting' || step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan'
+  return step.kind === 'starting' || step.kind === 'intro' || step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan'
     ? 'welcome'
     : step.kind;
 }
 
-/** The step to show before `next`: it, once they've agreed to Claude; until then, asking them. */
-function afterConsent(next: Step): Step {
+/**
+ * The step to show before `next`: it, once they've agreed to Claude; until then, asking them, after meeting Hench
+ * when they're just starting (`intro`) rather than following a code or a link.
+ */
+function afterConsent(next: Step, intro = false): Step {
   const known = agreedNow();
-  return known === true ? next : known === false ? { kind: 'consent', next } : { kind: 'starting' };
+  if (known === true) return next;
+  if (known === null) return { kind: 'starting' };
+  return intro ? { kind: 'intro', next: { kind: 'consent', next } } : { kind: 'consent', next };
 }
 
 /**
@@ -83,7 +90,7 @@ export default function Connect() {
   const forgotten = useLink((state) => state.forgotten);
   const { scan: scanFirst } = useLocalSearchParams<{ scan?: string }>();
   const [step, setStep] = useState<Step>(() =>
-    afterConsent(offer || scanFirst ? { kind: 'scan' } : { kind: 'looking' }),
+    offer || scanFirst ? afterConsent({ kind: 'scan' }) : afterConsent({ kind: 'looking' }, true),
   );
   const [focused, setFocused] = useState(true);
   const reduced = useReducedMotion();
@@ -165,7 +172,9 @@ export default function Connect() {
     void hasAgreed().then((agreed) => {
       if (!active) return;
       setStep((now) => {
-        if (now.kind === 'starting') return agreed ? { kind: 'looking' } : { kind: 'consent', next: { kind: 'looking' } };
+        if (now.kind === 'starting') {
+          return agreed ? { kind: 'looking' } : { kind: 'intro', next: { kind: 'consent', next: { kind: 'looking' } } };
+        }
         return now.kind === 'consent' && agreed ? now.next : now;
       });
     });
@@ -288,6 +297,12 @@ export default function Connect() {
       ) : null}
       {step.kind === 'starting' ? (
         <Welcome colors={colors} />
+      ) : step.kind === 'intro' ? (
+        <Intro
+          colors={colors}
+          onContinue={() => setStep((now) => (now.kind === 'intro' ? now.next : now))}
+          onDemo={currentMac === null ? () => void tryDemo() : undefined}
+        />
       ) : step.kind === 'consent' ? (
         <Consent
           colors={colors}
@@ -419,9 +434,36 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
   );
 }
 
+/** The first screen: Hench, a concierge you text, and what it does for you. How it works (Claude) comes next. */
+function Intro({ colors, onContinue, onDemo }: { colors: Palette; onContinue: () => void; onDemo?: () => void }) {
+  return (
+    <>
+      <Welcome colors={colors}>
+        <View style={[styles.group, { backgroundColor: colors.raised }]}>
+          <ConsentRow colors={colors} symbol="message.fill" text="Text it like you’d text a person, whenever you need something." />
+          <ConsentRow
+            colors={colors}
+            symbol="checklist"
+            text="It looks things up, keeps track of what matters to you, handles your email and plans, and works on your Mac."
+            divider
+          />
+          <ConsentRow
+            colors={colors}
+            symbol="hand.raised.fill"
+            text="It always checks with you before it sends, buys or deletes anything."
+            divider
+          />
+        </View>
+      </Welcome>
+      <PrimaryButton colors={colors} label="Get Started" onPress={onContinue} />
+      {onDemo ? <SecondaryButton colors={colors} label="Try without a Mac" onPress={onDemo} /> : null}
+    </>
+  );
+}
+
 /**
- * Asked once, before this iPhone connects to a computer: Hench thinks with Claude, so what they text it goes to
- * Anthropic. The demo sends nothing anywhere, so it doesn't need this.
+ * Asked once, before this iPhone connects to a computer: Hench uses Claude, so what they text it goes to Anthropic.
+ * The demo sends nothing anywhere, so it doesn't need this.
  */
 function Consent({
   colors,
@@ -438,7 +480,7 @@ function Consent({
       <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
         <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
         <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
-          Hench thinks with Claude
+          Hench uses Claude
         </Text>
         <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
           To answer you, Hench sends Claude, an AI model made by Anthropic, what you text it, and what it reads to do the
@@ -475,7 +517,7 @@ function Consent({
   );
 }
 
-function ConsentRow({ colors, symbol, text, divider }: { colors: Palette; symbol: 'laptopcomputer' | 'lock.fill' | 'hand.raised.fill'; text: string; divider?: boolean }) {
+function ConsentRow({ colors, symbol, text, divider }: { colors: Palette; symbol: SymbolName; text: string; divider?: boolean }) {
   return (
     <View
       style={[styles.row, divider ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator } : null]}
