@@ -186,6 +186,9 @@ public struct StepDescriber: Sendable {
             return step(query.map { "Searching files for “\(Self.trim($0, 40))”" } ?? "Searching files", fold: "files")
         case "file_write": return step("Saving \(Self.fileName(input["path"]?.stringValue) ?? "a file")")
         case "file_mkdir": return step("Making the folder \(Self.fileName(input["path"]?.stringValue) ?? "")")
+        case CodeOperation.name:
+            let names = (input["files"]?.arrayValue?.compactMap(\.stringValue) ?? []).compactMap(Self.fileName)
+            return step("Working out the numbers", names.isEmpty ? nil : names.joined(separator: ", "), fold: "compute")
         case "clipboard_read": return step("Reading the clipboard")
         case "clipboard_write": return step("Copying to the clipboard")
         case "calendar_events": return step("Checking your calendar", fold: "calendar")

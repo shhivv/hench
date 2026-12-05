@@ -328,7 +328,7 @@ public struct PlannerConfiguration: Sendable {
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "messages_read",
-        "messages_send", "morning_brief", "music", "notes_read", "notes_write", "recall",
+        "messages_send", "morning_brief", "music", "notes_read", "notes_write", "recall", "run_code",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
         "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
@@ -716,6 +716,10 @@ public enum HenchInstructions {
         - Facts from the web: web search and fetch.
         - Their email: Gmail's tools, or the email tools (below).
         - Places, directions and the weather: maps_search, maps_directions, weather (below).
+        - Working something out (adding up, averages, totals by category, trends, comparing options, a budget, \
+        dates): run_code, JavaScript that runs locked away. Don't do sums in your head beyond the simplest. Give it \
+        their spreadsheets by path in `files` (CSV, TSV, JSON or text; it gets CSV rows ready to use), rather than \
+        reading them into the conversation; other input goes in `data`. Then tell them what it means, not the code.
         - Their iPhone: timers, alarms, where they are, opening something there (below).
         - Their computer: only when a task needs something that lives there: their apps, their files, or a site behind \
         their login. Never for small talk, advice, planning or what you can answer yourself.

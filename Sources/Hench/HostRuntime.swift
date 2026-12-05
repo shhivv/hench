@@ -72,6 +72,9 @@ final class HostRuntime {
         MessagesOperations.register(host.operations, names: { ContactNames(people.current(.person)) })
         NotesOperations.register(host.operations)
         ConnectorGate.register(host.operations)
+        if let executable = Bundle.main.executableURL {
+            CodeOperation.register(host.operations, runner: .process(executable))
+        }
         // Hench's own browser, made on first use: the web with no screen and nobody looking.
         BrowserOperations.register(host.operations, phoneSignIn: signIns.offered)
         SignInOperation.register(host.operations, relay: signIns)

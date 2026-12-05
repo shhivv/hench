@@ -103,6 +103,18 @@ which setting a note's body could drop: it says to make a new note instead. `not
 changed notes (with `search`, those with it in their title or text), each with an id, folder, when it changed and
 its first 200 characters; with `note`, that note's whole text. Planners are told to do what the person would do,
 where they would: something to note down goes in Notes, a to-do in Reminders, a date in their calendar.
+
+The app also offers `run_code` (`code`, JavaScript; `data`, any JSON; `files`, up to five paths of CSV, TSV, JSON or
+text files), for working things out: sums, averages, totals by category, trends, a budget. Hench reads the files
+itself, through policy as `file_read` does (an `.xlsx` or `.numbers` file is refused with how to export it as CSV), and
+the code gets them as `files[name]`, CSV and TSV also as rows with numbers already numbers (`tables[name]`), and JSON
+parsed (`json[name]`). It runs in a copy of Hench started as `Hench compute`, which reads the job on standard input,
+loads JavaScriptCore and the helpers (`sum`, `mean`, `median`, `percentile`, `stdev`, `groupBy`, `sumBy`, `sortBy`,
+`parseCSV`, `table`, `money`, `days`…), then locks itself in macOS's pure-computation sandbox (`sandbox_init` with
+`kSBXProfilePureComputation`: no files, network, apps or other processes; if that fails, nothing runs) before running
+anything. Hench kills it after 20 seconds. The answer is what the code returns (or its last expression), as JSON, up to
+20,000 characters, with what it printed (200 lines at most) and, when it failed, the error and the line in their code.
+Its step reads "Working out the numbers".
 It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
 that can only be done in a window; Hench texts the person and starts the planner again once it's unlocked (see
 hench-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench`, `theirs` or `auto`), which a planner

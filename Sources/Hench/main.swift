@@ -4,7 +4,7 @@ import Foundation
 import HostEngine
 import MCP
 
-// The app's one binary has five ways to run:
+// The app's one binary has six ways to run:
 //
 //   Hench              the app, which also serves the action host on its socket
 //   Hench --host       the app without windows (started by the bridge): just the host, under the app's permissions
@@ -14,11 +14,16 @@ import MCP
 //                          uses instead of Claude Code (kept in the Keychain, for this app only; restart Hench after)
 //   Hench --lid-helper the root LaunchDaemon that keeps the computer awake with its lid closed (LidHelper.swift),
 //                          started by launchd once the person allows it
+//   Hench compute      code the planner runs (run_code), read on standard input, in macOS's pure-computation
+//                          sandbox: no files, network or apps (Compute.swift)
 //
 // The host always runs inside the signed app, where macOS has granted Accessibility and Screen Recording.
 // The bridge only relays bytes, so it needs no permission of its own.
 
 let launchArguments = Array(CommandLine.arguments.dropFirst())
+
+// Code to run locks itself away before anything else happens: it touches nothing of the person's.
+if launchArguments.first == "compute" { Compute.runChild() }
 
 // The helper runs as root: before anything that reads or moves the person's files or preferences.
 if launchArguments.first == LidHelperNames.argument { LidHelperDaemon.run() }
