@@ -1,16 +1,19 @@
 # TestFlight: what App Store Connect asks for
 
-Copy for the public beta of Hench for iPhone (`com.getaero.app.mobile`, App Store Connect app 6843042315, SKU
-`hench-ios`), as entered there on 2026-12-04. The `site/` folder is deployed to
+Copy for the public beta of Hench for iPhone, as entered in App Store Connect on 2026-12-04 for the first app record
+(`com.getaero.app.mobile`, app 6843042315, SKU `hench-ios`, since deleted). The `site/` folder is deployed to
 https://hench-eight.vercel.app (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`) until
 usehench.com is bought.
 
 ## Where it stands
 
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
-  the external group **Public Beta** (public link https://testflight.apple.com/join/cQtjvKzJ), then the submission
-  was cancelled: the App Store Connect app is to be deleted and made again, and a new build submitted with the demo
-  below. Update the app id, SKU and public link here once it is.
+  the external group **Public Beta**, then the submission was cancelled and the App Store Connect app deleted.
+- Next: a new App Store Connect app. Once a build has been uploaded, a deleted app's bundle ID and SKU can't be used
+  again, so the iPhone app gets a new bundle ID (with Hench in it; its extensions and app group follow) and a new SKU.
+  The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. A new app can start again at build 1.
+  Update the app id, bundle ID, SKU and public link here once it exists.
+- Don't delete an App Store Connect app to start over: once a build is uploaded, its bundle ID is gone for good.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
   page and submit.
@@ -49,8 +52,8 @@ usehench.com is bought.
 - **Contact:** the developer's name, phone and email (entered in App Store Connect; not kept in this repo).
 - **Notes for the reviewer:**
 
-> Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac,
-> see https://hench-eight.vercel.app). You don't need a Mac to review it: on the first screen, tap **Try without
+> Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac, a
+> free download from https://hench-eight.vercel.app, notarized by Apple). You don't need a Mac to review it: on the first screen, tap **Try without
 > a Mac** (under Get Started), and Hench answers as a demo. The demo runs entirely
 > on the iPhone and uses every real screen. Tap a suggestion over the keyboard, or text "email Sam that I'm running late" (Hench works in Mail, shows
 > each step and a live picture, and asks you to allow sending), "order The Overstory" (a purchase, which asks for Face
@@ -58,9 +61,11 @@ usehench.com is bought.
 > Hench's details (tap Hench at the top) › Leave the Demo.
 >
 > With a Mac, the iPhone finds Hench for Mac through the user's own iCloud account, or by scanning a code shown on
-> the Mac. Before it connects, the app asks the user, in the first card in the conversation, to agree that what they
-> text is sent to Claude (Anthropic) from their own computer, through their own Claude account. There are no accounts, no servers of ours and no in-app
-> purchases. The camera is used only to scan that pairing code; Face ID confirms purchases and deletions the user
+> the Mac. Before it looks for a Mac, Set Up asks the user, on the "Hench uses Claude" screen after Get Started, to
+> agree that what they text is sent to Claude (Anthropic) from their own computer, through their own Claude account
+> (in the demo, the first card in the conversation asks the same before "Your Mac"). The privacy policy is linked
+> there and in Hench's details; Forget This iPhone takes the agreement back. There are no accounts, no servers of ours
+> and no in-app purchases. The camera is used only to scan that pairing code; Face ID confirms purchases and deletions the user
 > approves; location is used only when the user asks about something nearby; timers and alarms only when asked.
 
 A short screen video of both sides (pair, text a task, approve with Face ID, see the result) still helps: link it at
@@ -68,9 +73,10 @@ the end of the notes if there is one.
 
 ## Before uploading
 
-0. Set Up links to the site ("About Hench for Mac", `SITE_URL` in `Mobile/src/state/consent.ts`) and offers the demo.
-   Once the notarized Mac app can be downloaded there, enable "Download for Mac" on the site and say "Get Hench for
-   Mac" in the app; when usehench.com is bought, change `SITE_URL`.
+0. Set Up links to the site ("Get Hench for Mac", `SITE_URL` in `Mobile/src/state/consent.ts`) and offers the demo.
+   The site's "Download for Mac" goes to the latest GitHub release (`Scripts/notarize.sh` makes it). Once Beta App
+   Review passes, add the public TestFlight link to the site (`TESTFLIGHT_LINK` in `site/index.html`); when
+   usehench.com is bought, change `SITE_URL`.
 1. Archive the iPhone app again: the build on hand predates the delivered/read receipts and the new icon.
    `xcodebuild -workspace Mobile/ios/Hench.xcworkspace -scheme Hench -configuration Release -destination 'generic/platform=iOS' -archivePath <tmp>/Hench.xcarchive archive`
 2. Export and upload with Xcode's Organizer, or `xcodebuild -exportArchive` with an `app-store-connect` export.

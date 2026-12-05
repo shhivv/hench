@@ -11,7 +11,12 @@ A personal concierge you text from your iPhone. It runs on your Mac, thinks with
 
 ## Get started
 
-You need macOS 14+, Xcode 15+, an Apple signing certificate and [Claude Code](https://claude.com/claude-code).
+**Download** the notarized Mac app from [Releases](https://github.com/shhivv/hench/releases/latest) (Apple silicon,
+macOS 14+): unzip it, move Hench to Applications and open it. It thinks with your own
+[Claude Code](https://claude.com/claude-code) (`claude`, then `/login`) or your own Anthropic API key.
+
+**Or build it yourself.** You need macOS 14+, Xcode 15+, an Apple signing certificate and
+[Claude Code](https://claude.com/claude-code).
 
 1. Build and open the Mac app:
    ```sh
