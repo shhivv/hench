@@ -262,53 +262,13 @@ struct OnboardingView: View {
                 "Optional. macOS doesn't ask for this one: only System Settings can turn it on. Hench only reads; it keeps what it reads in ~/Hench, readable only by you."
             }
         case .apps:
-            page("Work in your apps", "Hench uses your browser, Mail and \(setup.musicApp) for you, in the background, even while you're away. macOS asks once for each app, and only you can answer it here.") {
-                StatusRow(ok: setup.browsersReady, title: "Browsers",
-                          detail: setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
-                    if setup.browsersLine.contains("refused") {
+            page("Work in your apps", "Hench uses your browser, Mail, Messages, Notes and \(setup.musicApp) for you, in the background, even while you're away. macOS asks once for each, and only you can answer it here.") {
+                StatusRow(ok: setup.apps.ready, title: "Your apps", detail: setup.askingApps ? "Answer macOS's question for each app…" : setup.apps.line) {
+                    if !setup.apps.waiting.isEmpty {
+                        Button("Allow") { setup.requestAppAccess() }
+                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingApps)
+                    } else if !setup.apps.refused.isEmpty {
                         Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                    } else if !setup.browsersReady {
-                        Button("Allow") { setup.requestBrowserAccess() }
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingBrowsers)
-                    }
-                }
-                rule
-                StatusRow(ok: setup.mailReady, title: "Mail", detail: setup.askingMail ? "Answer macOS's question about Mail…" : setup.mailLine) {
-                    if setup.mailLine.hasPrefix("Refused") {
-                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                    } else if !setup.mailReady {
-                        Button("Allow") { setup.requestMailAccess() }
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMail)
-                    }
-                }
-                rule
-                StatusRow(ok: setup.messagesReady, title: "Messages",
-                          detail: setup.askingMessages ? "Answer macOS's question about Messages…" : setup.messagesLine) {
-                    if setup.messagesLine.hasPrefix("Refused") {
-                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                    } else if !setup.messagesReady {
-                        Button("Allow") { setup.requestMessagesAccess() }
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMessages)
-                    }
-                }
-                rule
-                StatusRow(ok: setup.notesReady, title: "Notes",
-                          detail: setup.askingNotes ? "Answer macOS's question about Notes…" : setup.notesLine) {
-                    if setup.notesLine.hasPrefix("Refused") {
-                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                    } else if !setup.notesReady {
-                        Button("Allow") { setup.requestNotesAccess() }
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingNotes)
-                    }
-                }
-                rule
-                StatusRow(ok: setup.musicReady, title: setup.musicApp,
-                          detail: setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
-                    if setup.musicLine.hasPrefix("Refused") {
-                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                    } else if !setup.musicReady {
-                        Button("Allow") { setup.requestMusicAccess() }
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMusic)
                     }
                 }
             }

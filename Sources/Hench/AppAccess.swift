@@ -69,14 +69,53 @@ struct AppAccess {
         if answer == .granted || answer == .denied { UserDefaults.standard.set(answer.rawValue, forKey: answerKey) }
         started?.terminate()
     }
+}
 
-    /// For the settings row: whether Hench may use the app, and a line saying how it stands.
-    func summary() -> (ready: Bool, line: String) {
-        guard installedURL != nil else { return (true, "\(name) isn't installed") }
-        switch status() {
-        case .granted: return (true, "Allowed")
-        case .denied: return (false, "Refused. Allow Hench in Privacy & Security › Automation")
-        default: return (false, purpose)
+/// Every app Hench works through in the background, as one: their browsers, Mail, Messages, Notes and their music app.
+/// macOS asks about each separately, and only at the Mac; Hench asks about all that are still undecided in one go.
+@MainActor
+enum AppsAccess {
+    static var apps: [AppAccess] { [.mail, .messages, .notes, .musicPlayer] }
+
+    struct Summary: Equatable {
+        /// Every installed one is allowed.
+        var ready: Bool
+        /// Some still to ask about, and some refused (only System Settings can change those).
+        var waiting: [String]
+        var refused: [String]
+        var line: String
+    }
+
+    static func summary() -> Summary {
+        var allowed: [String] = [], refused: [String] = [], waiting: [String] = []
+        let answers: [(String, AutomationConsent.Status)] = BrowserAccess.statuses().map { ($0.browser.name, $0.status) }
+            + apps.filter { $0.installedURL != nil }.map { ($0.name, $0.status()) }
+        for (name, status) in answers {
+            switch status {
+            case .granted: allowed.append(name)
+            case .denied: refused.append(name)
+            default: waiting.append(name)
+            }
         }
+        let line: String
+        if !refused.isEmpty {
+            line = "\(list(refused)) refused: allow Hench in Privacy & Security › Automation"
+                + (waiting.isEmpty ? "" : ". Still to allow: \(list(waiting))")
+        } else if waiting.isEmpty {
+            line = allowed.isEmpty ? "Nothing to allow" : "\(list(allowed)), in the background"
+        } else {
+            line = "So Hench can use \(list(waiting)) for you in the background, even while you're away"
+        }
+        return Summary(ready: waiting.isEmpty && refused.isEmpty, waiting: waiting, refused: refused, line: line)
+    }
+
+    /// Asks about every app not yet decided, one after another: macOS shows its question for each.
+    static func request() async {
+        await BrowserAccess.request()
+        for app in apps { await app.request() }
+    }
+
+    static func list(_ names: [String]) -> String {
+        names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + " and " + names.last!
     }
 }

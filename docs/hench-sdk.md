@@ -73,9 +73,10 @@ and gives each message an id built from its mailbox and Message-ID header, which
 body, attachment names), `email_reply` and `email_draft` take. `email_send` and `email_reply` carry the send risk and
 wait for the person's approval, which names the account it goes out from and shows the recipients, subject and first
 line; drafts send nothing. Nothing makes macOS ask for consent: when Hench isn't allowed to control Mail, or Mail has no
-account, calls fail saying what the person should do (allow Mail in Hench's settings or System Settings › Privacy &
-Security › Automation; add the account in Mail). `MailWatcher` looks for new mail in the inboxes every minute while
-Mail runs, for messages Hench starts itself, keeping its watermark in Hench's support folder.
+account, calls fail saying what the person should do (allow Hench's apps in its settings or System Settings › Privacy &
+Security › Automation; add the account in Mail). `MailWatcher` asks Mail for the inboxes' unread count every two
+minutes while Mail runs and looks for new mail when it has changed (and every ten minutes in any case), for messages
+Hench starts itself, keeping its watermark in Hench's support folder.
 
 The Hench app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
 `about`; `kind` `reminder`, `check`, `task` or `watch`, with `every`, `until` and `then` for a watch), `list` and
@@ -90,11 +91,11 @@ default) and `limit`. Texts newer Messages keeps only in `attributedBody` are de
 `messages_send` texts a phone number or email (`to`), or a conversation (`chat`, for groups), through the Messages app
 with fixed AppleScript, on iMessage and else SMS through their iPhone. It carries the send risk and waits for the
 person's approval, which names the person and shows the text. Messages is started hidden when it isn't running; Hench
-asks for Automation for Messages at setup and in Settings, beside Mail. Without Full Disk Access reading fails
+asks for Automation for Messages at setup and in Settings, with the other apps. Without Full Disk Access reading fails
 `consent_required`, saying where to turn it on. The terminal host has no way to text anyone, so it doesn't offer it.
 
 And notes (`Notes/`), kept in the Notes app as the person would keep them, through fixed AppleScript and Automation for
-Notes (asked for at setup and in Settings, beside Messages; Notes is started hidden). `notes_write` adds: a new note
+Notes (asked for at setup and in Settings, with the other apps; Notes is started hidden). `notes_write` adds: a new note
 (`title`, then `text`, as Notes' HTML: the title in bold, a line each, `- ` lines as a list) in the default folder or
 in `folder` (made if there's none by that name), or, with `note` (an id from `notes_read`, or an exact title, the
 newest outside Recently Deleted when titles repeat), the text at the end of that note. It asks nothing first: it only

@@ -55,27 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let work = WorkLog()
     @Published var accessibilityReady = false
     @Published var screenReady = false
-    /// Every installed browser lets Hench send it Apple Events, and how that stands, in a line.
-    @Published var browsersReady = false
-    @Published var browsersLine = ""
-    @Published var askingBrowsers = false
-    private var browsersCheckedAt = Date.distantPast
-    /// Hench may control Mail, which holds the person's email, and how that stands, in a line.
-    @Published var mailReady = false
-    @Published var mailLine = ""
-    @Published var askingMail = false
-    /// Hench may control their music app (Spotify, or Music without it), so music plays without the app coming forward.
-    @Published var musicReady = false
-    @Published var musicLine = ""
-    @Published var askingMusic = false
+    /// When the apps' answers were last read (they change only when someone answers macOS).
+    private var appsCheckedAt = Date.distantPast
     var musicApp: String { AppAccess.musicPlayer.name }
-    /// Hench may control Messages, to send texts they approve (reading them needs Full Disk Access).
-    @Published var messagesReady = false
-    @Published var messagesLine = ""
-    @Published var askingMessages = false
-    @Published var notesReady = false
-    @Published var notesLine = ""
-    @Published var askingNotes = false
+    /// Every app Hench works through in the background, as one (`AppsAccess`), and whether macOS is being asked.
+    @Published var apps = AppsAccess.summary()
+    @Published var askingApps = false
     /// Calendar, Reminders and Contacts: what Hench keeps up with (`ContextKeeper`).
     @Published var personalData = PersonalDataAccess.summary()
     @Published var askingPersonalData = false
@@ -427,14 +412,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             + PersonalDataAccess.Kind.allCases.map { "\($0.rawValue.lowercased())=\(!personal.unasked.contains($0) && !personal.refused.contains($0))" }
                 .joined(separator: " ") + " fullDiskAccess=\(fullDiskAccess)"
         if permissionState != lastPermissionState { Log.info("Permissions " + permissionState); lastPermissionState = permissionState }
-        // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
-        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic, !askingMessages, !askingNotes {
-            browsersCheckedAt = Date()
-            (browsersReady, browsersLine) = BrowserAccess.summary()
-            (mailReady, mailLine) = AppAccess.mail.summary()
-            (musicReady, musicLine) = AppAccess.musicPlayer.summary()
-            (messagesReady, messagesLine) = AppAccess.messages.summary()
-            (notesReady, notesLine) = AppAccess.notes.summary()
+        // The apps' consent changes only when someone answers, so it is read every few seconds, not every one.
+        if Date().timeIntervalSince(appsCheckedAt) > 5, !askingApps {
+            appsCheckedAt = Date()
+            let summary = AppsAccess.summary()
+            if summary != apps { apps = summary }
             let fullDisk = FullDiskAccess.granted
             if fullDisk != fullDiskAccess {
                 fullDiskAccess = fullDisk
@@ -454,62 +436,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    /// Asks macOS to let Hench use Mail, for email.
-    func requestMailAccess() {
-        guard !askingMail else { return }
-        askingMail = true
+    /// Asks macOS about every app Hench works through that it hasn't asked about yet, one after another.
+    func requestAppAccess() {
+        guard !askingApps else { return }
+        askingApps = true
         Task {
-            await AppAccess.mail.request()
-            askingMail = false
-            browsersCheckedAt = .distantPast
-            refreshPermissions()
-        }
-    }
-
-    /// Asks macOS to let Hench control Messages, for texts.
-    func requestMessagesAccess() {
-        guard !askingMessages else { return }
-        askingMessages = true
-        Task {
-            await AppAccess.messages.request()
-            askingMessages = false
-            browsersCheckedAt = .distantPast
-            refreshPermissions()
-        }
-    }
-
-    /// Asks macOS to let Hench control Notes, to note things down.
-    func requestNotesAccess() {
-        guard !askingNotes else { return }
-        askingNotes = true
-        Task {
-            await AppAccess.notes.request()
-            askingNotes = false
-            browsersCheckedAt = .distantPast
-            refreshPermissions()
-        }
-    }
-
-    /// Asks macOS to let Hench control their music app.
-    func requestMusicAccess() {
-        guard !askingMusic else { return }
-        askingMusic = true
-        Task {
-            await AppAccess.musicPlayer.request()
-            askingMusic = false
-            browsersCheckedAt = .distantPast
-            refreshPermissions()
-        }
-    }
-
-    /// Asks macOS, once per browser, to let Hench use it.
-    func requestBrowserAccess() {
-        guard !askingBrowsers else { return }
-        askingBrowsers = true
-        Task {
-            await BrowserAccess.request()
-            askingBrowsers = false
-            browsersCheckedAt = .distantPast
+            await AppsAccess.request()
+            askingApps = false
+            appsCheckedAt = .distantPast
             refreshPermissions()
         }
     }
@@ -532,7 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
-        browsersCheckedAt = .distantPast
+        appsCheckedAt = .distantPast
         refreshPermissions()
         await checkClaude()
         let steps = all ? OnboardingStep.allCases : onboardingRecord.steps { onboardingDone($0, work) }
@@ -555,7 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         case .useThisMac: accessibilityReady && screenReady
         case .yourDay: personalData.ready
         case .everything: fullDiskAccess
-        case .apps: browsersReady && mailReady && musicReady
+        case .apps: apps.ready
         case .away: staysAwake && lidState == .on
         case .iPhone: !linkWaiting && (pairedPhones > 0 || HostRuntime.shared.cloud != nil)
         case .claude: claudeSetup.isReady

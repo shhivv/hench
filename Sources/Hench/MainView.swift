@@ -188,48 +188,12 @@ private struct SettingsView: View {
                             .buttonStyle(PillButtonStyle(prominent: !setup.fullDiskAccess))
                     }
                     divider
-                    row(setup.browsersReady, "Browsers", setup.askingBrowsers ? "Answer macOS's question for each browser…" : setup.browsersLine) {
-                        if setup.browsersLine.contains("refused") {
+                    row(setup.apps.ready, "Your apps", setup.askingApps ? "Answer macOS's question for each app…" : setup.apps.line) {
+                        if !setup.apps.waiting.isEmpty {
+                            Button("Allow") { setup.requestAppAccess() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingApps)
+                        } else if !setup.apps.refused.isEmpty {
                             Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                        } else if !setup.browsersReady {
-                            Button("Allow") { setup.requestBrowserAccess() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingBrowsers)
-                        }
-                    }
-                    divider
-                    row(setup.mailReady, "Mail", setup.askingMail ? "Answer macOS's question about Mail…" : setup.mailLine) {
-                        if setup.mailLine.hasPrefix("Refused") {
-                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                        } else if !setup.mailReady {
-                            Button("Allow") { setup.requestMailAccess() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMail)
-                        }
-                    }
-                    divider
-                    row(setup.messagesReady, "Messages", setup.askingMessages ? "Answer macOS's question about Messages…" : setup.messagesLine) {
-                        if setup.messagesLine.hasPrefix("Refused") {
-                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                        } else if !setup.messagesReady {
-                            Button("Allow") { setup.requestMessagesAccess() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMessages)
-                        }
-                    }
-                    divider
-                    row(setup.notesReady, "Notes", setup.askingNotes ? "Answer macOS's question about Notes…" : setup.notesLine) {
-                        if setup.notesLine.hasPrefix("Refused") {
-                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                        } else if !setup.notesReady {
-                            Button("Allow") { setup.requestNotesAccess() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingNotes)
-                        }
-                    }
-                    divider
-                    row(setup.musicReady, setup.musicApp, setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
-                        if setup.musicLine.hasPrefix("Refused") {
-                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
-                        } else if !setup.musicReady {
-                            Button("Allow") { setup.requestMusicAccess() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMusic)
                         }
                     }
                 }
