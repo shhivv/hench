@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,7 +21,7 @@ import { cloud, isAway, type CloudAccount, type CloudMac } from '@/link/cloud';
 import { link } from '@/link/controller';
 import { connectsAtOnce, findCloudMacs, type CloudSetup } from '@/link/discovery';
 import { isPairingLink, parsePairingLink, type PairingOffer } from '@/link/pairing';
-import { agree, agreedNow, hasAgreed, PRIVACY_URL, SITE_URL } from '@/state/consent';
+import { agree, agreedNow, hasAgreed, PRIVACY_URL } from '@/state/consent';
 import { useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Icon } from '@/ui/Icon';
@@ -69,9 +69,10 @@ function afterConsent(next: Step): Step {
 }
 
 /**
- * Setting up. The Apple ID is the pairing (docs/hench-cloud.md): Hench looks for the Macs with Hench on the person's
- * Apple ID and, with one, just connects (with more, the person picks). The QR code is the way when iCloud can't help:
- * signed out, nothing found, another Apple ID.
+ * Setting up a computer on its own screen: scanning its code (`?scan=1`, from setting up in the conversation,
+ * `ui/setup/SetupCards.tsx`), a pairing link, or another computer. The Apple ID is the pairing (docs/hench-cloud.md):
+ * Hench looks for the Macs with Hench on the person's Apple ID and, with one, just connects (with more, the person
+ * picks). The QR code is the way when iCloud can't help: signed out, nothing found, another Apple ID.
  */
 export default function Connect() {
   const colors = usePalette();
@@ -79,7 +80,10 @@ export default function Connect() {
   const offer = useLink((state) => state.offer);
   const currentMac = useLink((state) => state.mac);
   const forgotten = useLink((state) => state.forgotten);
-  const [step, setStep] = useState<Step>(() => afterConsent(offer ? { kind: 'scan' } : { kind: 'looking' }));
+  const { scan: scanFirst } = useLocalSearchParams<{ scan?: string }>();
+  const [step, setStep] = useState<Step>(() =>
+    afterConsent(offer || scanFirst ? { kind: 'scan' } : { kind: 'looking' }),
+  );
   const [focused, setFocused] = useState(true);
   const reduced = useReducedMotion();
   const [firstStep] = useState(step);
@@ -173,21 +177,6 @@ export default function Connect() {
     void agree();
     setStep((now) => (now.kind === 'consent' ? now.next : now));
   };
-
-  /** Hench without a computer: a stand-in inside the app answers (`link/demo.ts`). */
-  const tryDemo = async () => {
-    setStep({ kind: 'connecting', name: 'the demo' });
-    try {
-      await link.startDemo();
-      if (router.canDismiss()) router.dismissAll();
-      router.replace('/');
-    } catch {
-      setStep({ kind: 'error', title: 'Couldn’t start the demo', message: 'Try again.', again: 'look' });
-    }
-  };
-  // With no computer set up: where Hench for Mac comes from, and the demo.
-  const noComputerYet =
-    currentMac === null && ['looking', 'scan', 'signedOut', 'notAllowed', 'choose', 'error'].includes(step.kind);
 
   const looking = step.kind === 'looking';
   useEffect(() => {
@@ -284,7 +273,7 @@ export default function Connect() {
       {step.kind === 'starting' ? (
         <Welcome colors={colors} />
       ) : step.kind === 'consent' ? (
-        <Consent colors={colors} onAgree={agreeToClaude} onDemo={() => void tryDemo()} />
+        <Consent colors={colors} onAgree={agreeToClaude} onNotNow={leave} />
       ) : step.kind === 'looking' ? (
         <Welcome colors={colors}>
           <ActivityIndicator style={styles.spinner} color={colors.secondaryLabel} />
@@ -366,7 +355,6 @@ export default function Connect() {
           )}
         </>
       )}
-      {noComputerYet ? <NoComputerYet colors={colors} onDemo={() => void tryDemo()} /> : null}
     </Animated.View>
   );
 }
@@ -414,7 +402,7 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
  * Asked once, before this iPhone connects to a computer: Hench thinks with Claude, so what they text it goes to
  * Anthropic. The demo sends nothing anywhere, so it doesn't need this.
  */
-function Consent({ colors, onAgree, onDemo }: { colors: Palette; onAgree: () => void; onDemo: () => void }) {
+function Consent({ colors, onAgree, onNotNow }: { colors: Palette; onAgree: () => void; onNotNow: () => void }) {
   return (
     <>
       <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
@@ -452,7 +440,7 @@ function Consent({ colors, onAgree, onDemo }: { colors: Palette; onAgree: () => 
         </Pressable>
       </ScrollView>
       <PrimaryButton colors={colors} label="Agree and Continue" onPress={onAgree} />
-      <SecondaryButton colors={colors} label="Try the Demo First" onPress={onDemo} />
+      <SecondaryButton colors={colors} label="Not Now" onPress={onNotNow} />
     </>
   );
 }
@@ -464,34 +452,6 @@ function ConsentRow({ colors, symbol, text, divider }: { colors: Palette; symbol
     >
       <Icon name={symbol} size={20} color={colors.accentText} />
       <Text style={[type.subheadline, styles.rowText, { color: colors.label }]}>{text}</Text>
-    </View>
-  );
-}
-
-/** With no computer yet: what Hench for Mac is (its site; a download there once it's out), and the demo to try first. */
-function NoComputerYet({ colors, onDemo }: { colors: Palette; onDemo: () => void }) {
-  return (
-    <View style={styles.noComputer}>
-      <Text style={[type.footnote, styles.centerText, { color: colors.secondaryLabel }]}>
-        Hench works on your Mac.
-      </Text>
-      <View style={styles.noComputerLinks}>
-        <Pressable onPress={() => void Linking.openURL(SITE_URL)} accessibilityRole="link" hitSlop={8}>
-          {({ pressed }) => (
-            <Text style={[type.footnote, styles.bold, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
-              About Hench for Mac
-            </Text>
-          )}
-        </Pressable>
-        <Text style={[type.footnote, { color: colors.tertiaryLabel }]}>·</Text>
-        <Pressable onPress={onDemo} accessibilityRole="button" hitSlop={8}>
-          {({ pressed }) => (
-            <Text style={[type.footnote, styles.bold, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
-              Try the Demo
-            </Text>
-          )}
-        </Pressable>
-      </View>
     </View>
   );
 }
@@ -790,6 +750,4 @@ const styles = StyleSheet.create({
   group: { alignSelf: 'stretch', borderRadius: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56, paddingVertical: 10 },
   rowText: { flex: 1, gap: 2 },
-  noComputer: { alignItems: 'center', gap: 4, paddingTop: 8, paddingHorizontal: 24 },
-  noComputerLinks: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

@@ -108,7 +108,7 @@ class LinkController {
     void keepNotificationsCurrent();
     const saved = await loadPairing();
     if (!saved) {
-      set({ phase: 'unpaired' });
+      await this.startSetup();
       return;
     }
     this.token = saved.token;
@@ -121,6 +121,7 @@ class LinkController {
 
   /** Pairs with the Mac that offered `offer`. Rejects with a `LinkError` whose message is fit to show. */
   async pair(offer: PairingOffer): Promise<MacRecord> {
+    const fromDemo = get().mac?.demo === true;
     this.stop();
     const generation = this.generation;
     let connection: Connection;
@@ -130,6 +131,7 @@ class LinkController {
         () => generation !== this.generation,
       );
     } catch (error) {
+      if (fromDemo) void this.startSetup();
       throw explainPairingError(error, offer.macName);
     }
     try {
@@ -146,6 +148,7 @@ class LinkController {
       };
       await savePairing(mac, result.device_token);
       this.token = result.device_token;
+      if (previous?.demo) endDemo();
       if (previous && previous.id !== mac.id) set({ ...initialData });
       set({ mac, phase: 'online', host: connection.host, lastError: null });
       this.attempts = 0;
@@ -155,6 +158,7 @@ class LinkController {
       return mac;
     } catch (error) {
       connection.close('pairing failed');
+      if (fromDemo) void this.startSetup();
       throw explainPairingError(error, offer.macName);
     }
   }
@@ -172,8 +176,11 @@ class LinkController {
     let connection: Connection;
     try {
       connection = await openCloudConnection({ macId: found.id, deviceId: id }, () => generation !== this.generation);
-      await connection.hello(previous?.device_id ?? id, this.token ?? '', appVersion());
+      // From the demo (setting up in the conversation): it has no credential worth sending.
+      await connection.hello(previous?.device_id ?? id, previous?.demo ? '' : (this.token ?? ''), appVersion());
     } catch (error) {
+      // The demo carries on (its conversation too) until a computer is set up.
+      if (previous?.demo) void this.startSetup();
       throw explainCloudError(error, found.name);
     }
     // Already paired with this Mac (by its code): keep the local-network credential.
@@ -196,6 +203,7 @@ class LinkController {
       await saveCloudMac(mac);
       this.token = null;
     }
+    if (previous?.demo) endDemo();
     if (previous && previous.id !== mac.id) set({ ...initialData });
     set({ mac, phase: 'online', host: CLOUD_HOST, lastError: null, forgotten: false });
     this.attempts = 0;
@@ -215,11 +223,24 @@ class LinkController {
     this.token = 'demo';
     const connection = openDemoConnection();
     await connection.hello(await deviceId(), this.token, appVersion());
-    set({ ...initialData, mac, phase: 'online', host: DEMO_HOST, lastError: null, forgotten: false });
+    // A computer forgotten stays forgotten: iCloud doesn't set it up again by itself.
+    set({ ...initialData, mac, phase: 'online', host: DEMO_HOST, lastError: null, forgotten: get().forgotten });
     this.attempts = 0;
     this.adopt(connection);
     void this.refreshAll();
     return mac;
+  }
+
+  /**
+   * No computer yet: the conversation, where Hench sets them up (`ui/setup/SetupCards.tsx`) and the demo answers
+   * meanwhile. Only if the demo can't start is it `unpaired`: the conversation then shows setting up with nothing to text.
+   */
+  private async startSetup() {
+    try {
+      await this.startDemo();
+    } catch {
+      set({ ...initialData, mac: null, phase: 'unpaired' });
+    }
   }
 
   /**
@@ -240,7 +261,8 @@ class LinkController {
         void startCloudActions();
         void this.connect();
       } else {
-        set({ ...initialData, mac: null, phase: 'unpaired' });
+        // Starting over: the demo afresh.
+        await this.startSetup();
       }
       return;
     }
@@ -253,6 +275,7 @@ class LinkController {
     cloud.setShareTarget(null);
     cloud.endLiveWork();
     set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });
+    await this.startSetup();
   }
 
   // MARK: Requests

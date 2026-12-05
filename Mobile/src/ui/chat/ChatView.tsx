@@ -7,7 +7,10 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
   StyleSheet,
+  Text,
   View,
   type FlatList,
   type ListRenderItem,
@@ -30,7 +33,7 @@ import { Composer } from '../Composer';
 import { ApprovalLine, NoticeCard } from '../Messages';
 import { fadeIn, fadeOut, layoutSpring } from '../motion';
 import { fadeStops } from './fade';
-import { usePalette } from '../theme';
+import { type, usePalette } from '../theme';
 import { useKeyboardOpen } from '../useKeyboardOpen';
 import {
   HenchBubble,
@@ -51,7 +54,10 @@ import { CardView } from './cards/CardView';
 import { SignInCard } from './SignInCard';
 import { WorkBubble } from './WorkBubble';
 
-type Row = ChatItem | { type: 'greeting'; key: string; text: string; position: GroupPosition };
+type Row =
+  | ChatItem
+  | { type: 'greeting'; key: string; text: string; position: GroupPosition }
+  | { type: 'intro'; key: string };
 
 const NO_EVENTS: readonly never[] = [];
 
@@ -63,12 +69,18 @@ export function ChatView({
   threadId,
   placeholder,
   greeting,
+  intro,
+  suggestions,
   header,
 }: {
   threadId: string;
   placeholder: string;
   /** Hench’s first message, at the top of the conversation: composed here, not history. */
   greeting?: string[];
+  /** Under the greeting, part of Hench's first message: setting up, while there's no computer yet. */
+  intro?: ReactNode;
+  /** Things to text, over the composer: a tap sends one. */
+  suggestions?: Suggestion[];
   /** A bar over the top of the chat, which scrolls under it (with any banner below it). */
   header?: ReactNode;
 }) {
@@ -137,6 +149,7 @@ export function ChatView({
 
   // The greeting is Hench's first message: it stays at the top once the conversation starts, under its first time.
   const showGreeting = !!greeting && (items.length > 0 || loaded || (phase !== 'online' && phase !== 'connecting'));
+  const hasIntro = intro !== undefined && intro !== null;
   const rows = useMemo<Row[]>(() => {
     if (!showGreeting || !greeting) return items.slice().reverse();
     const greetingRows = greeting.map(
@@ -148,9 +161,10 @@ export function ChatView({
           greeting.length === 1 ? 'single' : index === 0 ? 'first' : index === greeting.length - 1 ? 'last' : 'middle',
       }),
     );
+    if (hasIntro) greetingRows.push({ type: 'intro', key: 'intro' });
     const lead = items[0]?.type === 'time' ? 1 : 0;
     return [...items.slice(0, lead), ...greetingRows, ...items.slice(lead)].reverse();
-  }, [items, showGreeting, greeting]);
+  }, [items, showGreeting, greeting, hasIntro]);
 
   // What arrives while the chat is on screen comes in with a little motion; history doesn't.
   const [arrivals, setArrivals] = useState<Arrivals<Row>>(NO_ARRIVALS);
@@ -345,6 +359,12 @@ export function ChatView({
               <LocalHenchBubble text={item.text} position={item.position} />
             </Appear>
           );
+        case 'intro':
+          return (
+            <Appear enter={enter} kind="settle" origin="left bottom">
+              <View style={styles.block}>{intro}</View>
+            </Appear>
+          );
         case 'mine':
           // A copy shown while it was sent, whose place the Mac's own just took: it would only show it twice.
           if (item.state === 'sending' && arrivals.displaced.has(item.key)) return null;
@@ -470,6 +490,7 @@ export function ChatView({
       parentTitle,
       openParent,
       now,
+      intro,
     ],
   );
 
@@ -555,6 +576,15 @@ export function ChatView({
             }}
           />
         )}
+        {suggestions && phase === 'online' ? (
+          <Suggestions
+            items={suggestions}
+            onPick={(text) => {
+              link.send(text, threadId);
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }}
+          />
+        ) : null}
         <Composer
           onSend={(text, photos) => {
             link.send(text, threadId, photos);
@@ -599,6 +629,39 @@ export function ChatView({
 /** How far the fade runs on past the header's contents. */
 const FADE = 40;
 
+export type Suggestion = { label: string; text: string };
+
+/** A row of things to text, over the composer, as Messages offers replies: a tap sends one. */
+function Suggestions({ items, onPick }: { items: Suggestion[]; onPick: (text: string) => void }) {
+  const colors = usePalette();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.suggestions}
+      style={styles.suggestionsRow}
+    >
+      {items.map((item) => (
+        <Pressable
+          key={item.label}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onPick(item.text);
+          }}
+          accessibilityRole="button"
+          accessibilityHint="Sends it to Hench"
+          style={({ pressed }) => [styles.suggestion, { borderColor: colors.separator, opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[type.subheadline, { color: colors.label }]} maxFontSizeMultiplier={1.4}>
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   banner: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6 },
@@ -609,4 +672,7 @@ const styles = StyleSheet.create({
   work: { marginTop: 10 },
   workTight: { marginTop: 3 },
   block: { marginTop: 10 },
+  suggestionsRow: { flexGrow: 0 },
+  suggestions: { gap: 8, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 },
+  suggestion: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, justifyContent: 'center' },
 });

@@ -1,4 +1,4 @@
-import { Redirect, router, Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,9 +8,10 @@ import { useMacAway } from '@/state/hooks';
 import { useLink, type Phase } from '@/state/store';
 import { Avatar } from '@/ui/Avatar';
 import { Glass } from '@/ui/Glass';
-import { ChatView } from '@/ui/chat/ChatView';
+import { ChatView, type Suggestion } from '@/ui/chat/ChatView';
 import { Icon } from '@/ui/Icon';
 import { fadeIn, fadeOut } from '@/ui/motion';
+import { SetupCards } from '@/ui/setup/SetupCards';
 import { type, usePalette } from '@/ui/theme';
 
 const GREETING = [
@@ -18,24 +19,48 @@ const GREETING = [
   'I’ll look things up, keep track of what matters to you, handle your email, and take care of things on your computer. I’ll always check with you before I send, buy or delete anything.',
 ];
 
-/** The conversation with Hench: one ongoing thread, like texting a person in Messages. */
+/** Before there's a computer: Hench sets them up itself, in the conversation, and the demo answers meanwhile. */
+const SETUP_GREETING = [
+  'Hi, I’m Hench, your personal concierge. Text me whatever you need, and I’ll take care of it, on your Mac when it has to be.',
+  'Let’s get you set up. Until then, try me: I’ll answer as a demo.',
+];
+
+/** What the demo knows (link/demo.ts). */
+const DEMO_SUGGESTIONS: Suggestion[] = [
+  { label: 'Email Sam I’m running late', text: 'Email Sam that I’m running late' },
+  { label: 'Order The Overstory', text: 'Order The Overstory' },
+  { label: 'What’s the weather?', text: 'What’s the weather?' },
+  { label: 'Find a dinner spot', text: 'Find a dinner spot' },
+];
+
+/**
+ * The conversation with Hench: one ongoing thread, like texting a person in Messages. It's the first screen too: with
+ * no computer yet, Hench sets them up in it.
+ */
 export default function Conversation() {
   const phase = useLink((state) => state.phase);
-  const paired = useLink((state) => state.mac !== null);
+  const settingUp = useLink((state) => state.mac === null || state.mac.demo === true);
 
   if (phase === 'booting') return null;
-  if (phase === 'unpaired' || !paired) return <Redirect href="/connect" />;
 
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <ChatView threadId={MAIN_THREAD_ID} placeholder="Message" greeting={GREETING} header={<HenchHeader />} />
+      <ChatView
+        threadId={MAIN_THREAD_ID}
+        placeholder="Message"
+        greeting={settingUp ? SETUP_GREETING : GREETING}
+        intro={settingUp ? <SetupCards /> : undefined}
+        suggestions={settingUp ? DEMO_SUGGESTIONS : undefined}
+        header={<HenchHeader />}
+      />
     </>
   );
 }
 
 /** Said under Hench's name only when it matters; where Hench runs is never the point. */
-function statusLine(phase: Phase, away: boolean): string | null {
+function statusLine(phase: Phase, away: boolean, demo: boolean): string | null {
+  if (demo) return 'Demo';
   if (phase === 'online' && away) return 'Offline';
   switch (phase) {
     case 'connecting':
@@ -58,7 +83,8 @@ function HenchHeader() {
   const insets = useSafeAreaInsets();
   const phase = useLink((state) => state.phase);
   const away = useMacAway();
-  const status = statusLine(phase, away);
+  const demo = useLink((state) => state.mac?.demo === true);
+  const status = statusLine(phase, away, demo);
   const open = () => router.push('/hench');
   return (
     <View style={[styles.header, { paddingTop: insets.top + 4 }]}>

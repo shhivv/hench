@@ -57,7 +57,7 @@ export default function HenchDetails() {
         : { word: 'Offline', color: colors.tertiaryLabel };
 
   const forget = () => {
-    // The demo keeps nothing: leaving it is back to Set Up.
+    // The demo keeps nothing: it starts afresh, in the conversation.
     if (mac?.demo) {
       router.dismissTo('/');
       void link.forget();
@@ -71,7 +71,7 @@ export default function HenchDetails() {
         {
           text: 'Forget',
           style: 'destructive',
-          // Back to the conversation, which goes to Set Up once this iPhone is forgotten.
+          // Back to the conversation, where Hench sets them up again once this iPhone is forgotten.
           onPress: () => {
             router.dismissTo('/');
             void link.forget();
@@ -214,7 +214,7 @@ export default function HenchDetails() {
             accessibilityRole="button"
             style={({ pressed }) => [styles.destructive, { backgroundColor: pressed ? colors.fill : 'transparent' }]}
           >
-            <Text style={[type.body, { color: colors.red }]}>{mac?.demo ? 'Leave the Demo' : 'Forget This iPhone'}</Text>
+            <Text style={[type.body, { color: colors.red }]}>{mac?.demo ? 'Start Over' : 'Forget This iPhone'}</Text>
           </Pressable>
         </View>
         <Text style={[type.footnote, styles.footer, styles.center, { color: colors.secondaryLabel }]}>

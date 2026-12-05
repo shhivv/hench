@@ -62,20 +62,26 @@ Until a connection is authenticated, the Mac accepts only `pair` or `hello`, as 
 seconds; anything else closes it with `unauthorized`. Five failed attempts from one address in a minute block that
 address for a minute.
 
-### Before pairing: Claude, and the demo
+### Before pairing: setting up in the conversation, Claude, and the demo
 
-Set Up asks once, before this iPhone connects to any computer, that they agree to what Hench sends Claude (Anthropic):
+With no computer yet, the app opens on the conversation, and Hench sets them up there, under its first message
+(`Mobile/src/ui/setup/SetupCards.tsx`): first a card asking that they agree to what Hench sends Claude (Anthropic):
 what they text and what it reads to do the job, from their own computer, through their own Claude account
-(`Mobile/src/state/consent.ts`, kept in the Keychain; the privacy policy is linked). A pairing link opened before then
-waits behind the question.
+(`Mobile/src/state/consent.ts`, kept in the Keychain; the privacy policy is linked). Then a card for their Mac: Hench
+looks on their Apple ID (docs/hench-cloud.md) and offers each Mac it finds with **Set Up**; with none, it says to open
+Hench there (and keeps looking every 8 seconds while the conversation shows), and links Hench for Mac's site and
+**Scan a Code**, which opens the Connect screen on its scanner. Signed out of iCloud, a Mac that doesn't allow iPhones,
+and a failure each say what to do, with Try Again. A pairing link opened before they agreed asks on the Connect screen.
 
-Without a computer, **Try the Demo** (in Set Up, and on the question itself) runs a stand-in Mac inside the app
-(`Mobile/src/link/demo.ts`). It answers this protocol through the same `Connection`, so every screen is the real one:
-the conversation, steps, the live picture (the mock Mac's frames, `Mobile/tools/make-demo-frames.mjs`), approvals
-(Face ID for a purchase) and cards. It knows an email to Sam, ordering a book, the weather, a place for dinner and
-remembering something; anything else gets a list of those. Nothing leaves the iPhone, nothing is saved (its "Mac"
-record has `demo: true` and isn't written to the Keychain), notifications aren't offered, and Hench's details say
-**Leave the Demo**. It is how App Review, who has no Mac with Hench, tries the app.
+Meanwhile the demo answers what they text: a stand-in Mac inside the app (`Mobile/src/link/demo.ts`), with a row of
+things to try over the composer and "Demo" under Hench's name. It answers this protocol through the same `Connection`,
+so every screen is the real one: the conversation, steps, the live picture (the mock Mac's frames,
+`Mobile/tools/make-demo-frames.mjs`), approvals (Face ID for a purchase) and cards. It knows an email to Sam, ordering a
+book, the weather, a place for dinner and remembering something; anything else gets a list of those. Nothing leaves the
+iPhone, nothing is saved (its "Mac" record has `demo: true` and isn't written to the Keychain), notifications aren't
+offered, and Hench's details say **Start Over**, which starts it afresh. Setting up a Mac ends it; if that fails, the
+demo and its conversation carry on. Forgetting a Mac comes back to this. It is how App Review, who has no Mac with
+Hench, tries the app.
 
 ## Messages
 
