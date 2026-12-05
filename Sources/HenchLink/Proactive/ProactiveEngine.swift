@@ -98,7 +98,7 @@ public actor ProactiveEngine {
     /// follow-ups, and saving an email draft for them to look over. Nothing that sends, buys, deletes or drives an app.
     public static let tools = [
         "calendar_events", "contacts_search", "email_draft", "email_read", "email_search", "email_status", "file_list", "file_read",
-        "file_search", "file_stat", "follow_up", "messages_read", "reminders_list", "web_open", "web_read",
+        "file_search", "file_stat", "follow_up", "messages_read", "notes_read", "reminders_list", "web_open", "web_read",
     ]
     /// The most new messages one turn is told about, and the most kept waiting.
     static let mailPerTurn = 15

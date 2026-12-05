@@ -215,6 +215,15 @@ private struct SettingsView: View {
                         }
                     }
                     divider
+                    row(setup.notesReady, "Notes", setup.askingNotes ? "Answer macOS's question about Notes…" : setup.notesLine) {
+                        if setup.notesLine.hasPrefix("Refused") {
+                            Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                        } else if !setup.notesReady {
+                            Button("Allow") { setup.requestNotesAccess() }
+                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingNotes)
+                        }
+                    }
+                    divider
                     row(setup.musicReady, setup.musicApp, setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
                         if setup.musicLine.hasPrefix("Refused") {
                             Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())

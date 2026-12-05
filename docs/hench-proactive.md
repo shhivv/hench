@@ -47,7 +47,7 @@ mail, or the follow-ups due. It ends: if this isn't worth interrupting them for,
 write the text to send them, short, in Hench's voice.
 
 - The turn only reads: `calendar_events`, `contacts_search`, `email_read`, `email_search`, `email_status`, the file
-  tools that read (memory), `follow_up`, `messages_read`, `reminders_list`, web search, and `web_open`/`web_read` in
+  tools that read (memory), `follow_up`, `messages_read`, `notes_read`, `reminders_list`, web search, and `web_open`/`web_read` in
   Hench's own browser.
   It may also save an email draft (`email_draft`), which sends nothing and opens no window. Anything that would send,
   buy, delete or close is not there, and an approval one still raised is denied, never shown. If something needs

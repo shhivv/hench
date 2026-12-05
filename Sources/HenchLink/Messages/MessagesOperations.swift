@@ -138,18 +138,7 @@ public enum MessagesOperations {
     // MARK: Sending
 
     static func sendThroughMessages(_ text: String, to recipient: Recipient, runner: AppleEventRunner) async throws {
-        if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-                throw HostError(.notFound, "Messages isn't on this Mac")
-            }
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = false
-            configuration.hides = true
-            configuration.addsToRecentItems = false
-            let app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-            for _ in 0..<40 where !app.isFinishedLaunching { try? await Task.sleep(nanoseconds: 250_000_000) }
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-        }
+        try await HiddenApp.ensureRunning(bundleID, name: "Messages")
         switch AutomationConsent.status(for: .bundleID(bundleID)) {
         case .granted, .unknown, .notRunning:
             break

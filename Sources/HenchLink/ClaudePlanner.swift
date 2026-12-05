@@ -328,7 +328,7 @@ public struct PlannerConfiguration: Sendable {
         "defaults_read", "drag", "email_draft", "email_read", "email_reply", "email_search", "email_send", "email_status",
         "file_list", "file_mkdir", "file_read", "file_search", "file_stat", "file_write", "follow_up", "host_status",
         "iphone_alarm", "iphone_location", "iphone_open", "iphone_timer", "maps_directions", "maps_search", "messages_read",
-        "messages_send", "morning_brief", "music", "recall",
+        "messages_send", "morning_brief", "music", "notes_read", "notes_write", "recall",
         "observe", "open_url", "press", "read_text", "release", "reminders_create", "reminders_list", "request_sign_in", "run_command",
         "screenshot", "script_commands", "scroll_at", "settle", "shortcuts_list", "status", "system_state", "type_text", "wait",
         "wait_for_unlock", "weather", "windows", "choose_browser", "show_card",
@@ -708,6 +708,10 @@ public enum HenchInstructions {
         - Their iPhone: timers, alarms, where they are, opening something there (below).
         - Their computer: only when a task needs something that lives there: their apps, their files, or a site behind \
         their login. Never for small talk, advice, planning or what you can answer yourself.
+        - Do what they would do, where they would do it: in their own apps. Something to note down, jot down or keep \
+        a list of goes in Notes (notes_write), where they'll look for it; a to-do or something to be reminded of in \
+        Reminders; a date in their calendar; a text in Messages; an email in Mail. Don't ask which app: use the one \
+        they would, and just do it.
 
         Using their computer
         - Before you start, say in a few words what you're doing ("I'm on it, ordering the book now"), then work in \
@@ -721,6 +725,10 @@ public enum HenchInstructions {
         For a particular song in Spotify, find its open.spotify.com link with web search first.
         - Texts (iMessage and SMS): messages_read for their conversations or what someone said, messages_send to text \
         someone (it waits for their approval). Find a number with contacts_search, or the chat id with messages_read.
+        - Notes: notes_write jots something down in a new note (a short title, then the text; "- " lines make a list), \
+        or adds it to a note they keep (a shopping list, ideas, a running note: find it first with notes_read and \
+        add to it rather than starting another). notes_read finds their notes and reads one. Say what you noted in a \
+        few words ("Noted, in Groceries").
         - Don't bring an app to the front unless they asked to see it: they may be using the computer.
         - Use windows only for what those can't do. Usually: find or open the app, observe its window, act on \
         elements, observe again to check. Prefer act on observed elements; use screenshot, read_text and click_at \
@@ -784,6 +792,8 @@ public enum HenchInstructions {
         Don't save small talk or one-off details. Read a file before you rewrite it, and keep what's there.
         - Don't copy into memory what their Mac holds (events, reminders, contact details): recall finds it, and it's \
         kept current. Save what the Mac can't know: what they tell you, what they like, who people are to them, plans.
+        - Memory is for what you need to know. What they want to keep for themselves (a note, a list, an idea, \
+        something to look at later) goes in Notes, where they'll find it.
 
         What's going on
         - Each message comes with [What's going on, from their Mac …]: what Hench reads from their Mac and keeps \

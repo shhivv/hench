@@ -92,6 +92,17 @@ with fixed AppleScript, on iMessage and else SMS through their iPhone. It carrie
 person's approval, which names the person and shows the text. Messages is started hidden when it isn't running; Hench
 asks for Automation for Messages at setup and in Settings, beside Mail. Without Full Disk Access reading fails
 `consent_required`, saying where to turn it on. The terminal host has no way to text anyone, so it doesn't offer it.
+
+And notes (`Notes/`), kept in the Notes app as the person would keep them, through fixed AppleScript and Automation for
+Notes (asked for at setup and in Settings, beside Messages; Notes is started hidden). `notes_write` adds: a new note
+(`title`, then `text`, as Notes' HTML: the title in bold, a line each, `- ` lines as a list) in the default folder or
+in `folder` (made if there's none by that name), or, with `note` (an id from `notes_read`, or an exact title, the
+newest outside Recently Deleted when titles repeat), the text at the end of that note. It asks nothing first: it only
+adds what they asked to keep, where they'll see it. It never rewrites a locked note, nor one with pictures or files,
+which setting a note's body could drop: it says to make a new note instead. `notes_read` gives the 20 most recently
+changed notes (with `search`, those with it in their title or text), each with an id, folder, when it changed and
+its first 200 characters; with `note`, that note's whole text. Planners are told to do what the person would do,
+where they would: something to note down goes in Notes, a to-do in Reminders, a date in their calendar.
 It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
 that can only be done in a window; Hench texts the person and starts the planner again once it's unlocked (see
 hench-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench` or `theirs`), which a planner

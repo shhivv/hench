@@ -70,6 +70,7 @@ final class HostRuntime {
         RecallOperation.register(host.operations, store: context.store)
         let people = context.store
         MessagesOperations.register(host.operations, names: { ContactNames(people.current(.person)) })
+        NotesOperations.register(host.operations)
         // Hench's own browser, made on first use: the web with no screen and nobody looking.
         BrowserOperations.register(host.operations, phoneSignIn: signIns.offered)
         SignInOperation.register(host.operations, relay: signIns)

@@ -292,6 +292,16 @@ struct OnboardingView: View {
                     }
                 }
                 rule
+                StatusRow(ok: setup.notesReady, title: "Notes",
+                          detail: setup.askingNotes ? "Answer macOS's question about Notes…" : setup.notesLine) {
+                    if setup.notesLine.hasPrefix("Refused") {
+                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                    } else if !setup.notesReady {
+                        Button("Allow") { setup.requestNotesAccess() }
+                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingNotes)
+                    }
+                }
+                rule
                 StatusRow(ok: setup.musicReady, title: setup.musicApp,
                           detail: setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
                     if setup.musicLine.hasPrefix("Refused") {

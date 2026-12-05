@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var messagesReady = false
     @Published var messagesLine = ""
     @Published var askingMessages = false
+    @Published var notesReady = false
+    @Published var notesLine = ""
+    @Published var askingNotes = false
     /// Calendar, Reminders and Contacts: what Hench keeps up with (`ContextKeeper`).
     @Published var personalData = PersonalDataAccess.summary()
     @Published var askingPersonalData = false
@@ -425,12 +428,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 .joined(separator: " ") + " fullDiskAccess=\(fullDiskAccess)"
         if permissionState != lastPermissionState { Log.info("Permissions " + permissionState); lastPermissionState = permissionState }
         // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
-        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic, !askingMessages {
+        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic, !askingMessages, !askingNotes {
             browsersCheckedAt = Date()
             (browsersReady, browsersLine) = BrowserAccess.summary()
             (mailReady, mailLine) = AppAccess.mail.summary()
             (musicReady, musicLine) = AppAccess.musicPlayer.summary()
             (messagesReady, messagesLine) = AppAccess.messages.summary()
+            (notesReady, notesLine) = AppAccess.notes.summary()
             let fullDisk = FullDiskAccess.granted
             if fullDisk != fullDiskAccess {
                 fullDiskAccess = fullDisk
@@ -469,6 +473,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         Task {
             await AppAccess.messages.request()
             askingMessages = false
+            browsersCheckedAt = .distantPast
+            refreshPermissions()
+        }
+    }
+
+    /// Asks macOS to let Hench control Notes, to note things down.
+    func requestNotesAccess() {
+        guard !askingNotes else { return }
+        askingNotes = true
+        Task {
+            await AppAccess.notes.request()
+            askingNotes = false
             browsersCheckedAt = .distantPast
             refreshPermissions()
         }

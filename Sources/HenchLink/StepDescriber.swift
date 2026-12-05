@@ -164,6 +164,13 @@ public struct StepDescriber: Sendable {
         case MessagesOperations.send:
             let to = input["to"]?.stringValue.map { Self.trim($0, 30) }
             return step(to.map { "Texting \($0)" } ?? "Sending a text")
+        case NotesOperations.read:
+            if let words = input["search"]?.stringValue, !words.isEmpty { return step("Searching your notes for “\(Self.trim(words, 30))”") }
+            if input["note"] != nil { return step("Reading a note") }
+            return step("Checking your notes")
+        case NotesOperations.write:
+            if input["note"] != nil { return step("Adding to a note") }
+            return step("Noting it down\(input["title"]?.stringValue.map { " in “\(Self.trim($0, 40))”" } ?? "")")
         case "music":
             let app = input["app"]?.stringValue ?? "your music"
             switch input["action"]?.stringValue {
