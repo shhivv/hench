@@ -57,6 +57,8 @@ Both sides follow it exactly; a change to it changes both.
 3. Every later connection starts with `hello`, carrying the device ID and token.
 4. The Mac lists paired devices and can revoke one; revoking closes its connections at once. Pairing and every
    connection are recorded in the audit log, with the device name as the caller.
+   iOS keeps Keychain items after an app is deleted, so the first launch of a new install clears what an earlier
+   install left (`FreshInstall` in `CloudNotifications.swift`, before React Native starts): installing Hench again starts at Set Up.
 
 Until a connection is authenticated, the Mac accepts only `pair` or `hello`, as the first message, within 10
 seconds; anything else closes it with `unauthorized`. Five failed attempts from one address in a minute block that

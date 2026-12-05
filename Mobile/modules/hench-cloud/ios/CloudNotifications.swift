@@ -137,6 +137,15 @@ final class CloudNotifications: NSObject, UNUserNotificationCenterDelegate, @unc
 /// Becomes the notification center's delegate before the app finishes launching (so a tap that launched it isn't
 /// lost), keeps the registration current, and fetches when iCloud pushes a change.
 public class HenchCloudAppDelegate: ExpoAppDelegateSubscriber {
+  /// Before React Native starts: a new install clears what an earlier one left in the Keychain (`FreshInstall`).
+  public func application(
+    _ application: UIApplication, willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    FreshInstall.clearLeftovers(application)
+    // As when no subscriber answers this: links that opened the app are handled in didFinishLaunching.
+    return true
+  }
+
   public func application(
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
@@ -163,5 +172,26 @@ public class HenchCloudAppDelegate: ExpoAppDelegateSubscriber {
         completionHandler(.failed)
       }
     }
+  }
+}
+
+/// A new install starts new. iOS keeps an app's Keychain items after the app is deleted, so installing Hench again
+/// would find the last install's paired Mac, its token and their consent there, and skip Set Up. Nothing Hench keeps in
+/// the Keychain should outlive the app, so the first launch of an install (known by a mark in its own defaults, which
+/// iOS deletes with the app) clears what an earlier one left. Runs before React Native starts, so nothing has read them.
+enum FreshInstall {
+  static let mark = "hench.installed"
+
+  static func clearLeftovers(_ application: UIApplication, defaults: UserDefaults = .standard) {
+    guard !defaults.bool(forKey: mark) else { return }
+    // Launched while the iPhone is locked (a push, straight after installing): the items can't be reached yet, and
+    // can't be read either. The next launch clears them.
+    guard application.isProtectedDataAvailable else { return }
+    let classes = [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassKey, kSecClassCertificate, kSecClassIdentity]
+    let cleared = classes.allSatisfy { itemClass in
+      let status = SecItemDelete([kSecClass: itemClass, kSecAttrSynchronizable: kSecAttrSynchronizableAny] as CFDictionary)
+      return status == errSecSuccess || status == errSecItemNotFound
+    }
+    if cleared { defaults.set(true, forKey: mark) }
   }
 }
