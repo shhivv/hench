@@ -24,6 +24,12 @@ enum SharedItems {
     }
   }
 
+  /// Whether `mac` is the one set up, and takes iPhones through iCloud (so a Lock Screen button can answer it).
+  static func reachesThroughCloud(mac: String) -> Bool {
+    guard let defaults else { return false }
+    return defaults.string(forKey: "share.mac") == mac && defaults.bool(forKey: "share.cloud")
+  }
+
   /// Shares waiting for the app, oldest first: `{id, text, photos: [file path], at}`.
   static func items() -> [[String: Any]] {
     guard let waiting, let folders = try? FileManager.default.contentsOfDirectory(at: waiting, includingPropertiesForKeys: nil)

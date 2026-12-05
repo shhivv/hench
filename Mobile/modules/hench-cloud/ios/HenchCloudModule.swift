@@ -115,6 +115,19 @@ public class HenchCloudModule: Module {
     Function("removeShared") { (id: String) in
       SharedItems.remove(id)
     }
+
+    /// Main-thread events for the Live Activity (`LiveWork`): pushed now with the app in front (`live`), or read again.
+    Function("liveEvents") { (mac: String, json: String, live: Bool) in
+      guard let data = json.data(using: .utf8),
+        let events = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+      else { return }
+      LiveWork.shared.apply(events, mac: mac, live: live)
+    }
+
+    /// Ends every Live Activity: Hench was forgotten.
+    Function("endLiveWork") {
+      LiveWork.shared.endAll()
+    }
   }
 
   static func accountStatus() async -> String {

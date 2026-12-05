@@ -122,6 +122,26 @@ its own. Otherwise, or when iCloud refuses, the share waits in the app group (`S
 photos) and the app sends it, through its outbox, the next time it is in front and connected. Not set up: the sheet
 says to set Hench up first.
 
+## Live Activity
+
+Work on the computer shows as a Live Activity on the Lock Screen and in the Dynamic Island (`LiveWork` in the
+`hench-cloud` module; the views in `Mobile/plugins/hench-live`, in the `HenchAlarms` widget extension): what they
+asked, the app and step Hench is on, how long it's been, and an approval it waits for. It reads the main thread's
+events: the app passes each pushed event (`liveEvents`), and the native sync passes `Event` records as they're fetched,
+in the background too, so it keeps up while the app is suspended as far as iCloud's pushes wake it. One starts only
+from a pushed event with the app in front (iOS allows no other way without a server), at the first `running` step on
+the computer (a step with an app, not a quiet or web one) in the last two minutes; a thread read again only updates
+or ends one, so old work never shows. The task's `done`, `failed` or `stopped` ends it with Hench's last words (or the
+summary, or the error), shown five minutes more. With no news for 15 minutes it says to open Hench. Forgetting the Mac
+or leaving the demo ends every one.
+
+An approval shows its title and detail. When the Mac takes iPhones through iCloud (`share.cloud`, under "Sharing to
+Hench") and it isn't a purchase or a deletion, Allow and Don't Allow answer it from there: `AnswerHenchIntent`, a
+`LiveActivityIntent` that iOS runs in the app after they unlock, saves the `approval.respond` command itself and shows
+the answer at once. Otherwise, and for purchases and deletions (Face ID), the button opens Hench (`hench://work`),
+where the approval waits over the conversation. The attributes type is in the app twice (the module and the app
+target, for the intent) and in the extension; the copies must stay the same.
+
 ## Erasing
 
 **Erase everything** on the Mac (Settings › Your Data) deletes Hench's zone, and with it every record above. The

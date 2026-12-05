@@ -5,7 +5,7 @@ import HenchCloud, {
   type SharedItem,
   type SyncedType,
 } from '../../modules/hench-cloud';
-import type { CloudMacInfo } from './protocol';
+import type { CloudMacInfo, Event } from './protocol';
 
 export type { CloudRecord } from '../../modules/hench-cloud';
 
@@ -188,6 +188,27 @@ class CloudCopy {
       return HenchCloud?.sharedItems() ?? [];
     } catch {
       return [];
+    }
+  }
+
+  /**
+   * Main-thread events for the Live Activity showing work on the computer (docs/hench-cloud.md, "Live Activity"):
+   * pushed now with the app in front (`live`: only then does one start), or the thread read again.
+   */
+  liveEvents(macId: string, events: Event[], live: boolean) {
+    if (events.length === 0) return;
+    try {
+      HenchCloud?.liveEvents(macId, JSON.stringify(events), live);
+    } catch {
+      // A build without Live Activities.
+    }
+  }
+
+  endLiveWork() {
+    try {
+      HenchCloud?.endLiveWork();
+    } catch {
+      // Nothing showing.
     }
   }
 

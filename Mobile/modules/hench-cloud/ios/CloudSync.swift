@@ -269,6 +269,7 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
       guard !saved.isEmpty || !deleted.isEmpty else { return }
       store.apply(saved: saved, deleted: deleted.compactMap { $0["name"] as? String })
       emit?("onChanges", ["changed": changed, "deleted": deleted])
+      Self.showWork(saved)
 
     case .sentDatabaseChanges(let sent):
       if sent.savedZones.contains(where: { $0.zoneID == Self.zoneID }) { store.setValue("zone", Data([1])) }
@@ -372,6 +373,21 @@ final class CloudSync: CKSyncEngineDelegate, @unchecked Sendable {
 
   /// `{type, name, fields}`: plain and decrypted values together, dates as milliseconds since 1970, JSON kept as text,
   /// and an asset (the `Frame`'s `image`) as base64.
+  /// Main-thread events just fetched, for a Live Activity that's showing (`LiveWork`): in the background too.
+  static func showWork(_ saved: [(name: String, type: String, mac: String?, body: [String: Any])]) {
+    var byMac: [String: [(seq: Double, event: [String: Any])]] = [:]
+    for record in saved where record.type == "Event" {
+      guard let fields = record.body["fields"] as? [String: Any], fields["thread"] as? String == "main",
+        let mac = record.mac ?? fields["mac"] as? String, let json = fields["json"] as? String,
+        let data = json.data(using: .utf8), let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+      else { continue }
+      byMac[mac, default: []].append((seq: (event["seq"] as? Double) ?? 0, event: event))
+    }
+    for (mac, events) in byMac {
+      LiveWork.shared.apply(events.sorted { $0.seq < $1.seq }.map(\.event), mac: mac, live: false)
+    }
+  }
+
   static func dictionary(from record: CKRecord) -> [String: Any] {
     var fields: [String: Any] = [:]
     for key in record.allKeys() {

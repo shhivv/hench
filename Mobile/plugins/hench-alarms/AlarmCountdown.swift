@@ -17,6 +17,8 @@ struct HenchAlarm: AlarmMetadata {
 @main
 struct HenchAlarmsWidgets: WidgetBundle {
   var body: some Widget {
+    // Work on the Mac (plugins/hench-live).
+    WorkActivity()
     if #available(iOS 26.0, *) {
       AlarmCountdown()
     }

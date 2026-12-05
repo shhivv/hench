@@ -25,6 +25,10 @@ declare class HenchCloudModule extends NativeModule<HenchCloudModuleEvents> {
   sharedItems(): SharedItem[];
   /** Forgets a share once it's taken. */
   removeShared(id: string): void;
+  /** Main-thread events (a JSON array) for the Live Activity; `live`: pushed now, with the app in front. */
+  liveEvents(mac: string, json: string, live: boolean): void;
+  /** Ends every Live Activity. */
+  endLiveWork(): void;
   /** Saves `command.<mac>.<uuid>` with `json` (encrypted) and sends it at once. */
   saveCommand(mac: string, device: string, uuid: string, json: string): Promise<void>;
   /**

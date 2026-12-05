@@ -231,6 +231,7 @@ class LinkController {
       this.stop();
       this.token = null;
       endDemo();
+      cloud.endLiveWork();
       // A pairing saved before the demo stays.
       const saved = await loadPairing();
       if (saved) {
@@ -250,6 +251,7 @@ class LinkController {
     this.token = null;
     await forgetPairing();
     cloud.setShareTarget(null);
+    cloud.endLiveWork();
     set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });
   }
 
@@ -403,6 +405,9 @@ class LinkController {
   async loadThread(threadId: string) {
     const thread = await this.request('thread.get', { thread_id: threadId });
     const { events: _events, ...summary } = thread;
+    // A Live Activity showing work that changed, or ended, while the app was away catches up.
+    const mac = get().mac;
+    if (threadId === MAIN_THREAD_ID && mac) cloud.liveEvents(mac.id, thread.events.slice(-120), false);
     set((state) => {
       const events = mergeSnapshot(state.events[threadId] ?? [], thread.events);
       return {
@@ -851,6 +856,9 @@ class LinkController {
   }
 
   private onEvent({ thread_id, event }: EventPush) {
+    // Work on the computer shows as a Live Activity, started now that the app is in front.
+    const mac = get().mac;
+    if (thread_id === MAIN_THREAD_ID && mac) cloud.liveEvents(mac.id, [event], !this.inBackground);
     const state = get();
     const before = state.events[thread_id] ?? [];
     const after = applyEvent(before, event);

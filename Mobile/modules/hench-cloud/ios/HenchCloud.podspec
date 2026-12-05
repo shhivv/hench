@@ -13,7 +13,7 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'CloudKit', 'UserNotifications'
+  s.frameworks = 'CloudKit', 'UserNotifications', 'ActivityKit'
   s.libraries = 'sqlite3'
 
   s.pod_target_xcconfig = {
