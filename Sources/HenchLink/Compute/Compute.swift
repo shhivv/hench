@@ -117,7 +117,8 @@ public enum Compute {
         typealias SandboxInit = @convention(c) (UnsafePointer<CChar>, UInt64, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32
         guard let handle = dlopen(nil, RTLD_NOW), let function = dlsym(handle, "sandbox_init"),
               let name = dlsym(handle, "kSBXProfilePureComputation") else { return false }
-        let profile = name.assumingMemoryBound(to: UnsafePointer<CChar>.self).pointee
+        // `extern const char kSBXProfilePureComputation[]`: the symbol is the name itself.
+        let profile = UnsafePointer(name.assumingMemoryBound(to: CChar.self))
         var error: UnsafeMutablePointer<CChar>?
         // SANDBOX_NAMED: the profile is one of the system's own, by name.
         return unsafeBitCast(function, to: SandboxInit.self)(profile, 1, &error) == 0
