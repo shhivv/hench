@@ -479,7 +479,8 @@ public actor ProactiveEngine {
             first for the details. Then say what it is in a line, and offer, as a question, what they'd want next: \
             adding it to their calendar if it isn't there yet (calendar_events), and the obvious next thing (for a \
             flight: somewhere to stay there, a way to the airport; for a dinner booking: how to get there). Don't do any \
-            of it yet: they'll answer. \(limits)]
+            of it yet: they'll answer. Not worth it: what they've dealt with already (they've replied since, it's in \
+            their calendar already). \(limits)]
             """)
             return lines.joined(separator: "\n")
         case .followUps(let items):
