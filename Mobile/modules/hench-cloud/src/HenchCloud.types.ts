@@ -17,6 +17,9 @@ export type RecordsChanged = { changed: CloudRecord[]; deleted: { type: SyncedTy
 
 export type NotificationStatus = 'granted' | 'denied' | 'undetermined';
 
+/** Something shared to Hench from another app, waiting for the app: what to say, and the photos' files. */
+export type SharedItem = { id: string; text: string; photos: string[]; at: number };
+
 /** Where a tapped notification belongs. */
 export type OpenedNotification = { thread?: string; event?: string };
 

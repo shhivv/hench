@@ -105,6 +105,23 @@ content of its own, only `title` "Hench", `alertBody` "New message", `shouldSend
 Its notification service extension fetches the `Alert`, decrypts it and shows the real title and body (or leaves
 "New message" if it can't in time). When the app is in front and showing the conversation, it shows none.
 
+## Sharing to Hench
+
+The iPhone app's share extension (`HenchShare`, `Mobile/plugins/withHenchShare.js`) takes a link, text or up to 10
+photos from any app's share sheet, with a line of their own, and sends it to Hench as one message in the main
+conversation: their line, then the text, then the link. Photos are made upright and at most 1568 pixels on their
+longest edge, a JPEG under 700 KB, so each `image.upload` fits a record once it's base64.
+
+The app and the extension share the app group `group.com.getaero.app.mobile`. The app writes there which Mac to send
+to (`share.mac`, `share.device`: its own device id, `share.name`) and whether that Mac takes iPhones through iCloud
+(`share.cloud`: its `Mac` record says `allowsPhones`), whenever it connects and when it comes to the front; it clears
+them when it forgets the Mac, and in the demo. With `share.cloud`, the extension saves the `Command` records itself,
+in one atomic save: each photo's `image.upload`, then the `message.send` naming them, `at` 10 ms apart so the Mac
+takes them in order. Their `Reply` records come back with this phone's device id, so the app deletes them as it does
+its own. Otherwise, or when iCloud refuses, the share waits in the app group (`Shared/<uuid>/item.json` and its
+photos) and the app sends it, through its outbox, the next time it is in front and connected. Not set up: the sheet
+says to set Hench up first.
+
 ## Erasing
 
 **Erase everything** on the Mac (Settings › Your Data) deletes Hench's zone, and with it every record above. The

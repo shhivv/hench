@@ -2,6 +2,7 @@ import HenchCloud, {
   type AccountStatus,
   type CloudRecord,
   type RecordsChanged,
+  type SharedItem,
   type SyncedType,
 } from '../../modules/hench-cloud';
 import type { CloudMacInfo } from './protocol';
@@ -167,6 +168,35 @@ class CloudCopy {
 
   saveDevice(id: string, info: object): Promise<void> {
     return HenchCloud ? HenchCloud.saveDevice(id, JSON.stringify(info)) : Promise.resolve();
+  }
+
+  /**
+   * Tells the share extension which Mac to send to (none: null), and whether iCloud reaches it, so it sends at once
+   * (docs/hench-cloud.md, "Sharing to Hench").
+   */
+  setShareTarget(target: { mac: string; device: string; name: string; cloud: boolean } | null) {
+    try {
+      HenchCloud?.setShareTarget(target?.mac ?? null, target?.device ?? null, target?.name ?? null, target?.cloud ?? false);
+    } catch {
+      // A build without the share extension.
+    }
+  }
+
+  /** What was shared to Hench that the extension couldn't send itself, oldest first. */
+  sharedItems(): SharedItem[] {
+    try {
+      return HenchCloud?.sharedItems() ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  removeShared(id: string) {
+    try {
+      HenchCloud?.removeShared(id);
+    } catch {
+      // Gone already.
+    }
   }
 
   private async load(): Promise<boolean> {

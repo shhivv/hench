@@ -40,7 +40,7 @@ import {
   savePairing,
   type MacRecord,
 } from './vault';
-import { photoData, type Photo } from '@/state/photos';
+import { photoData, preparePhoto, type Photo } from '@/state/photos';
 
 const HEARTBEAT_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 8_000;
@@ -88,6 +88,8 @@ class LinkController {
   private deviceTimer: ReturnType<typeof setInterval> | null = null;
   /** A message from this iPhone went through since launch: Hench's answer is the moment to offer notifications. */
   private sentThisSession = false;
+  /** Sending what was shared from other apps while Hench was closed. */
+  private sharing = false;
 
   /** Screens showing each thread (ref-counted), refreshed after every reconnect. */
   private viewers = new Map<string, number>();
@@ -247,6 +249,7 @@ class LinkController {
     this.stop();
     this.token = null;
     await forgetPairing();
+    cloud.setShareTarget(null);
     set({ ...initialData, mac: null, phase: 'unpaired', forgotten: true });
   }
 
@@ -517,6 +520,43 @@ class LinkController {
     this.startHeartbeat();
     this.stopCloudWork();
     if (connection.host === CLOUD_HOST) this.startCloudWork(connection);
+    void this.updateShareTarget();
+    void this.sendShared();
+  }
+
+  /** Tells the share extension where to send: this Mac, straight through iCloud when the Mac takes iPhones there. */
+  private async updateShareTarget() {
+    const mac = get().mac;
+    if (!mac || mac.demo) {
+      cloud.setShareTarget(null);
+      return;
+    }
+    const id = await deviceId();
+    cloud.setShareTarget({ mac: mac.id, device: id, name: mac.name, cloud: cloud.mac(mac.id)?.allowsPhones === true });
+  }
+
+  /** What was shared to Hench from other apps that the extension couldn't send itself: sent now, as their messages. */
+  private async sendShared() {
+    if (this.sharing || get().mac?.demo || get().phase !== 'online') return;
+    const items = cloud.sharedItems();
+    if (items.length === 0) return;
+    this.sharing = true;
+    try {
+      for (const item of items) {
+        const photos: Photo[] = [];
+        for (const path of item.photos) {
+          try {
+            photos.push(await preparePhoto(path.startsWith('file://') ? path : `file://${path}`));
+          } catch {
+            // A photo that can't be read is left out; the rest goes.
+          }
+        }
+        cloud.removeShared(item.id);
+        if (item.text.trim() || photos.length > 0) this.send(item.text, MAIN_THREAD_ID, photos);
+      }
+    } finally {
+      this.sharing = false;
+    }
   }
 
   private onClose(connection: Connection) {
@@ -576,6 +616,8 @@ class LinkController {
       if (!get().mac?.demo) void startCloudActions();
       if (this.connection?.isOpen) {
         void this.beat();
+        void this.updateShareTarget();
+        void this.sendShared();
       } else if (wasInBackground || get().phase === 'offline') {
         this.attempts = 0;
         void this.connect();

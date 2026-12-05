@@ -95,7 +95,7 @@ function extensionInfoPlist(config, extension) {
   };
 }
 
-/** A property list of strings, booleans, arrays and dictionaries. */
+/** A property list of strings, booleans, integers, arrays and dictionaries. */
 function plist(value) {
   const escape = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const write = (item, indent) => {
@@ -110,6 +110,7 @@ function plist(value) {
       return `${pad}<dict>\n${entries}${pad}</dict>\n`;
     }
     if (typeof item === 'boolean') return `${pad}<${item}/>\n`;
+    if (typeof item === 'number' && Number.isInteger(item)) return `${pad}<integer>${item}</integer>\n`;
     return `${pad}<string>${escape(item)}</string>\n`;
   };
   return (

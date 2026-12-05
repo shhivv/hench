@@ -6,6 +6,7 @@ import type {
   CloudRecord,
   NotificationStatus,
   OpenedNotification,
+  SharedItem,
 } from './HenchCloud.types';
 
 declare class HenchCloudModule extends NativeModule<HenchCloudModuleEvents> {
@@ -18,6 +19,12 @@ declare class HenchCloudModule extends NativeModule<HenchCloudModuleEvents> {
   /** The copy of one Mac (with every `Mac` record), or of every Mac with `null`. */
   records(mac: string | null): Promise<CloudRecord[]>;
   fetchNow(): Promise<void>;
+  /** The Mac the share extension sends to (`mac` null: none), and whether iCloud reaches it. */
+  setShareTarget(mac: string | null, device: string | null, name: string | null, cloud: boolean): void;
+  /** Shares waiting for the app to send them (the share extension couldn't), oldest first. */
+  sharedItems(): SharedItem[];
+  /** Forgets a share once it's taken. */
+  removeShared(id: string): void;
   /** Saves `command.<mac>.<uuid>` with `json` (encrypted) and sends it at once. */
   saveCommand(mac: string, device: string, uuid: string, json: string): Promise<void>;
   /**

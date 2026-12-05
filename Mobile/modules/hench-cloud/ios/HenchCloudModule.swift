@@ -101,6 +101,20 @@ public class HenchCloudModule: Module {
     Function("takeOpenedNotification") { () -> [String: Any]? in
       CloudNotifications.shared.takeOpened()
     }
+
+    /// The Mac the share extension sends to (none: `mac` nil), and whether iCloud reaches it.
+    Function("setShareTarget") { (mac: String?, device: String?, name: String?, cloud: Bool) in
+      SharedItems.setTarget(mac: mac, device: device, name: name, cloud: cloud)
+    }
+
+    /// Shares waiting for the app to send them, oldest first.
+    Function("sharedItems") { () -> [[String: Any]] in
+      SharedItems.items()
+    }
+
+    Function("removeShared") { (id: String) in
+      SharedItems.remove(id)
+    }
   }
 
   static func accountStatus() async -> String {

@@ -43,6 +43,9 @@
           "CloudKit"
         ],
         "com.apple.developer.icloud-container-environment": "Production",
+        "com.apple.security.application-groups": [
+          "group.com.getaero.app.mobile"
+        ],
         "aps-environment": "development"
       }
     },
@@ -88,7 +91,8 @@
         }
       ],
       "./plugins/withHenchCloud",
-      "./plugins/withHenchAlarms"
+      "./plugins/withHenchAlarms",
+      "./plugins/withHenchShare"
     ],
     "experiments": {
       "typedRoutes": true,
