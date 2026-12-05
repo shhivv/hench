@@ -357,21 +357,49 @@ for development and personal use, not the shipping app. Each task runs it headle
 
 ```
 claude -p --output-format stream-json --verbose --include-partial-messages \
-  --model claude-opus-5-5 --tools "" --strict-mcp-config --mcp-config '<hench server>' \
-  --permission-mode dontAsk --setting-sources "" --system-prompt '<Hench instructions>' \
-  --allowedTools <the Hench tools it may use> --disallowedTools <the rest> \
+  --model claude-opus-5-5 --tools WebSearch --mcp-config '<hench server>' --setting-sources "" \
+  --system-prompt '<Hench instructions>' \
+  --permission-mode default --permission-prompt-tool mcp__hench__connector_gate \
+  --allowedTools <the Hench and Gmail tools it may use> --disallowedTools <the rest> \
   (--session-id | --resume) <the thread's Claude session>
 ```
 
 with the request on standard input and a private working directory (`~/Library/Application Support/Hench/Link/planner`).
-Its only tools are Hench SDK's (`mcp__hench__*`, served by `Hench.app/Contents/MacOS/Hench mcp`), so every action passes
-Hench's policy, approvals, ledger and audit log. It gets the tools that read and act through apps and the browser,
+Its tools are Hench SDK's (`mcp__hench__*`, served by `Hench.app/Contents/MacOS/Hench mcp`), so every action passes
+Hench's policy, approvals, ledger and audit log, and the connectors on the person's Claude account (below). It gets the tools that read and act through apps and the browser,
 and not the ones whose effect policy cannot see (shell commands, raw scripts, page JavaScript) or that grant risks
 (`session_allow_risks`). Follow-ups in a thread resume the same Claude session. Stopping a task ends its process
 group; Hench's session cleanup then puts back anything parked out of sight. `--setting-sources ""` keeps the user's
 own Claude Code settings and hooks out of it, and the Mac stays awake (no idle sleep) while a task runs (see "Staying
 awake"). Claude Code's own login (the user's Claude subscription) pays for it, or an Anthropic API key the user saved
 in Hench, passed as `ANTHROPIC_API_KEY`.
+
+### Connectors on their Claude account
+
+With Claude Code, the planner also gets the connectors on the person's Claude account (claude.ai), as Claude Code
+brings them to anyone signed in: there's no `--strict-mcp-config`, and `--setting-sources ""` keeps the rest of their
+own Claude Code setup (their MCP servers, plugins) out. Gmail is the one Hench knows (`Connectors`): Google's own Gmail
+server, so searching, reading and sending go straight to Gmail, with no Mail app and no Hench backend in between. The
+instructions use its tools first for anything in their Gmail (Gmail's own search syntax), and the Mail tools for other
+accounts or when it isn't there. Their steps show as Gmail ("Searching your email for “flight”", "Replying to Sam").
+
+A connector's tools run at the connector, not in Hench, so Hench's policy doesn't see them. Instead:
+
+| Gmail tools | In a turn of theirs | In a turn of Hench's own |
+|---|---|---|
+| Reading (`search_threads`, `get_thread`, `get_message`, labels and drafts listed, attachments) | allowed | allowed |
+| Drafts (`create_draft`, `update_draft`), labels (archiving, marking read), undoing the trash or spam | allowed | refused |
+| Sending (`send_message`, `reply`, `forward`), the trash, spam, making labels | asked: the gate | refused |
+| Deleting for good (`delete_draft`, `delete_label`), marking mail sensitive | refused | refused |
+
+The gate is Claude Code's `--permission-prompt-tool`: Claude Code calls Hench SDK's `connector_gate` (never the
+planner: it's disallowed for the model) with `{tool_name, input}` before any connector tool it may not use without
+asking, and Hench answers `{behavior: "allow", updatedInput}` or `{behavior: "deny", message}`. A send, a purchase or a
+deletion asks the person first, as Hench's own do: the approval names the connector ("Send in Gmail?") and says what
+it does ("Email to Sam: “Dinner”. See you at 8"). For a connector Hench doesn't know, the risk comes from the tool's
+name ("delete_page", "post_message", "create_order"); a tool that reads, or names no risk, goes ahead. A turn of
+Hench's own (proactive) keeps `--permission-mode dontAsk` and no gate, so anything not allowed is refused without
+asking. The Claude API harness has no connectors.
 
 ### Staying awake
 

@@ -66,6 +66,39 @@ public struct StepDescriber: Sendable {
         }
     }
 
+    /// Gmail, through the Gmail connector on their Claude account: its steps show as Gmail, naming people and subjects
+    /// from what earlier results said.
+    func describeGmail(_ name: String, _ input: JSONValue) -> Step {
+        let app = LinkApp(name: "Gmail")
+        func step(_ title: String, _ detail: String? = nil, fold: String? = nil) -> Step {
+            Step(title: title, detail: detail, app: app, windowID: nil, foldKey: fold)
+        }
+        let to = (input["to"]?.arrayValue?.compactMap(\.stringValue) ?? []).map(person)
+        let who = to.isEmpty ? nil : (to.count == 1 ? to[0] : "\(to[0]) and \(to.count - 1) more")
+        let subject = input["subject"]?.stringValue.map { Self.trim($0, 80) }
+        let message = (input["messageId"] ?? input["threadId"] ?? input["replyToMessageId"])?.stringValue.flatMap { emails[$0] }
+        switch name {
+        case "search_threads":
+            let query = input["query"]?.stringValue ?? ""
+            if !query.isEmpty { return step("Searching your email for “\(Self.trim(query, 40))”", fold: "email") }
+            return step("Checking your email", fold: "email")
+        case "get_thread", "get_message":
+            return step(message.map { $0.subject.isEmpty ? "Reading an email from \($0.from)" : "Reading “\(Self.trim($0.subject, 50))”" }
+                        ?? "Reading an email", fold: "email")
+        case "download_gmail_attachment": return step("Opening an attachment", message?.subject, fold: "email")
+        case "create_draft", "update_draft":
+            if input["replyToMessageId"] != nil { return step(message.map { "Drafting a reply to \($0.from)" } ?? "Drafting a reply", message?.subject) }
+            return step(who.map { "Drafting an email to \($0)" } ?? "Drafting an email", subject)
+        case "send_message": return step(who.map { "Sending to \($0)" } ?? "Sending an email", subject)
+        case "reply": return step(message.map { "Replying to \($0.from)" } ?? "Replying to an email", message?.subject)
+        case "forward": return step(who.map { "Forwarding to \($0)" } ?? "Forwarding an email", message?.subject)
+        case "trash_message", "trash_thread": return step("Moving an email to the Trash", message?.subject)
+        case "mark_message_spam", "mark_thread_spam": return step("Marking an email as spam", message?.subject)
+        case "list_labels", "list_drafts", "get_draft": return step("Checking your email", fold: "email")
+        default: return step("Tidying your email", message?.subject, fold: "email-labels")
+        }
+    }
+
     /// "Sam Lee" for "Sam Lee <sam@example.com>", or for an address an earlier result named; else the address.
     func person(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
@@ -78,8 +111,10 @@ public struct StepDescriber: Sendable {
     }
 
     /// The tool's own name, without Claude Code's `mcp__hench__` prefix.
+    /// A connector's tool is named for its connector too: `gmail_search_threads` for `mcp__claude_ai_Gmail__search_threads`.
     public static func bareName(_ tool: String) -> String {
-        tool.hasPrefix("mcp__") ? String(tool.split(separator: "_", omittingEmptySubsequences: true).dropFirst(2).joined(separator: "_")) : tool
+        if let (connector, name) = Connectors.split(tool) { return connector.lowercased().replacingOccurrences(of: " ", with: "_") + "_" + name }
+        return tool.hasPrefix("mcp__") ? String(tool.split(separator: "_", omittingEmptySubsequences: true).dropFirst(2).joined(separator: "_")) : tool
     }
 
     // MARK: Describing calls
@@ -120,6 +155,11 @@ public struct StepDescriber: Sendable {
                         app: nil, windowID: nil, foldKey: nil)
         case "email_status", "email_search", "email_read", "email_draft", "email_send", "email_reply":
             return describeEmail(name, input)
+        case _ where Connectors.split(tool) != nil:
+            let (connector, own) = Connectors.split(tool)!
+            if connector == Connectors.gmail { return describeGmail(own, input) }
+            return Step(title: "Using \(connector)", detail: own.replacingOccurrences(of: "_", with: " ").capitalizedFirst,
+                        app: LinkApp(name: connector), windowID: nil, foldKey: nil)
         case "web_search", "WebSearch":
             let query = input["query"]?.stringValue
             return step(query.map { "Searching the web for “\(Self.trim($0, 50))”" } ?? "Searching the web", fold: "web")
@@ -372,6 +412,7 @@ public struct StepDescriber: Sendable {
     public mutating func learn(tool: String, input: JSONValue, output: JSONValue?) {
         guard let output else { return }
         if Self.bareName(tool).hasPrefix("email_") { learnEmails(output) }
+        if Self.bareName(tool).hasPrefix("gmail_") { learnGmail(output) }
         if BrowserOperations.names.contains(Self.bareName(tool)) { learnPage(output) }
         var results = [output]
         if let fresh = output["snapshot_result"] ?? output["fresh"] { results.append(fresh) }
@@ -422,6 +463,29 @@ public struct StepDescriber: Sendable {
             if emails[id] == nil { emailOrder.append(id) }
             emails[id] = (from, message["subject"]?.stringValue ?? "")
             if emailOrder.count > 100 { emails[emailOrder.removeFirst()] = nil }
+        }
+    }
+
+    /// Who each Gmail thread and message is from and its subject (search_threads' threads, get_thread's messages).
+    private mutating func learnGmail(_ output: JSONValue) {
+        for thread in output["threads"]?.arrayValue ?? [output] {
+            let messages = thread["messages"]?.arrayValue ?? []
+            for (index, message) in messages.enumerated() {
+                if let text = message["sender"]?.stringValue, let open = text.lastIndex(of: "<"), text.hasSuffix(">") {
+                    let name = text[..<open].trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"")))
+                    let email = text[text.index(after: open)..<text.index(before: text.endIndex)].lowercased()
+                    if !name.isEmpty, people.count < 200 { people[email] = name }
+                }
+                let from = message["sender"]?.stringValue.map(person) ?? "someone"
+                let about = (from, message["subject"]?.stringValue ?? "")
+                var ids = [message["id"]?.stringValue]
+                if index == 0 { ids.append(thread["id"]?.stringValue) }
+                for id in ids.compactMap({ $0 }) {
+                    if emails[id] == nil { emailOrder.append(id) }
+                    emails[id] = about
+                }
+            }
+            while emailOrder.count > 100 { emails[emailOrder.removeFirst()] = nil }
         }
     }
 

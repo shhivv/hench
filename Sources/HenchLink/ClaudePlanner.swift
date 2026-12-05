@@ -346,16 +346,23 @@ public struct PlannerConfiguration: Sendable {
     /// stays open while the turn runs, so a message they send meanwhile reaches Claude between steps.
     func arguments(session: String, resume: Bool) -> [String] {
         let mcp = #"{"mcpServers":{"hench":{"type":"stdio","command":"\#(henchExecutable.jsonEscaped)","args":["mcp"]}}}"#
+        // The connectors on their Claude account come too (Connectors): no --strict-mcp-config, and no setting sources,
+        // so nothing else of their own Claude Code setup does. A turn of theirs may use what changes something, with
+        // the gate asking them first; a turn of Hench's own (`tools` given) only reads, and nothing asks.
+        let own = tools != nil
         var arguments = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--model", model, "--tools", Self.builtInTools.joined(separator: ","), "--strict-mcp-config", "--mcp-config", mcp,
-            "--permission-mode", "dontAsk", "--setting-sources", "",
+            "--model", model, "--tools", Self.builtInTools.joined(separator: ","), "--mcp-config", mcp, "--setting-sources", "",
             "--system-prompt", instructions,
         ]
+        arguments += own ? ["--permission-mode", "dontAsk"]
+            : ["--permission-mode", "default", "--permission-prompt-tool", "mcp__hench__\(ConnectorGate.name)"]
         let allowed = tools.map { only in Self.allowedTools.filter(only.contains) } ?? Self.allowedTools
-        let denied = Self.deniedTools + Self.allowedTools.filter { !allowed.contains($0) }
-        arguments += ["--allowedTools"] + Self.builtInTools + allowed.map { "mcp__hench__\($0)" }
-        arguments += ["--disallowedTools"] + denied.map { "mcp__hench__\($0)" }
+        let denied = Self.deniedTools + Self.allowedTools.filter { !allowed.contains($0) } + [ConnectorGate.name]
+        let gmail = own ? Connectors.gmailReading : Connectors.gmailFree
+        let gmailDenied = Connectors.gmailNever + (own ? Connectors.gmailChanging : [])
+        arguments += ["--allowedTools"] + Self.builtInTools + allowed.map { "mcp__hench__\($0)" } + gmail.map(Connectors.gmailTool)
+        arguments += ["--disallowedTools"] + denied.map { "mcp__hench__\($0)" } + gmailDenied.map(Connectors.gmailTool)
         arguments += resume ? ["--resume", session] : ["--session-id", session]
         return arguments
     }
@@ -707,7 +714,7 @@ public enum HenchInstructions {
 
         What you can use, and when
         - Facts from the web: web search and fetch.
-        - Their email: the email tools (below).
+        - Their email: Gmail's tools, or the email tools (below).
         - Places, directions and the weather: maps_search, maps_directions, weather (below).
         - Their iPhone: timers, alarms, where they are, opening something there (below).
         - Their computer: only when a task needs something that lives there: their apps, their files, or a site behind \
@@ -771,10 +778,16 @@ public enum HenchInstructions {
         \(signingIn)
 
         Email
-        - Their email (Gmail and any other account) is in Mail on their computer. Use the email tools for it \
+        - When you have Gmail's tools (from the Gmail connector on their Claude account), their Gmail is there, and \
+        they're the quickest way to it: search_threads (Gmail's search: from:, subject:, newer_than:7d, \
+        category:reservations, is:unread), get_thread to read one, create_draft, send_message, reply, forward. Use \
+        them first for anything in their Gmail.
+        - Otherwise, and for their other accounts, their email is in Mail on their computer: the email tools \
         (email_search, email_read, email_draft, email_send, email_reply), not Mail's window. If Mail has no account \
         yet, tell them to add theirs in Mail on that computer. If an email tool says Hench isn't allowed to use Mail, \
-        tell them what it says to do. Sending and replying ask them first, automatically.
+        tell them what it says to do.
+        - Sending, replying, forwarding and the trash ask them first, automatically, in Gmail as in Mail. If they say \
+        no, don't try another way.
 
         Their iPhone, places and the weather
         - Timers and alarms go on their iPhone: iphone_timer, iphone_alarm. A reminder that must ring at a time, \
