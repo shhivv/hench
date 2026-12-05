@@ -8,13 +8,14 @@ ordinary work in the main conversation.
 
 ## What it hears about
 
-- **New mail.** `MailWatcher` looks at the inboxes every minute while Mail runs and Hench may control it (it never
-  starts Mail). Mail that is obviously bulk is skipped before the model sees it: no-reply senders, senders named like
+- **New mail.** `MailWatcher` watches the inboxes while Mail runs and Hench may control it (it never starts Mail):
+  every 3 seconds it asks Mail for the inboxes' unread count, which Mail answers at once, and looks for new messages
+  (a search that takes Mail a few seconds) as soon as that changes, and every minute in any case. Mail that is obviously bulk is skipped before the model sees it: no-reply senders, senders named like
   machines (`notifications@`, `newsletter@`, `news@`…), mailing services and the subdomains companies send bulk mail
   from (`email.`, `e.`, `news.`, Substack, Mailchimp…), "view in browser" or "unsubscribe" near the top, and junk. Mail
   about plans of theirs is never skipped (unless it's junk), whoever sends it: a flight, a booking, a reservation, an
   itinerary, tickets, an appointment, judged from words near its top ("your flight", "booking reference", "boarding
-  pass"…). What is left is gathered for a minute from the first message, then looked at in one turn (the newest 15 are
+  pass"…). What is left gets 5 seconds for what came in with it, then is looked at in one turn (the newest 15 are
   shown, each with the id `email_read` takes and, when the Gmail connector is there, `rfc822msgid:` for Gmail's
   search). For mail about a plan, Hench reads it, says what it is in a line and offers what they'd want next, as a
   question: adding it to their calendar if it isn't there yet, and the obvious next thing (somewhere to stay, a way to
@@ -71,10 +72,10 @@ write the text to send them, short, in Hench's voice.
 
 | Rule | |
 |---|---|
-| Free | A turn of its own starts only when no turn of the person's runs and no message of theirs waits. For mail, Hench's own checks, watches and the brief, Hench must also have been free for a minute. |
+| Free | A turn of its own starts only when no turn of the person's runs and no message of theirs waits. For mail, Hench's own checks, watches and the brief, Hench must also have been free for 15 seconds. |
 | The person first | Their message stops a turn of Hench's own at once, and theirs starts as soon as it has stopped; the same mail or follow-up is tried again later. |
 | Quiet hours | 22:30 to 07:30, local time. New mail, Hench's own checks and watches wait until 07:30; a reminder or work they set for a time goes out at that time, and the brief at the time they chose. |
-| Mail | At most one turn about mail every five minutes, and six texts about mail a day (`[quiet]` doesn't count). Past the cap, the day's mail is left for them. |
+| Mail | At most one turn about mail every 30 seconds, and six texts about mail a day (`[quiet]` doesn't count). Past the cap, the day's mail is left for them. |
 | "Text me first" | Hench's Settings › iPhone (UserDefaults `TextsFirst`, on by default). Off: the inboxes aren't watched, mail waiting is dropped, Hench's own checks are dropped when due, and there's no brief; reminders, work and watches they asked for still go on. |
 
 Hench looks every 15 seconds. What it keeps between runs (mail waiting, the last turn about mail, today's count) is in

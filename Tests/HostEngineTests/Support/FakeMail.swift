@@ -14,6 +14,15 @@ final class FakeMail: MailScripting, @unchecked Sendable {
     private var _composed: [(mail: OutgoingMail, send: Bool)] = []
     private var _replies: [(id: MailMessageID, body: String, replyAll: Bool, send: Bool)] = []
     private var _launches = 0
+    private var _unread: Int?
+
+    /// The inboxes' unread count it answers (nil: it can't tell).
+    var unread: Int? {
+        get { lock.withLock { _unread } }
+        set { lock.withLock { _unread = newValue } }
+    }
+
+    func inboxUnreadCount() async throws -> Int? { unread }
 
     var state: MailAvailability {
         get { lock.withLock { _availability } }

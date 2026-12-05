@@ -53,6 +53,10 @@ public final class MailApp: MailScripting {
         HostLog.logger("mail").info("Started Mail for an email request")
     }
 
+    public func inboxUnreadCount() async throws -> Int? {
+        try await run(MailScripts.unreadCount, timeout: 10).intValue
+    }
+
     public func accounts() async throws -> [MailAccount] {
         MailScripts.accounts(from: try await run(MailScripts.accounts, timeout: 30))
     }

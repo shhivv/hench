@@ -149,7 +149,7 @@ final class ProactiveTests: XCTestCase {
 
     // MARK: New mail
 
-    func testNewMailIsGatheredForAMinuteAndBulkMailNeverReachesThePlanner() async throws {
+    func testNewMailIsLookedAtWithinSecondsAndBulkMailNeverReachesThePlanner() async throws {
         answer("Sam wants to move dinner to 8. Say yes?")
         await source.deliver([
             mail("Dinner Friday?"),
@@ -158,13 +158,13 @@ final class ProactiveTests: XCTestCase {
             mail("Big sale", from: "Shop <hello@shop.example>", snippet: "View this email in your browser. 40% off"),
         ])
         await engine.look()
-        XCTAssertTrue(harness.started.isEmpty, "the first message starts a minute of gathering")
-        clock.advance(30)
+        XCTAssertTrue(harness.started.isEmpty, "what comes in together gets a few seconds to arrive")
+        clock.advance(2)
         await source.deliver([mail("Lease renewal", from: "Kim <kim@example.com>")])
         await engine.look()
         XCTAssertTrue(harness.started.isEmpty)
 
-        clock.advance(31)
+        clock.advance(4)
         await engine.look()
         let starts = harness.started
         XCTAssertEqual(starts.count, 1, "one turn for everything gathered")

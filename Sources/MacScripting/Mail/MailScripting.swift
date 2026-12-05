@@ -21,6 +21,13 @@ public protocol MailScripting: Sendable {
     func compose(_ mail: OutgoingMail, send: Bool) async throws
     /// A reply to a message (to everyone on it with `replyAll`): sent when `send` is true, otherwise saved to Drafts.
     func reply(to id: MailMessageID, body: String, replyAll: Bool, send: Bool) async throws
+    /// How many messages in the inboxes are unread: a question Mail answers at once, where a search takes seconds, so
+    /// a watcher can ask every few seconds and search only when it changes. Nil when it can't tell.
+    func inboxUnreadCount() async throws -> Int?
+}
+
+public extension MailScripting {
+    func inboxUnreadCount() async throws -> Int? { nil }
 }
 
 /// Mail as Hench finds it before sending it anything.

@@ -72,16 +72,45 @@ public actor MailWatcher {
         return (new, next)
     }
 
-    /// Looks every `interval` seconds until `stop`, handing new messages to `onNew`. A failed look is logged and
-    /// tried again next time.
-    public func start(every interval: TimeInterval = 60, onNew: @escaping @Sendable ([MailEnvelope]) async -> Void) {
+    /// Looks every `interval` seconds until `stop`, and as soon as the inboxes' unread count changes, which it asks
+    /// Mail for every `ring` seconds (Mail answers that at once, where a look searches the inboxes for seconds): new
+    /// mail reaches `onNew` within seconds of Mail getting it. A failed look is logged and tried again next time.
+    public func start(every interval: TimeInterval = 60, ring: TimeInterval = 3,
+                      onNew: @escaping @Sendable ([MailEnvelope]) async -> Void) {
         guard loop == nil else { return }
+        let pause = max(0.5, min(ring, interval))
         loop = Task { [weak self] in
+            var lastLook: Date?
+            var unread: Int?
+            var heard = false
             while !Task.isCancelled {
-                await self?.look(onNew)
-                try? await Task.sleep(nanoseconds: UInt64(max(1, interval) * 1_000_000_000))
+                guard let self else { return }
+                let asked = Date()
+                let count = await self.unreadCount()
+                if count != nil, !heard {
+                    heard = true
+                    let ms = Int(Date().timeIntervalSince(asked) * 1000)
+                    HostLog.logger("mail").info("Mail answers the unread count in \(ms, privacy: .public) ms: new mail is looked at as it comes")
+                }
+                let now = Date()
+                let due = lastLook.map { now.timeIntervalSince($0) >= interval } ?? true
+                if due || (count != nil && unread != nil && count != unread) {
+                    lastLook = now
+                    await self.look(onNew)
+                }
+                if count != nil { unread = count }
+                try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
             }
         }
+    }
+
+    /// The inboxes' unread count while Mail runs and Hench may control it: it never starts Mail or asks for this.
+    func unreadCount() async -> Int? {
+        let availability = mail.availability()
+        guard availability.installed, availability.running, availability.control != .refused, availability.control != .notAsked else {
+            return nil
+        }
+        return try? await mail.inboxUnreadCount()
     }
 
     public func stop() {

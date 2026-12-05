@@ -125,4 +125,29 @@ final class MailWatcherTests: XCTestCase {
         XCTAssertEqual(result.state.watermark, start.addingTimeInterval(2000))
         XCTAssertEqual(Set(result.state.seen.keys), [envelope("b", 0).id.token], "only what is within the lookback of the new watermark")
     }
+
+    // MARK: The doorbell
+
+    private func waitFor(_ what: String, seconds: Double = 5, _ condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !condition() {
+            guard Date() < end else { return XCTFail("waited for \(what)") }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    func testANewUnreadCountLooksAtOnceInsteadOfWaitingForTheMinute() async throws {
+        mail.unread = 3
+        let watcher = self.watcher()
+        await watcher.start(every: 3600, ring: 0.5) { _ in }
+        try await waitFor("the first look") { mail.searches.count == 1 }
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(mail.searches.count, 1, "the same count: no search, only the cheap question")
+        mail.unread = 4
+        try await waitFor("a look for the new mail") { mail.searches.count == 2 }
+        mail.unread = nil
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(mail.searches.count, 2, "a count Mail can't give isn't a change")
+        await watcher.stop()
+    }
 }

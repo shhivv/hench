@@ -19,6 +19,15 @@ enum MailScripts {
     }
 
     static let tell = "tell application id \"com.apple.mail\""
+    /// The inboxes' unread count: Mail keeps it, so it answers at once.
+    static let unreadCount = """
+    on run
+    	\(tell)
+    		return unread count of inbox
+    	end tell
+    end run
+    """
+
     static let requireAccounts = "if (count of accounts) is 0 then error \"Mail has no accounts\" number \(Failure.noAccounts.rawValue)"
 
     /// The caller's values, each in a variable set at the start of the run handler.
