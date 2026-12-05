@@ -8,8 +8,9 @@ usehench.com is bought.
 ## Where it stands
 
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
-  the external group **Public Beta**. Its public link, live once Apple approves the build:
-  https://testflight.apple.com/join/cQtjvKzJ (no tester limit, feedback on).
+  the external group **Public Beta** (public link https://testflight.apple.com/join/cQtjvKzJ), then the submission
+  was cancelled: the App Store Connect app is to be deleted and made again, and a new build submitted with the demo
+  below. Update the app id, SKU and public link here once it is.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
   page and submit.
@@ -49,22 +50,27 @@ usehench.com is bought.
 - **Notes for the reviewer:**
 
 > Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac,
-> see https://hench-eight.vercel.app). Without a Mac, the app opens to its connect screen, which explains how to set
-> up the Mac app. With one, the iPhone finds it through the user's own iCloud account, or by scanning a code shown on
-> the Mac, and the user texts Hench in a single conversation. There are no accounts, no servers of ours and no in-app
-> purchases. The camera is used only to scan that pairing code; Face ID confirms actions the user approves; location
-> is used only when the user asks about something nearby.
+> see https://hench-eight.vercel.app). You don't need a Mac to review it: on the first screen, tap "Try the Demo First"
+> (or "Try the Demo" at the bottom of the next one). The demo runs entirely on the iPhone and uses every real screen.
+> Try "email Sam that I'm running late" (Hench works in Mail, shows each step and a live picture, and asks you to
+> allow sending), "order The Overstory" (a purchase, which asks for Face ID; nothing is bought), "what's the
+> weather?", "find a dinner spot" and "remember that Sam is vegetarian". Leave it from Hench's details (tap Hench at
+> the top) › Leave the Demo.
+>
+> With a Mac, the iPhone finds Hench for Mac through the user's own iCloud account, or by scanning a code shown on
+> the Mac. Before it connects, the app asks the user to agree that what they text is sent to Claude (Anthropic) from
+> their own computer, through their own Claude account. There are no accounts, no servers of ours and no in-app
+> purchases. The camera is used only to scan that pairing code; Face ID confirms purchases and deletions the user
+> approves; location is used only when the user asks about something nearby; timers and alarms only when asked.
 
-The reviewer has no Mac running Hench, so record a short screen video of both sides (pair, text a task, approve with
-Face ID, see the result) and link it in the notes. That's what keeps a companion app from being rejected for not
-working: add the link to the end of the notes.
+A short screen video of both sides (pair, text a task, approve with Face ID, see the result) still helps: link it at
+the end of the notes if there is one.
 
 ## Before uploading
 
-0. Once usehench.com is live, have the iPhone say where to get the Mac app: when it finds no computer
-   (`NONE_FOUND` in `Mobile/src/app/connect.tsx`) it says "Open Hench on your computer", but not where Hench for Mac
-   comes from. Add "Don't have it yet? Get it at usehench.com." Without it, a tester with no Mac app, or the reviewer,
-   is stuck.
+0. Set Up links to the site ("About Hench for Mac", `SITE_URL` in `Mobile/src/state/consent.ts`) and offers the demo.
+   Once the notarized Mac app can be downloaded there, enable "Download for Mac" on the site and say "Get Hench for
+   Mac" in the app; when usehench.com is bought, change `SITE_URL`.
 1. Archive the iPhone app again: the build on hand predates the delivered/read receipts and the new icon.
    `xcodebuild -workspace Mobile/ios/Hench.xcworkspace -scheme Hench -configuration Release -destination 'generic/platform=iOS' -archivePath <tmp>/Hench.xcarchive archive`
 2. Export and upload with Xcode's Organizer, or `xcodebuild -exportArchive` with an `app-store-connect` export.

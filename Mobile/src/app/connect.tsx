@@ -21,6 +21,7 @@ import { cloud, isAway, type CloudAccount, type CloudMac } from '@/link/cloud';
 import { link } from '@/link/controller';
 import { connectsAtOnce, findCloudMacs, type CloudSetup } from '@/link/discovery';
 import { isPairingLink, parsePairingLink, type PairingOffer } from '@/link/pairing';
+import { agree, agreedNow, hasAgreed, PRIVACY_URL, SITE_URL } from '@/state/consent';
 import { useNow } from '@/state/hooks';
 import { useLink } from '@/state/store';
 import { Icon } from '@/ui/Icon';
@@ -28,6 +29,10 @@ import { entrance, fadeOut } from '@/ui/motion';
 import { type, usePalette, type Palette } from '@/ui/theme';
 
 type Step =
+  /** Reading whether they agreed to Claude yet (a moment, at launch). */
+  | { kind: 'starting' }
+  /** Once, before anything connects: what they text goes to Claude, by Anthropic. Then `next`. */
+  | { kind: 'consent'; next: Step }
   /** Looking in the person's iCloud for the Macs with Hench. */
   | { kind: 'looking' }
   | { kind: 'signedOut'; account: CloudAccount }
@@ -52,7 +57,15 @@ let settled = false;
 
 /** Steps under Hench's picture and name keep them in place; the rest each have their own screen. */
 function stage(step: Step): string {
-  return step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan' ? 'welcome' : step.kind;
+  return step.kind === 'starting' || step.kind === 'looking' || step.kind === 'choose' || step.kind === 'scan'
+    ? 'welcome'
+    : step.kind;
+}
+
+/** The step to show before `next`: it, once they've agreed to Claude; until then, asking them. */
+function afterConsent(next: Step): Step {
+  const known = agreedNow();
+  return known === true ? next : known === false ? { kind: 'consent', next } : { kind: 'starting' };
 }
 
 /**
@@ -66,7 +79,7 @@ export default function Connect() {
   const offer = useLink((state) => state.offer);
   const currentMac = useLink((state) => state.mac);
   const forgotten = useLink((state) => state.forgotten);
-  const [step, setStep] = useState<Step>(() => (offer ? { kind: 'scan' } : { kind: 'looking' }));
+  const [step, setStep] = useState<Step>(() => afterConsent(offer ? { kind: 'scan' } : { kind: 'looking' }));
   const [focused, setFocused] = useState(true);
   const reduced = useReducedMotion();
   const [firstStep] = useState(step);
@@ -88,11 +101,10 @@ export default function Connect() {
   const [takenOffer, setTakenOffer] = useState<typeof offer>(null);
   if (offer && offer !== takenOffer) {
     setTakenOffer(offer);
-    setStep(
-      offer.result.ok
-        ? { kind: 'confirm', offer: offer.result.offer }
-        : { kind: 'error', title: 'That code didn’t work', message: offer.result.message, again: 'scan' },
-    );
+    const next: Step = offer.result.ok
+      ? { kind: 'confirm', offer: offer.result.offer }
+      : { kind: 'error', title: 'That code didn’t work', message: offer.result.message, again: 'scan' };
+    setStep(agreedNow() === true ? next : { kind: 'consent', next });
   }
   useEffect(() => {
     if (offer) useLink.setState({ offer: null });
@@ -139,6 +151,43 @@ export default function Connect() {
     [forgotten, connectThroughCloud],
   );
   const lookAgain = () => setStep({ kind: 'looking' });
+
+  // At launch: once it's known whether they agreed to Claude, on to finding their computer, or asking first.
+  const starting = step.kind === 'starting' || step.kind === 'consent';
+  useEffect(() => {
+    if (!starting) return;
+    let active = true;
+    void hasAgreed().then((agreed) => {
+      if (!active) return;
+      setStep((now) => {
+        if (now.kind === 'starting') return agreed ? { kind: 'looking' } : { kind: 'consent', next: { kind: 'looking' } };
+        return now.kind === 'consent' && agreed ? now.next : now;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [starting]);
+
+  const agreeToClaude = () => {
+    void agree();
+    setStep((now) => (now.kind === 'consent' ? now.next : now));
+  };
+
+  /** Hench without a computer: a stand-in inside the app answers (`link/demo.ts`). */
+  const tryDemo = async () => {
+    setStep({ kind: 'connecting', name: 'the demo' });
+    try {
+      await link.startDemo();
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/');
+    } catch {
+      setStep({ kind: 'error', title: 'Couldn’t start the demo', message: 'Try again.', again: 'look' });
+    }
+  };
+  // With no computer set up: where Hench for Mac comes from, and the demo.
+  const noComputerYet =
+    currentMac === null && ['looking', 'scan', 'signedOut', 'notAllowed', 'choose', 'error'].includes(step.kind);
 
   const looking = step.kind === 'looking';
   useEffect(() => {
@@ -232,7 +281,11 @@ export default function Connect() {
           <Text style={[type.body, { color: colors.accentText }]}>Cancel</Text>
         </Pressable>
       ) : null}
-      {step.kind === 'looking' ? (
+      {step.kind === 'starting' ? (
+        <Welcome colors={colors} />
+      ) : step.kind === 'consent' ? (
+        <Consent colors={colors} onAgree={agreeToClaude} onDemo={() => void tryDemo()} />
+      ) : step.kind === 'looking' ? (
         <Welcome colors={colors}>
           <ActivityIndicator style={styles.spinner} color={colors.secondaryLabel} />
           <Text style={[type.subheadline, styles.centerText, styles.instruction, { color: colors.secondaryLabel }]}>
@@ -313,6 +366,7 @@ export default function Connect() {
           )}
         </>
       )}
+      {noComputerYet ? <NoComputerYet colors={colors} onDemo={() => void tryDemo()} /> : null}
     </Animated.View>
   );
 }
@@ -353,6 +407,92 @@ function Welcome({ colors, children }: { colors: Palette; children?: React.React
         {children}
       </Animated.View>
     </ScrollView>
+  );
+}
+
+/**
+ * Asked once, before this iPhone connects to a computer: Hench thinks with Claude, so what they text it goes to
+ * Anthropic. The demo sends nothing anywhere, so it doesn't need this.
+ */
+function Consent({ colors, onAgree, onDemo }: { colors: Palette; onAgree: () => void; onDemo: () => void }) {
+  return (
+    <>
+      <ScrollView contentContainerStyle={styles.scanContent} bounces={false}>
+        <Image source={ICON} style={styles.appIcon} accessibilityIgnoresInvertColors />
+        <Text style={[type.title1, styles.centerText, { color: colors.label }]} accessibilityRole="header">
+          Hench thinks with Claude
+        </Text>
+        <Text style={[type.body, styles.centerText, styles.lede, { color: colors.secondaryLabel }]}>
+          To answer you, Hench sends Claude, an AI model made by Anthropic, what you text it, and what it reads to do the
+          job: an email, an event, a web page, a picture of a window.
+        </Text>
+        <View style={[styles.group, { backgroundColor: colors.raised }]}>
+          <ConsentRow
+            colors={colors}
+            symbol="laptopcomputer"
+            text="It goes from your own computer, through your own Claude account, under Anthropic’s privacy policy."
+          />
+          <ConsentRow
+            colors={colors}
+            symbol="lock.fill"
+            text="Hench has no servers. The people who make it never see your messages."
+            divider
+          />
+          <ConsentRow
+            colors={colors}
+            symbol="hand.raised.fill"
+            text="Claude never sees your passwords, and Hench asks you before it sends, buys or deletes anything."
+            divider
+          />
+        </View>
+        <Pressable onPress={() => void Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={styles.secondary} hitSlop={6}>
+          {({ pressed }) => (
+            <Text style={[type.subheadline, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>Privacy Policy</Text>
+          )}
+        </Pressable>
+      </ScrollView>
+      <PrimaryButton colors={colors} label="Agree and Continue" onPress={onAgree} />
+      <SecondaryButton colors={colors} label="Try the Demo First" onPress={onDemo} />
+    </>
+  );
+}
+
+function ConsentRow({ colors, symbol, text, divider }: { colors: Palette; symbol: 'laptopcomputer' | 'lock.fill' | 'hand.raised.fill'; text: string; divider?: boolean }) {
+  return (
+    <View
+      style={[styles.row, divider ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator } : null]}
+    >
+      <Icon name={symbol} size={20} color={colors.accentText} />
+      <Text style={[type.subheadline, styles.rowText, { color: colors.label }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** With no computer yet: what Hench for Mac is (its site; a download there once it's out), and the demo to try first. */
+function NoComputerYet({ colors, onDemo }: { colors: Palette; onDemo: () => void }) {
+  return (
+    <View style={styles.noComputer}>
+      <Text style={[type.footnote, styles.centerText, { color: colors.secondaryLabel }]}>
+        Hench works on your Mac.
+      </Text>
+      <View style={styles.noComputerLinks}>
+        <Pressable onPress={() => void Linking.openURL(SITE_URL)} accessibilityRole="link" hitSlop={8}>
+          {({ pressed }) => (
+            <Text style={[type.footnote, styles.bold, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
+              About Hench for Mac
+            </Text>
+          )}
+        </Pressable>
+        <Text style={[type.footnote, { color: colors.tertiaryLabel }]}>·</Text>
+        <Pressable onPress={onDemo} accessibilityRole="button" hitSlop={8}>
+          {({ pressed }) => (
+            <Text style={[type.footnote, styles.bold, { color: colors.accentText, opacity: pressed ? 0.5 : 1 }]}>
+              Try the Demo
+            </Text>
+          )}
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -454,7 +594,7 @@ function Scan({
           style={({ pressed }) => [styles.smallButton, { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 }]}
         >
           <Text style={[type.subheadline, styles.bold, { color: colors.onAccent }]}>
-            {permission.canAskAgain ? 'Allow Camera' : 'Open Settings'}
+            {permission.canAskAgain ? 'Continue' : 'Open Settings'}
           </Text>
         </Pressable>
       </View>
@@ -650,4 +790,6 @@ const styles = StyleSheet.create({
   group: { alignSelf: 'stretch', borderRadius: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56, paddingVertical: 10 },
   rowText: { flex: 1, gap: 2 },
+  noComputer: { alignItems: 'center', gap: 4, paddingTop: 8, paddingHorizontal: 24 },
+  noComputerLinks: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

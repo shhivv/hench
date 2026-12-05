@@ -12,7 +12,7 @@ const LOOK: Record<BannerKind, { symbol: SymbolName; title: string; tone: 'red' 
   offline: { symbol: 'moon.zzz.fill', title: 'Hench is offline', tone: 'orange' },
   revoked: { symbol: 'xmark.shield.fill', title: 'This iPhone was removed', tone: 'red' },
   planner: { symbol: 'sparkles', title: 'Hench can’t answer right now', tone: 'orange' },
-  allow: { symbol: 'hand.raised.fill', title: 'Allow on this iPhone?', tone: 'accent' },
+  allow: { symbol: 'hand.raised.fill', title: 'Use this on your iPhone?', tone: 'accent' },
 };
 
 type BannerAction = { label: string; onPress: () => void };

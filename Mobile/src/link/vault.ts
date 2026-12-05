@@ -22,6 +22,8 @@ export type MacRecord = {
   icloud?: boolean;
   /** The id the Mac knows this iPhone by on the local network, when `device.link` gave one other than `deviceId()`. */
   device_id?: string;
+  /** The demo's computer, inside the app (`demo.ts`): never saved, so the app opens to Set Up again. */
+  demo?: boolean;
 };
 
 const KEYS = {

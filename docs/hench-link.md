@@ -62,6 +62,21 @@ Until a connection is authenticated, the Mac accepts only `pair` or `hello`, as 
 seconds; anything else closes it with `unauthorized`. Five failed attempts from one address in a minute block that
 address for a minute.
 
+### Before pairing: Claude, and the demo
+
+Set Up asks once, before this iPhone connects to any computer, that they agree to what Hench sends Claude (Anthropic):
+what they text and what it reads to do the job, from their own computer, through their own Claude account
+(`Mobile/src/state/consent.ts`, kept in the Keychain; the privacy policy is linked). A pairing link opened before then
+waits behind the question.
+
+Without a computer, **Try the Demo** (in Set Up, and on the question itself) runs a stand-in Mac inside the app
+(`Mobile/src/link/demo.ts`). It answers this protocol through the same `Connection`, so every screen is the real one:
+the conversation, steps, the live picture (the mock Mac's frames, `Mobile/tools/make-demo-frames.mjs`), approvals
+(Face ID for a purchase) and cards. It knows an email to Sam, ordering a book, the weather, a place for dinner and
+remembering something; anything else gets a list of those. Nothing leaves the iPhone, nothing is saved (its "Mac"
+record has `demo: true` and isn't written to the Keychain), notifications aren't offered, and Hench's details say
+**Leave the Demo**. It is how App Review, who has no Mac with Hench, tries the app.
+
 ## Messages
 
 Every message is a JSON object with a `type`. The phone's requests carry an `id` (a string it chooses); the Mac

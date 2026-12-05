@@ -487,7 +487,7 @@ export function ChatView({
         <Banner
           attention={{ kind: 'allow', message: offer.message }}
           title={offer.title}
-          action={{ label: 'Allow', onPress: () => void allowAll(offer.capabilities) }}
+          action={{ label: 'Continue', onPress: () => void allowAll(offer.capabilities) }}
           secondary={{ label: 'Not Now', onPress: dismissWanted }}
         />
       </Animated.View>

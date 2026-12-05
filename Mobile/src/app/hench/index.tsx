@@ -57,6 +57,12 @@ export default function HenchDetails() {
         : { word: 'Offline', color: colors.tertiaryLabel };
 
   const forget = () => {
+    // The demo keeps nothing: leaving it is back to Set Up.
+    if (mac?.demo) {
+      router.dismissTo('/');
+      void link.forget();
+      return;
+    }
     Alert.alert(
       'Forget this iPhone?',
       `${mac?.name ?? 'Your computer'} stops talking to this iPhone. Your conversation and Hench’s memory stay on it. To text Hench here again, set it up ${mac?.icloud ? 'again' : 'from your computer'}.`,
@@ -208,7 +214,7 @@ export default function HenchDetails() {
             accessibilityRole="button"
             style={({ pressed }) => [styles.destructive, { backgroundColor: pressed ? colors.fill : 'transparent' }]}
           >
-            <Text style={[type.body, { color: colors.red }]}>Forget This iPhone</Text>
+            <Text style={[type.body, { color: colors.red }]}>{mac?.demo ? 'Leave the Demo' : 'Forget This iPhone'}</Text>
           </Pressable>
         </View>
         <Text style={[type.footnote, styles.footer, styles.center, { color: colors.secondaryLabel }]}>
@@ -342,7 +348,7 @@ function PhoneRow({ row, colors, last }: { row: AccessRow; colors: Palette; last
           <Pressable
             onPress={act}
             accessibilityRole="button"
-            accessibilityLabel={row.action.kind === 'allow' ? `Allow ${row.label}` : `Open Settings for ${row.label}`}
+            accessibilityLabel={row.action.kind === 'allow' ? `Set up ${row.label}` : `Open Settings for ${row.label}`}
             hitSlop={8}
             style={({ pressed }) => [styles.pill, { backgroundColor: pressed ? colors.fill : colors.secondaryFill }]}
           >

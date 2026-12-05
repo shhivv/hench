@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 describe('the rows under Access in Hench’s details', () => {
-  it('say how each is on this iPhone, with Allow or Settings when there’s something to do', () => {
+  it('say how each is on this iPhone, with Set Up or Settings when there’s something to do', () => {
     expect(accessRows({ alarms: 'authorized', location: 'notDetermined' }, true)).toEqual([
       { capability: 'alarms', label: 'Timers & Alarms', detail: 'Allowed on this iPhone', tone: 'ok' },
       {
@@ -24,7 +24,7 @@ describe('the rows under Access in Hench’s details', () => {
         label: 'Location',
         detail: 'Asks when needed',
         tone: 'ask',
-        action: { kind: 'allow', label: 'Allow' },
+        action: { kind: 'allow', label: 'Set Up' },
       },
     ]);
     expect(accessRows({ alarms: 'unsupported', location: 'denied' }, true)).toEqual([

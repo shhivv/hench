@@ -141,7 +141,8 @@ export function accessRows(state: Pick<AccessState, Capability>, supported = Hen
           label,
           detail: 'Asks when needed',
           tone: 'ask',
-          action: { kind: 'allow', label: 'Allow' },
+          // Not "Allow": the button before Apple's own question only goes on to it (App Review, 5.1.1).
+          action: { kind: 'allow', label: 'Set Up' },
         };
     }
   });
@@ -163,10 +164,10 @@ export function allowOffer(state: Pick<AccessState, Capability | 'wanted'>): All
         ? 'Let Hench set timers and alarms?'
         : 'Let Hench use your location?',
     message: both
-      ? 'Hench needed them while the app was closed, and it needs your OK first. Allow them once and they just work after that.'
+      ? 'Hench needed them while the app was closed, and iOS asks you first. It asks only once.'
       : alarms
-        ? 'Hench tried to set one for you while the app was closed, and it needs your OK first. Allow it once and it just works after that.'
-        : 'Hench needed to know where you are while the app was closed, and it needs your OK first. Allow it once and it just works after that.',
+        ? 'Hench tried to set one for you while the app was closed, and iOS asks you first. It asks only once.'
+        : 'Hench needed to know where you are while the app was closed, and iOS asks you first. It asks only once.',
   };
 }
 

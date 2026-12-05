@@ -12,6 +12,7 @@ import { applyToTasks, sortTasks } from '@/state/tasks';
 import { CLIENT_ERRORS, connectToMac as connectOnLocalNetwork, LinkError, type Connection } from './client';
 import { CLOUD_HOST, cloud, type CloudMac } from './cloud';
 import { openCloudConnection } from './cloudSocket';
+import { DEMO_HOST, DEMO_MAC, endDemo, openDemoConnection } from './demo';
 import { askForNotifications, keepNotificationsCurrent } from './notifications';
 import type { PairingOffer } from './pairing';
 import {
@@ -203,10 +204,43 @@ class LinkController {
   }
 
   /**
+   * Starts the demo: Hench without a computer, answered by a stand-in inside the app (`demo.ts`). Nothing is saved, and
+   * nothing leaves the iPhone.
+   */
+  async startDemo(): Promise<MacRecord> {
+    this.stop();
+    const mac: MacRecord = { ...DEMO_MAC, hosts: [], port: 0, fingerprint: '', last_host: DEMO_HOST, paired_at: Date.now(), demo: true };
+    this.token = 'demo';
+    const connection = openDemoConnection();
+    await connection.hello(await deviceId(), this.token, appVersion());
+    set({ ...initialData, mac, phase: 'online', host: DEMO_HOST, lastError: null, forgotten: false });
+    this.attempts = 0;
+    this.adopt(connection);
+    void this.refreshAll();
+    return mac;
+  }
+
+  /**
    * Forgets the pairing: asks the Mac to forget this iPhone too (when it can be reached; otherwise it stays listed on the
    * Mac until removed there), closes the connection and deletes the Mac's record and the token.
    */
   async forget() {
+    if (get().mac?.demo) {
+      this.stop();
+      this.token = null;
+      endDemo();
+      // A pairing saved before the demo stays.
+      const saved = await loadPairing();
+      if (saved) {
+        this.token = saved.token;
+        set({ ...initialData, mac: saved.mac, phase: 'connecting' });
+        void startCloudActions();
+        void this.connect();
+      } else {
+        set({ ...initialData, mac: null, phase: 'unpaired' });
+      }
+      return;
+    }
     if (this.connection?.isOpen && get().phase === 'online') {
       await withTimeout(this.connection.request('device.unpair', {}), 3000).catch(() => undefined);
     }
@@ -421,17 +455,19 @@ class LinkController {
     let connection: Connection | null = null;
     try {
       const id = await deviceId();
-      connection = await connectToMac(
-        {
-          // Without a token the local network can't be used: iCloud alone, until `device.link` gives one.
-          hosts: this.token ? mac.hosts : [],
-          port: mac.port,
-          fingerprint: mac.fingerprint,
-          lastHost: mac.last_host,
-          cloud: { macId: mac.id, deviceId: id },
-        },
-        cancelled,
-      );
+      connection = mac.demo
+        ? openDemoConnection()
+        : await connectToMac(
+            {
+              // Without a token the local network can't be used: iCloud alone, until `device.link` gives one.
+              hosts: this.token ? mac.hosts : [],
+              port: mac.port,
+              fingerprint: mac.fingerprint,
+              lastHost: mac.last_host,
+              cloud: { macId: mac.id, deviceId: id },
+            },
+            cancelled,
+          );
       const hello = await connection.hello(mac.device_id ?? id, this.token ?? '', appVersion());
       if (cancelled()) {
         connection.close('cancelled');
@@ -537,7 +573,7 @@ class LinkController {
       // Allowed or turned off in Settings meanwhile, perhaps.
       void refreshAccess();
       if (!get().mac || get().phase === 'revoked') return;
-      void startCloudActions();
+      if (!get().mac?.demo) void startCloudActions();
       if (this.connection?.isOpen) {
         void this.beat();
       } else if (wasInBackground || get().phase === 'offline') {
@@ -801,7 +837,8 @@ class LinkController {
       this.refreshTasksSoon();
     }
     celebrate(previous, event, after);
-    if (event.kind === 'assistant' && !event.streaming && event.text.trim() && this.sentThisSession) {
+    // Not in the demo: nothing there texts them.
+    if (event.kind === 'assistant' && !event.streaming && event.text.trim() && this.sentThisSession && !get().mac?.demo) {
       // After the first exchange, not at launch: notifications are worth it once Hench has answered.
       setTimeout(() => void askForNotifications(), 1_500);
     }
