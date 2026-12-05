@@ -98,7 +98,7 @@ public actor ProactiveEngine {
     /// follow-ups, and saving an email draft for them to look over. Nothing that sends, buys, deletes or drives an app.
     public static let tools = [
         "calendar_events", "contacts_search", "email_draft", "email_read", "email_search", "email_status", "file_list", "file_read",
-        "file_search", "file_stat", "follow_up", "reminders_list", "web_open", "web_read",
+        "file_search", "file_stat", "follow_up", "messages_read", "reminders_list", "web_open", "web_read",
     ]
     /// The most new messages one turn is told about, and the most kept waiting.
     static let mailPerTurn = 15
@@ -449,7 +449,8 @@ public actor ProactiveEngine {
             return """
             [From Hench, not from them: it's time for their morning brief (each day at \(String(format: "%d:%02d", at / 60, at % 60))).
             Look at what today holds: their calendar today (calendar_events), email from the last day that needs them, \
-            not newsletters, receipts or notifications (email_search, email_read), reminders due today or overdue \
+            not newsletters, receipts or notifications (email_search, email_read), texts waiting on their reply \
+            (messages_read), reminders due today or overdue \
             (reminders_list), and what you're watching or following up on for them (follow_up list). If their mail shows \
             a bill or renewal due soon, or a flight today or tomorrow, say so. Where a reply is plainly needed, you may \
             draft it (email_draft) and offer to send it.

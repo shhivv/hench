@@ -30,7 +30,8 @@ ordinary work in the main conversation.
   always tells them how it stands. With `then` (what they asked Hench to do when it's time), the check answers `[do]`
   and a line for them: the watch ends, the line is posted, and `then` runs as work, as above.
 - **The morning brief.** Once a day at their time (8:00 unless they change it), a turn of Hench's own looks at
-  today's calendar, mail from the last day that needs them, reminders due, and what it's watching or following up on,
+  today's calendar, mail from the last day that needs them, texts waiting on their reply, reminders due, and what it's
+  watching or following up on,
   and texts them a few lines, or `[quiet]` when there's nothing. It may save email drafts for replies that are plainly
   needed, and offer to send them. Settings › iPhone › Morning brief (UserDefaults `MorningBrief`, `MorningBriefAt` in
   minutes after midnight), or the `morning_brief` operation when they ask in a text (`status`, `on`, `off`, `set`
@@ -46,7 +47,8 @@ mail, or the follow-ups due. It ends: if this isn't worth interrupting them for,
 write the text to send them, short, in Hench's voice.
 
 - The turn only reads: `calendar_events`, `contacts_search`, `email_read`, `email_search`, `email_status`, the file
-  tools that read (memory), `follow_up`, `reminders_list`, web search, and `web_open`/`web_read` in Hench's own browser.
+  tools that read (memory), `follow_up`, `messages_read`, `reminders_list`, web search, and `web_open`/`web_read` in
+  Hench's own browser.
   It may also save an email draft (`email_draft`), which sends nothing and opens no window. Anything that would send,
   buy, delete or close is not there, and an approval one still raised is denied, never shown. If something needs
   doing, the text asks them, and the main conversation does it when they answer, unless they already asked for it

@@ -157,6 +157,13 @@ public struct StepDescriber: Sendable {
             let query = input["name"]?.stringValue ?? input["email"]?.stringValue ?? input["phone"]?.stringValue ?? ""
             return step("Looking up \(query.isEmpty ? "a contact" : "“\(Self.trim(query, 40))”") in Contacts")
         case "shortcuts_list": return step("Checking your shortcuts")
+        case MessagesOperations.read:
+            if let who = input["with"]?.stringValue, !who.isEmpty { return step("Reading your texts with \(Self.trim(who, 30))") }
+            if let words = input["search"]?.stringValue, !words.isEmpty { return step("Searching your texts for “\(Self.trim(words, 30))”") }
+            return step("Checking your texts")
+        case MessagesOperations.send:
+            let to = input["to"]?.stringValue.map { Self.trim($0, 30) }
+            return step(to.map { "Texting \($0)" } ?? "Sending a text")
         case "music":
             let app = input["app"]?.stringValue ?? "your music"
             switch input["action"]?.stringValue {

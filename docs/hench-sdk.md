@@ -78,8 +78,20 @@ Security › Automation; add the account in Mail). `MailWatcher` looks for new m
 Mail runs, for messages Hench starts itself, keeping its watermark in Hench's support folder.
 
 The Hench app adds `follow_up` (tier 0): `schedule` (`at`, an ISO 8601 time or a time from now such as "in 2 hours";
-`about`; `kind` `reminder` or `check`), `list` and `cancel` (`id`), kept in Hench's support folder. When one is due,
-Hench texts the person (see hench-proactive.md). The terminal host has no way to text anyone, so it doesn't offer it.
+`about`; `kind` `reminder`, `check`, `task` or `watch`, with `every`, `until` and `then` for a watch), `list` and
+`cancel` (`id`), kept in Hench's support folder, and `morning_brief` (`status`, `on`, `off`, `set` with `at`). When one
+is due, Hench texts the person, or does the work (see hench-proactive.md).
+
+The Hench app also adds texts (module `HenchLink`, `Messages/`). `messages_read` reads Messages' own database
+(`~/Library/Messages/chat.db`, read only), which needs Full Disk Access: with nothing else, the recent conversations
+(who, named from Contacts, who wrote last, unread texts from them, the last text, and a chat id); with `with` (a name,
+number, email or group name), that conversation oldest first; with `search`, texts holding every word; `days` (14 by
+default) and `limit`. Texts newer Messages keeps only in `attributedBody` are decoded from it; tapbacks are left out.
+`messages_send` texts a phone number or email (`to`), or a conversation (`chat`, for groups), through the Messages app
+with fixed AppleScript, on iMessage and else SMS through their iPhone. It carries the send risk and waits for the
+person's approval, which names the person and shows the text. Messages is started hidden when it isn't running; Hench
+asks for Automation for Messages at setup and in Settings, beside Mail. Without Full Disk Access reading fails
+`consent_required`, saying where to turn it on. The terminal host has no way to text anyone, so it doesn't offer it.
 It also adds `wait_for_unlock` (`task`: what's left), which a planner calls only while the screen is locked, for work
 that can only be done in a window; Hench texts the person and starts the planner again once it's unlocked (see
 hench-link.md, "When the computer is locked"). And `choose_browser` (`browser`: `hench` or `theirs`), which a planner

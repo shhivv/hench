@@ -69,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var musicLine = ""
     @Published var askingMusic = false
     var musicApp: String { AppAccess.musicPlayer.name }
+    /// Hench may control Messages, to send texts they approve (reading them needs Full Disk Access).
+    @Published var messagesReady = false
+    @Published var messagesLine = ""
+    @Published var askingMessages = false
     /// Calendar, Reminders and Contacts: what Hench keeps up with (`ContextKeeper`).
     @Published var personalData = PersonalDataAccess.summary()
     @Published var askingPersonalData = false
@@ -421,11 +425,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 .joined(separator: " ") + " fullDiskAccess=\(fullDiskAccess)"
         if permissionState != lastPermissionState { Log.info("Permissions " + permissionState); lastPermissionState = permissionState }
         // The browsers' and Mail's consent changes only when someone answers, so it is read every few seconds, not every one.
-        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic {
+        if Date().timeIntervalSince(browsersCheckedAt) > 5, !askingBrowsers, !askingMail, !askingMusic, !askingMessages {
             browsersCheckedAt = Date()
             (browsersReady, browsersLine) = BrowserAccess.summary()
             (mailReady, mailLine) = AppAccess.mail.summary()
             (musicReady, musicLine) = AppAccess.musicPlayer.summary()
+            (messagesReady, messagesLine) = AppAccess.messages.summary()
             let fullDisk = FullDiskAccess.granted
             if fullDisk != fullDiskAccess {
                 fullDiskAccess = fullDisk
@@ -452,6 +457,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         Task {
             await AppAccess.mail.request()
             askingMail = false
+            browsersCheckedAt = .distantPast
+            refreshPermissions()
+        }
+    }
+
+    /// Asks macOS to let Hench control Messages, for texts.
+    func requestMessagesAccess() {
+        guard !askingMessages else { return }
+        askingMessages = true
+        Task {
+            await AppAccess.messages.request()
+            askingMessages = false
             browsersCheckedAt = .distantPast
             refreshPermissions()
         }

@@ -282,6 +282,16 @@ struct OnboardingView: View {
                     }
                 }
                 rule
+                StatusRow(ok: setup.messagesReady, title: "Messages",
+                          detail: setup.askingMessages ? "Answer macOS's question about Messages…" : setup.messagesLine) {
+                    if setup.messagesLine.hasPrefix("Refused") {
+                        Button("Open Settings") { setup.openPrivacySettings("Privacy_Automation") }.buttonStyle(PillButtonStyle())
+                    } else if !setup.messagesReady {
+                        Button("Allow") { setup.requestMessagesAccess() }
+                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.askingMessages)
+                    }
+                }
+                rule
                 StatusRow(ok: setup.musicReady, title: setup.musicApp,
                           detail: setup.askingMusic ? "Answer macOS's question about \(setup.musicApp)…" : setup.musicLine) {
                     if setup.musicLine.hasPrefix("Refused") {

@@ -3,7 +3,7 @@ import Foundation
 import MacScripting
 
 /// Automation (Apple Events) consent for an app Hench works through, asked for once at setup, while the person is at
-/// the Mac: Mail for their email, and Spotify (or Apple's Music, without Spotify) for their music. A request from the
+/// the Mac: Mail for their email, Messages for their texts, and Spotify (or Apple's Music, without Spotify) for their music. A request from the
 /// phone can't answer macOS's question, so calls to the app fail, or fall back, until it has been answered here.
 @MainActor
 struct AppAccess {
@@ -22,6 +22,9 @@ struct AppAccess {
     static let music = AppAccess(bundleID: "com.apple.Music", name: "Music",
                                  purpose: "So Hench can play and change your music without opening Music",
                                  answerKey: "MusicAutomationAnswer")
+    static let messages = AppAccess(bundleID: "com.apple.MobileSMS", name: "Messages",
+                                    purpose: "So Hench can text people for you, each time you say so",
+                                    answerKey: "MessagesAutomationAnswer")
     /// The music app to ask about: Spotify where it's installed, Apple's Music otherwise.
     static var musicPlayer: AppAccess { spotify.installedURL != nil ? spotify : music }
 
