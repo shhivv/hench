@@ -102,7 +102,7 @@ enum AppsAccess {
             line = "\(list(refused)) refused: allow Hench in Privacy & Security › Automation"
                 + (waiting.isEmpty ? "" : ". Still to allow: \(list(waiting))")
         } else if waiting.isEmpty {
-            line = allowed.isEmpty ? "Nothing to allow" : "\(list(allowed)), in the background"
+            line = allowed.isEmpty ? "Nothing to allow" : "Allowed: \(list(allowed))"
         } else {
             line = "So Hench can use \(list(waiting)) for you in the background, even while you're away"
         }
