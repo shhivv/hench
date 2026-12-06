@@ -50,10 +50,10 @@ the picture of the window Hench works in is a screenshot every few seconds. Noti
 records: the push says only "New message", and the notification service extension (`HenchNotifications`) fetches and
 decrypts the real words on the phone. Permission is asked after your first exchange with Hench.
 
-To try it you need, once: the App IDs `com.gethench.app` (iCloud with CloudKit in container
-`iCloud.com.getaero.app`, Push Notifications, and the app group `group.com.gethench.app`),
-`com.gethench.app.notifications` (the same iCloud), `com.gethench.app.share` (the same iCloud and app group) and
-`com.gethench.app.alarms` (none), all registered in team DSQ9H5MXFZ (Xcode's automatic signing registers them), the schema deployed to Production (`../docs/hench-cloud.md`, Setting up), and the simulator or iPhone signed in
+To try it you need, once: the App IDs `com.usehench.app` (iCloud with CloudKit in container
+`iCloud.com.getaero.app`, Push Notifications, and the app group `group.com.usehench.app`),
+`com.usehench.app.notifications` (the same iCloud), `com.usehench.app.share` (the same iCloud and app group) and
+`com.usehench.app.alarms` (none), all registered in team DSQ9H5MXFZ, the schema deployed to Production (`../docs/hench-cloud.md`, Setting up), and the simulator or iPhone signed in
 to iCloud with the Mac's Apple ID (in the Simulator: Settings › Sign in). An older build without the native module
 simply has no iCloud.
 

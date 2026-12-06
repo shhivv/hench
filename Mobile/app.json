@@ -8,7 +8,7 @@
     "scheme": "hench",
     "userInterfaceStyle": "dark",
     "ios": {
-      "bundleIdentifier": "com.gethench.app",
+      "bundleIdentifier": "com.usehench.app",
       "appleTeamId": "DSQ9H5MXFZ",
       "supportsTablet": false,
       "icon": "./assets/Hench.icon",
@@ -44,7 +44,7 @@
         ],
         "com.apple.developer.icloud-container-environment": "Production",
         "com.apple.security.application-groups": [
-          "group.com.gethench.app"
+          "group.com.usehench.app"
         ],
         "aps-environment": "development"
       },

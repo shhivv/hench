@@ -28,7 +28,7 @@ struct AnswerHenchIntent: LiveActivityIntent {
   }
 
   func perform() async throws -> some IntentResult {
-    guard let defaults = UserDefaults(suiteName: "group.com.gethench.app"), defaults.string(forKey: "share.mac") == mac,
+    guard let defaults = UserDefaults(suiteName: "group.com.usehench.app"), defaults.string(forKey: "share.mac") == mac,
       let device = defaults.string(forKey: "share.device")
     else { return .result() }
     let uuid = UUID().uuidString.lowercased()

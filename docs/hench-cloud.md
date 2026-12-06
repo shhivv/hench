@@ -25,7 +25,7 @@ writing records, and says so in its `Mac` record.
 
 | | |
 |---|---|
-| Container | `iCloud.com.getaero.app` (Mac `com.getaero.app`, iPhone `com.gethench.app`) |
+| Container | `iCloud.com.getaero.app` (Mac `com.getaero.app`, iPhone `com.usehench.app`) |
 | Database | private |
 | Zone | `Hench` (one custom zone; CKSyncEngine on both sides) |
 | Environment | **Production** on both. The Mac app is Developer ID-signed, which always uses Production, so the iPhone app, debug builds too, sets `com.apple.developer.icloud-container-environment` to `Production`. |
@@ -112,7 +112,7 @@ photos from any app's share sheet, with a line of their own, and sends it to Hen
 conversation: their line, then the text, then the link. Photos are made upright and at most 1568 pixels on their
 longest edge, a JPEG under 700 KB, so each `image.upload` fits a record once it's base64.
 
-The app and the extension share the app group `group.com.gethench.app`. The app writes there which Mac to send
+The app and the extension share the app group `group.com.usehench.app`. The app writes there which Mac to send
 to (`share.mac`, `share.device`: its own device id, `share.name`) and whether that Mac takes iPhones through iCloud
 (`share.cloud`: its `Mac` record says `allowsPhones`), whenever it connects and when it comes to the front; it clears
 them when it forgets the Mac, and in the demo. With `share.cloud`, the extension saves the `Command` records itself,
@@ -166,9 +166,9 @@ Profiles), and on the Mac that builds Hench.
 1. **The container.** Identifiers › + › iCloud Containers: `iCloud.com.getaero.app`.
 2. **The App IDs.** Identifiers › App IDs: `com.getaero.app` (macOS; register it if it isn't there), and turn on
    **iCloud** (CloudKit; Configure: check `iCloud.com.getaero.app`) and **Push Notifications**. The iPhone app's
-   `com.gethench.app` gets the same two, with the same container, and the app group `group.com.gethench.app`; its
-   extensions are `com.gethench.app.notifications` (iCloud, same container), `com.gethench.app.share` (iCloud and the
-   app group) and `com.gethench.app.alarms` (none). Xcode's automatic signing registers the iPhone ones.
+   `com.usehench.app` gets the same two, with the same container, and the app group `group.com.usehench.app`; its
+   extensions are `com.usehench.app.notifications` (iCloud, same container), `com.usehench.app.share` (iCloud and the
+   app group) and `com.usehench.app.alarms` (none). Xcode's automatic signing registers the iPhone ones.
    `com.getaero.app` also needs **WeatherKit**, on both
    its Capabilities and its App Services tabs, for the `weather` tool (hench-device.md): `Resources/Hench.cloud.entitlements`
    claims it, so a profile made before WeatherKit was turned on stops the build ("doesn't grant

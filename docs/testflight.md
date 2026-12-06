@@ -10,16 +10,19 @@ registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
   the external group **Public Beta**, then the submission was cancelled and the App Store Connect app deleted.
 - 2026-12-06: once a build has been uploaded, a deleted app's bundle ID and SKU can't be used again, so the iPhone
-  app is now `com.gethench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
-  `group.com.gethench.app`). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
+  app is now `com.usehench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
+  `group.com.usehench.app`), after the domain (`com.gethench.app` belongs to another developer). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
   Store Connect app takes a new SKU (`hench-iphone`) and starts again at build 1. Update the app id and public link
   here once it exists.
 - Don't delete an App Store Connect app to start over: once a build is uploaded, its bundle ID is gone for good.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
   page and submit.
-- Upload: `xcodebuild -exportArchive` with `method` `app-store-connect` and `destination` `upload` needs Xcode
-  signed in to the team (Xcode › Settings › Accounts).
+- Upload: `xcodebuild -exportArchive` with `method` `app-store-connect` and `destination` `upload`, with Xcode
+  signed in to the team (Xcode › Settings › Accounts) or the team API key "Hench build" (Admin, key N49TGA2VJU,
+  kept in `~/.appstoreconnect/private_keys/`): `-authenticationKeyPath`, `-authenticationKeyID` and
+  `-authenticationKeyIssuerID` (the issuer is on App Store Connect › Users and Access › Integrations). The same key
+  is the `hench-notary` notarytool profile.
 
 ## App information
 
