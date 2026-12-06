@@ -9,11 +9,12 @@ registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.
 
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
   the external group **Public Beta**, then the submission was cancelled and the App Store Connect app deleted.
+- 2026-12-06: build 1.0.0 (1) of `com.usehench.app` uploaded with the API key; Test Information filled in.
 - 2026-12-06: once a build has been uploaded, a deleted app's bundle ID and SKU can't be used again, so the iPhone
   app is now `com.usehench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
   `group.com.usehench.app`), after the domain (`com.gethench.app` belongs to another developer). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
-  Store Connect app takes a new SKU (`hench-iphone`) and starts again at build 1. Update the app id and public link
-  here once it exists.
+  Store Connect app is 6843636981 ("Hench: Your Personal Concierge", SKU `hench-iphone`), made 2026-12-06, starting
+  again at build 1. Add the public TestFlight link here once it exists.
 - Don't delete an App Store Connect app to start over: once a build is uploaded, its bundle ID is gone for good.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
@@ -26,7 +27,7 @@ registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.
 
 ## App information
 
-- **Name:** Hench: Personal Concierge
+- **Name:** Hench: Your Personal Concierge (exactly 30 characters, the limit)
 - **Subtitle:** Text it. It gets it done.
 - **Category:** Productivity
 - **Privacy policy URL:** https://usehench.com/privacy
