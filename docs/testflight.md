@@ -2,8 +2,8 @@
 
 Copy for the public beta of Hench for iPhone, as entered in App Store Connect on 2026-12-04 for the first app record
 (`com.getaero.app.mobile`, app 6843042315, SKU `hench-ios`, since deleted). The `site/` folder is deployed to
-https://hench-eight.vercel.app (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`) until
-usehench.com is bought.
+https://usehench.com (Vercel project `hench`, team shivs-primary: `cd site && vercel deploy --prod`; the domain is
+registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.app still serves the same site).
 
 ## Where it stands
 
@@ -26,8 +26,8 @@ usehench.com is bought.
 - **Name:** Hench: Personal Concierge
 - **Subtitle:** Text it. It gets it done.
 - **Category:** Productivity
-- **Privacy policy URL:** https://hench-eight.vercel.app/privacy
-- **Support URL:** https://hench-eight.vercel.app/support
+- **Privacy policy URL:** https://usehench.com/privacy
+- **Support URL:** https://usehench.com/support
 
 ## Test information (TestFlight › Test Information)
 
@@ -35,7 +35,7 @@ usehench.com is bought.
 
 > Hench is a personal concierge you text. Ask it for something, like "find the invoice from Acme and send it to
 > Sam", and it does it on your Mac, in your own apps, then tells you when it's done. It asks you before it sends, buys,
-> books or deletes anything. Hench for iPhone works with Hench for Mac: see https://hench-eight.vercel.app.
+> books or deletes anything. Hench for iPhone works with Hench for Mac: see https://usehench.com.
 
 **What to test**
 
@@ -45,7 +45,7 @@ usehench.com is bought.
 
 **Feedback email:** spawnlabshq@gmail.com
 
-**Marketing URL:** https://hench-eight.vercel.app
+**Marketing URL:** https://usehench.com
 
 ## Beta App Review (the first external build)
 
@@ -54,7 +54,7 @@ usehench.com is bought.
 - **Notes for the reviewer:**
 
 > Hench for iPhone is the messaging side of a personal concierge that runs on the user's own Mac (Hench for Mac, a
-> free download from https://hench-eight.vercel.app, notarized by Apple). You don't need a Mac to review it: on the first screen, tap **Try without
+> free download from https://usehench.com, notarized by Apple). You don't need a Mac to review it: on the first screen, tap **Try without
 > a Mac** (under Get Started), and Hench answers as a demo. The demo runs entirely
 > on the iPhone and uses every real screen. Tap a suggestion over the keyboard, or text "email Sam that I'm running late" (Hench works in Mail, shows
 > each step and a live picture, and asks you to allow sending), "order The Overstory" (a purchase, which asks for Face
@@ -76,8 +76,7 @@ the end of the notes if there is one.
 
 0. Set Up links to the site ("Get Hench for Mac", `SITE_URL` in `Mobile/src/state/consent.ts`) and offers the demo.
    The site's "Download for Mac" goes to the latest GitHub release (`Scripts/notarize.sh` makes it). Once Beta App
-   Review passes, add the public TestFlight link to the site (`TESTFLIGHT_LINK` in `site/index.html`); when
-   usehench.com is bought, change `SITE_URL`.
+   Review passes, add the public TestFlight link to the site (`TESTFLIGHT_LINK` in `site/index.html`).
 1. Regenerate and archive the iPhone app (`-allowProvisioningUpdates` registers new App IDs and makes the profiles;
    it needs Xcode signed in to the team):
    `cd Mobile && npx expo prebuild -p ios --clean`, then

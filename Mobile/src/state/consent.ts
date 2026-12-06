@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 /** Where Hench for Mac comes from, and what it does with what it's told. */
-export const SITE_URL = 'https://hench-eight.vercel.app';
+export const SITE_URL = 'https://usehench.com';
 export const PRIVACY_URL = `${SITE_URL}/privacy`;
 
 const KEY = 'hench.claude_consent';
