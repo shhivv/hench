@@ -14,7 +14,7 @@ registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.
   app is now `com.usehench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
   `group.com.usehench.app`), after the domain (`com.gethench.app` belongs to another developer). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
   Store Connect app is 6843636981 ("Hench: Your Personal Concierge", SKU `hench-iphone`), made 2026-12-06, starting
-  again at build 1. Add the public TestFlight link here once it exists.
+  again at build 1. External group Public Beta, public link https://testflight.apple.com/join/qyY1PRF3 (works once a build passes Beta App Review).
 - Don't delete an App Store Connect app to start over: once a build is uploaded, its bundle ID is gone for good.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
