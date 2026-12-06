@@ -8,7 +8,7 @@
     "scheme": "hench",
     "userInterfaceStyle": "dark",
     "ios": {
-      "bundleIdentifier": "com.getaero.app.mobile",
+      "bundleIdentifier": "com.gethench.app",
       "appleTeamId": "DSQ9H5MXFZ",
       "supportsTablet": false,
       "icon": "./assets/Hench.icon",
@@ -44,7 +44,7 @@
         ],
         "com.apple.developer.icloud-container-environment": "Production",
         "com.apple.security.application-groups": [
-          "group.com.getaero.app.mobile"
+          "group.com.gethench.app"
         ],
         "aps-environment": "development"
       },

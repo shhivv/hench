@@ -9,10 +9,11 @@ usehench.com is bought.
 
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
   the external group **Public Beta**, then the submission was cancelled and the App Store Connect app deleted.
-- Next: a new App Store Connect app. Once a build has been uploaded, a deleted app's bundle ID and SKU can't be used
-  again, so the iPhone app gets a new bundle ID (with Hench in it; its extensions and app group follow) and a new SKU.
-  The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. A new app can start again at build 1.
-  Update the app id, bundle ID, SKU and public link here once it exists.
+- 2026-12-06: once a build has been uploaded, a deleted app's bundle ID and SKU can't be used again, so the iPhone
+  app is now `com.gethench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
+  `group.com.gethench.app`). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
+  Store Connect app takes a new SKU (`hench-iphone`) and starts again at build 1. Update the app id and public link
+  here once it exists.
 - Don't delete an App Store Connect app to start over: once a build is uploaded, its bundle ID is gone for good.
 - App Store Connect didn't show an External Testing section until a group existed, so Public Beta was created
   through App Store Connect's own API from the signed-in page. Later builds: add them to Public Beta on the build's
@@ -77,8 +78,10 @@ the end of the notes if there is one.
    The site's "Download for Mac" goes to the latest GitHub release (`Scripts/notarize.sh` makes it). Once Beta App
    Review passes, add the public TestFlight link to the site (`TESTFLIGHT_LINK` in `site/index.html`); when
    usehench.com is bought, change `SITE_URL`.
-1. Archive the iPhone app again: the build on hand predates the delivered/read receipts and the new icon.
-   `xcodebuild -workspace Mobile/ios/Hench.xcworkspace -scheme Hench -configuration Release -destination 'generic/platform=iOS' -archivePath <tmp>/Hench.xcarchive archive`
+1. Regenerate and archive the iPhone app (`-allowProvisioningUpdates` registers new App IDs and makes the profiles;
+   it needs Xcode signed in to the team):
+   `cd Mobile && npx expo prebuild -p ios --clean`, then
+   `xcodebuild -workspace Mobile/ios/Hench.xcworkspace -scheme Hench -configuration Release -destination 'generic/platform=iOS' -archivePath <tmp>/Hench.xcarchive -allowProvisioningUpdates archive`
 2. Export and upload with Xcode's Organizer, or `xcodebuild -exportArchive` with an `app-store-connect` export.
 3. Export compliance is already answered: Hench uses only Apple's standard encryption (TLS, CloudKit), and
    `Mobile/app.json` sets `ITSAppUsesNonExemptEncryption` to `false`, so App Store Connect doesn't ask.

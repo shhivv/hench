@@ -24,7 +24,7 @@ final class ShareViewController: UIViewController {
 
 /// What the app and this extension share.
 enum Shared {
-  static let group = "group.com.getaero.app.mobile"
+  static let group = "group.com.gethench.app"
   static let containerID = "iCloud.com.getaero.app"
   static let zoneID = CKRecordZone.ID(zoneName: "Aero", ownerName: CKCurrentUserDefaultName)
   /// Claude reads a photo best at this many pixels on its longest edge (as the app sends them).

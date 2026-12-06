@@ -3,7 +3,7 @@ import Foundation
 /// What the app and its share extension (`HenchShare`) keep in their app group: the Mac shares go to, and shares that
 /// wait for the app to send them (docs/hench-cloud.md, "Sharing to Hench").
 enum SharedItems {
-  static let group = "group.com.getaero.app.mobile"
+  static let group = "group.com.gethench.app"
 
   private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 
