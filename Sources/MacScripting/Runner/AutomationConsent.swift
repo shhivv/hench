@@ -18,12 +18,12 @@ public enum AutomationConsent {
 
     /// The consent for `target`, without prompting. Pass an event's class and id to check that event
     /// (some apps exempt a few events); the wildcard checks the app as a whole.
+    ///
+    /// Only a running app has an answer to read. Asked about one that isn't, macOS says procNotFound, or for some apps
+    /// never answers at all (Spotify, on macOS 27), which kept Hench from opening: it reads these as it starts.
     public static func status(for target: AETarget, eventClass: FourCC = .wildcard, eventID: FourCC = .wildcard) -> Status {
-        let address: NSAppleEventDescriptor
-        if let pid = target.runningPID { address = NSAppleEventDescriptor(processIdentifier: pid) }
-        else if case .pid = target { return .notRunning }
-        else { address = target.descriptor }
-        return status(address: address, eventClass: eventClass, eventID: eventID, ask: false)
+        guard let pid = target.runningPID else { return .notRunning }
+        return status(address: NSAppleEventDescriptor(processIdentifier: pid), eventClass: eventClass, eventID: eventID, ask: false)
     }
 
     /// Asks the user if the choice is not made yet (the system prompt names the host app), waiting off the
