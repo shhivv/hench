@@ -9,7 +9,8 @@ registered at Porkbun, its DNS is at Cloudflare, and https://hench-eight.vercel.
 
 - 2026-12-05: build 1.0.0 (1), archived and uploaded from the Mac (not EAS), was submitted for Beta App Review in
   the external group **Public Beta**, then the submission was cancelled and the App Store Connect app deleted.
-- 2026-12-06: build 1.0.0 (1) of `com.usehench.app` uploaded with the API key; Test Information filled in.
+- 2026-12-06: build 1.0.0 (1) of `com.usehench.app` uploaded with the API key, added to Public Beta and submitted
+  for Beta App Review (Waiting for Review).
 - 2026-12-06: once a build has been uploaded, a deleted app's bundle ID and SKU can't be used again, so the iPhone
   app is now `com.usehench.app` (extensions `.notifications`, `.share`, `.alarms`; app group
   `group.com.usehench.app`), after the domain (`com.gethench.app` belongs to another developer). The iCloud container `iCloud.com.getaero.app`, which the Mac shares, stays. The new App
